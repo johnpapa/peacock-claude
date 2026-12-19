@@ -147,15 +147,13 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     // read. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
     // Shade 450 is the fill; the text shade is 600 in light mode and 300 in dark.
     const pins = (text?: number): Record<number, string> => (text === undefined ? { 450: c } : { 450: c, [text]: c })
-    // Headings read a role of their own, so the app can step to a readable shade in a mode where the
-    // color as chosen can't be read as a heading. Where it can, that mode's shade is pinned to it.
     const headings = places.includes('headings')
     const build = (lightText: boolean, darkText: boolean, pinFill: boolean) =>
       makeColors({
         label: `Peacock: ${current.name}`,
-        roles: { ...(places.includes('accent') ? { accent: c } : {}), ...(headings ? { pro: c } : {}) },
-        light: { ...(page ? gray.light : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}), ...(headings && contrast(c, HEADING_ON.light) >= HEADING_BAR ? { pro: { seed: c, stops: { 600: c } } } : {}) } },
-        dark: { ...(page ? gray.dark : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}), ...(headings && contrast(c, HEADING_ON.dark) >= HEADING_BAR ? { pro: { seed: c, stops: { 300: c } } } : {}) } },
+        ...(places.includes('accent') ? { roles: { accent: c } } : {}),
+        light: { ...(page ? gray.light : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}) } },
+        dark: { ...(page ? gray.dark : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}) } },
       })
     const paints = (made: { problems: string[] }): boolean => !made.problems.some(line => line.startsWith("Desktop won't paint"))
     const tries: [boolean, boolean, boolean][] = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [false, false, false]]
@@ -181,12 +179,23 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
         dark: { ...theme.inputs.dark, 'bg-user-message': tone(c, 0.45, 0.26), 'text-user-message': tone(c, 0.3, 0.94) },
       }
     }
-    // Headings, tool rows and the border of your bubbles take the color as chosen, through the conversation's own style.
+    // Tool rows and the border of your bubbles take the color as chosen, through the conversation's own style.
     const hex = c as `#${string}`
-    const style: { Heading?: { color: 'text-pro' }; ToolUse?: { color: `#${string}` }; UserMessage?: { borderColor: `#${string}`; borderWidth: number } } = {}
+    const style: { Heading?: { color: 'text-user-message' }; ToolUse?: { color: `#${string}` }; UserMessage?: { borderColor?: `#${string}`; borderWidth?: number; color?: 'text-primary' } } = {}
 
-    if (places.includes('headings')) {
-      style.Heading = { color: 'text-pro' }
+    if (headings) {
+      // A heading needs a color for each mode, and the mod is never told the mode. The app has four color names a
+      // theme may give per mode; this borrows the one for the words in your bubbles, and hands those words back
+      // to the app's own text color. Each mode gets the color as chosen where a heading can be read in it, and
+      // the design system's shade of the same hue where it can't.
+      const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
+      theme.inputs = {
+        ...theme.inputs,
+        light: { ...theme.inputs.light, 'text-user-message': (contrast(c, HEADING_ON.light) >= HEADING_BAR ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
+        dark: { ...theme.inputs.dark, 'text-user-message': (contrast(c, HEADING_ON.dark) >= HEADING_BAR ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
+      }
+      style.Heading = { color: 'text-user-message' }
+      style.UserMessage = { color: 'text-primary' }
     }
 
     if (places.includes('tools')) {
@@ -194,7 +203,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     }
 
     if (places.includes('border')) {
-      style.UserMessage = { borderColor: hex, borderWidth: 1 }
+      style.UserMessage = { ...style.UserMessage, borderColor: hex, borderWidth: 1 }
     }
     const styled = Object.keys(style).length > 0
     // A build that doesn't take a style throws: set the colors alone there.
