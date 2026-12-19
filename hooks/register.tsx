@@ -595,12 +595,8 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap={1}>
-        {did !== '' && (
-          <Box flexDirection="row" gap={1}>
-            {dotted && <Text color={[...colors][0]!}>●</Text>}
-            {await next({ ...e, props: { ...e.props, text: did } })}
-          </Box>
-        )}
+        {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
+        {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
           <Text bold>Peacock status</Text>
           {rows.map(row => {
