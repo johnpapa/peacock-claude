@@ -138,7 +138,7 @@ export const contrast = (a: string, b: string): number => {
 /** The color's hue at a saturation and lightness of your choosing: how a tint is made. */
 export const tone = (hex: string, s: number, l: number): `#${string}` => toHex(toHsl(hex)[0], s, l)
 
-/** The places Flock can show a project's color. Accent and band are on by default. */
+/** The places Peacock can show a project's color. Accent and band are on by default. */
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',

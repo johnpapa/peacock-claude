@@ -11,7 +11,7 @@ export type Row = Look & Status & { id: string; at: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    flock: {
+    peacock: {
       look: Shaped<Look | null>
       status: Shaped<Status>
       rows: Shaped<Row[]>

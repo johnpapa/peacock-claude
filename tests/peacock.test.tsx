@@ -2,16 +2,16 @@ import { expect, test } from 'claude-code/testing'
 import { COLORS } from '../hooks/identity'
 
 const BAND = {
-  plugin: 'flock',
+  plugin: 'peacock',
   component: 'AbovePrompt',
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
 const PANE = {
-  plugin: 'flock',
+  plugin: 'peacock',
   component: 'Pane',
-  requestId: 'flock-board',
-  props: { title: 'Flock', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  requestId: 'peacock-board',
+  props: { title: 'Peacock', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
 // Every look the mod sent, newest last; null for a clear.
@@ -38,11 +38,11 @@ const closed: string[] = []
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
 
 const typed = (args: string) =>
-  ({ command: 'flock', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
+  ({ command: 'peacock', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
 
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
-  on('command.register', () => ({ value: { command: 'flock' } }))
+  on('command.register', () => ({ value: { command: 'peacock' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
   on('session.id', () => ({ value: 's-1' }))
@@ -114,7 +114,7 @@ test('the band names the project and says when it needs you', async ($, on) => {
   await ui.unmount()
 })
 
-test('/flock color saves the choice for the project and the board lists sessions', async ($, on) => {
+test('/peacock color saves the choice for the project and the board lists sessions', async ($, on) => {
   const store = engine(on)
   // Another session in another project checked in a moment ago.
   store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '▲', status: 'waiting', waitingFor: 'input needed', at: 999_000 })
@@ -205,7 +205,7 @@ test('show and hide choose where the color goes', async ($, on) => {
   expect(bad.text).toMatch(/can't color "sidebar"/)
 })
 
-test('help lists every command, and /flock alone shows it under the look', async ($, on) => {
+test('help lists every command, and /peacock alone shows it under the look', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
@@ -314,7 +314,7 @@ test('pause is for every project, clear is for this one, and clear all asks firs
   expect(painted.at(-1)).not.toBeNull()
   expect((await $.command.run(typed('pause here'))).text).toMatch(/doesn't know "pause here"/)
   expect(store.get('off')).toBe(false)
-  expect((await $.command.run(typed('off'))).text).toBe('That command is now /flock pause.')
+  expect((await $.command.run(typed('off'))).text).toBe('That command is now /peacock pause.')
   expect(store.get('off')).toBe(false)
 
   // A no to the question leaves everything as it was.
@@ -334,9 +334,9 @@ test('pause is for every project, clear is for this one, and clear all asks firs
   expect(store.get('favorites')).toEqual({ work: COLORS.blue })
   expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
 
-  // A yes clears every project's choices, the places and the favorites, and leaves Flock off.
+  // A yes clears every project's choices, the places and the favorites, and leaves Peacock off.
   saysYes = true
-  expect((await $.command.run(typed('clear all'))).text).toMatch(/Everything Flock saved is cleared/)
+  expect((await $.command.run(typed('clear all'))).text).toMatch(/Everything Peacock saved is cleared/)
   expect(store.get('look:/work/notes-web')).toBeUndefined()
   expect(store.get('look:/work/other')).toBeUndefined()
   expect(store.get('favorites')).toBeUndefined()
@@ -345,7 +345,7 @@ test('pause is for every project, clear is for this one, and clear all asks firs
   expect(painted.at(-1)).toBeNull()
 })
 
-test('/flock pick lists the built-in colors and the favorites to click', async ($, on) => {
+test('/peacock pick lists the built-in colors and the favorites to click', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const color = (): string => (store.get('look:/work/notes-web') as { color: string }).color
@@ -353,11 +353,11 @@ test('/flock pick lists the built-in colors and the favorites to click', async (
   await $.command.run(typed('favorite save work'))
 
   expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
-  const pane = await $.ui.mount({ ...PANE, requestId: 'flock-colors', surface: 'desktop' })
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
   await pane.press({ key: 'pick-Colors-green' })
   expect(color()).toBe(COLORS.green)
   expect(logs.at(-1)).toMatch(/notes-web is now green/)
-  expect(closed.at(-1)).toBe('flock-colors')
+  expect(closed.at(-1)).toBe('peacock-colors')
   await pane.press({ key: 'pick-Your favorites-work' })
   expect(color()).toBe('#7a4fd6')
   await pane.unmount()
@@ -368,12 +368,12 @@ test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const said = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
 
-  expect(await said('pic')).toMatch(/doesn't know "pic"\. Did you mean \/flock pick\?/)
-  expect(await said('bord')).toMatch(/Did you mean \/flock board\?/)
-  expect(await said('sho messages')).toMatch(/Did you mean \/flock show messages\?/)
-  expect(await said('purpel')).toMatch(/Did you mean \/flock purple\?/)
-  expect(await said('color gren')).toMatch(/Did you mean \/flock color green\?/)
-  expect(await said('show mesages')).toMatch(/Did you mean \/flock show messages\?/)
+  expect(await said('pic')).toMatch(/doesn't know "pic"\. Did you mean \/peacock pick\?/)
+  expect(await said('bord')).toMatch(/Did you mean \/peacock board\?/)
+  expect(await said('sho messages')).toMatch(/Did you mean \/peacock show messages\?/)
+  expect(await said('purpel')).toMatch(/Did you mean \/peacock purple\?/)
+  expect(await said('color gren')).toMatch(/Did you mean \/peacock color green\?/)
+  expect(await said('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   // Nothing close: the whole list, as before.
   expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\n\*\*Color\*\*/)
 })
@@ -394,7 +394,7 @@ test('a change made in another session is picked up at the next 15-second check'
   await tick()
   expect(light()['role-accent-450']).toBe(COLORS.green)
 
-  // Another session turned Flock off, then on.
+  // Another session turned Peacock off, then on.
   store.set('off', true)
   await tick()
   expect(painted.at(-1)).toBeNull()
@@ -410,7 +410,7 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   const row = async (args: string) => {
     const { text } = await $.command.run(typed(args))
 
-    return $.ui.mount({ plugin: 'flock', component: 'CommandOutput', props: { command: 'flock', args, text, isErrored: false }, surface: 'desktop' } as never)
+    return $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args, text, isErrored: false }, surface: 'desktop' } as never)
   }
 
   const chosen = await row('green')
@@ -430,7 +430,7 @@ test('the band always shows the color\'s hex value', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('green'))
-  const band = await $.ui.mount({ plugin: 'flock', component: 'AbovePrompt', props: {}, surface: 'desktop' } as never)
+  const band = await $.ui.mount({ plugin: 'peacock', component: 'AbovePrompt', props: {}, surface: 'desktop' } as never)
   expect(await band.find({ type: 'Text', text: COLORS.green })).toBeDefined()
   await band.unmount()
 })
@@ -482,5 +482,5 @@ test('favorites are listed one per line', async ($, on) => {
   await $.command.run(typed('favorite save grape'))
   await $.command.run(typed('teal'))
   await $.command.run(typed('favorite save sea'))
-  expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /flock favorite <name>.')
+  expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /peacock favorite <name>.')
 })
