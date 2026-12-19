@@ -614,8 +614,10 @@ export const register: Register = on => {
       const saved = ((await $.store.get(`look:${now.root}`)) ?? {}) as Saved
       await $.store.set(`look:${now.root}`, { ...saved, color })
       await apply($)
-      // Say so in the chat, as the typed command does, with the status below. This line is plain text, so the bold marks go.
-      $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.\n\n${(await statusBlock($)).replaceAll('**', '')}`)
+      // Say so in the chat, as the typed command does.
+      $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.`)
+      // Then the status, run as the command so it is drawn as it is when typed. Where the app won't run it, there is none.
+      void $.command.run({ command: 'peacock', args: 'status' }).catch(() => undefined)
       // The choice is made, so the list has done its job.
       await $.ui.close({ id: PICKER }).catch(() => undefined)
     }
