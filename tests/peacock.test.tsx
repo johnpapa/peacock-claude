@@ -435,10 +435,15 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   // The status shows a dot in the color beside its hex, and draws its lines itself.
   const status = await row('status')
   expect((await status.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
-  // The title is plain until the headings place is on, then takes the color headings use.
+  // The mod's name in front of the status is dropped, since nothing follows it.
+  const named = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text: `peacock: ${(await $.command.run(typed('status'))).text}`, isErrored: false }, surface: 'desktop' } as never)
+  expect(await named.find({ text: 'peacock:' } as never)).toBeFalsy()
+  await named.unmount()
+
+  // The title is plain until the headings place is on, then takes the project's color.
   expect((await status.find({ type: 'Text', text: 'Peacock status' }))?.props.color).toBeUndefined()
   const titled = await row('show headings')
-  expect((await titled.find({ type: 'Text', text: 'Peacock status' }))?.props.color).toBe('text-user-message')
+  expect((await titled.find({ type: 'Text', text: 'Peacock status' }))?.props.color).toBe(COLORS.green)
   await titled.unmount()
   await $.command.run(typed('hide headings'))
   expect((await status.find({ type: 'Text', text: '★' }))?.props.color).toBe(COLORS.green)
