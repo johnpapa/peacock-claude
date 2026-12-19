@@ -20,6 +20,23 @@ const STALE_MS = 60_000
 
 // Every command, grouped: shown by /peacock help, by /peacock on its own, and for a word Peacock doesn't know.
 // A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
+// Each next word and what it does, in a few words: the rows the prompt box offers.
+const NEXT: Record<string, string> = {
+  help: 'list every command',
+  status: 'what is set right now',
+  color: 'set the color by name or hex',
+  pick: 'choose a color from a list',
+  surprise: 'a random color',
+  icon: 'set the icon',
+  show: 'turn a place on, or list the places',
+  hide: 'turn a place off',
+  favorites: 'list your saved colors',
+  favorite: 'use, save or remove a saved color',
+  board: 'every open session',
+  pause: 'no Peacock colors anywhere',
+  resume: 'bring the colors back',
+  clear: "forget this project's color and icon",
+}
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
@@ -303,6 +320,31 @@ export const register: Register = on => {
     }
 
     return next(e)
+  })
+
+  // The next word, offered in the prompt box as it is typed, under either name of the command.
+  on('prompt.autocomplete', async (_$, e, next) => {
+    const theirs = await next(e)
+    const typed = e.text.slice(0, e.cursor)
+    const said = /^\/(peacock|preen)(?:\s+(.*))?$/.exec(typed)
+
+    if (said === null) {
+      return theirs
+    }
+    const words = (said[2] ?? '').split(/\s+/)
+    const part = (words.at(-1) ?? '').toLowerCase()
+    const starts = (names: readonly string[]): string[] => names.filter(name => name.startsWith(part) && name !== part)
+    const mine =
+      said[2] === undefined
+        ? // Just the command so far: every next word, each written after it.
+          Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
+        : words.length === 1
+          ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
+          : words[0] === 'show' || words[0] === 'hide'
+            ? starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] }))
+            : []
+
+    return { suggestions: [...theirs.suggestions, ...mine] }
   })
 
   on('command.run', { command: 'peacock' }, async ($, e) => {
