@@ -155,7 +155,20 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
         dark: { ...theme.inputs.dark, 'bg-user-message': tone(c, 0.45, 0.26), 'text-user-message': tone(c, 0.3, 0.94) },
       }
     }
-    const set = await $.theme.set({ colors: theme })
+    // Headings and tool rows take the color as chosen, through the conversation's own style.
+    const hex = c as `#${string}`
+    const style: { Heading?: { color: `#${string}` }; ToolUse?: { color: `#${string}` } } = {}
+
+    if (places.includes('headings')) {
+      style.Heading = { color: hex }
+    }
+
+    if (places.includes('tools')) {
+      style.ToolUse = { color: hex }
+    }
+    const styled = Object.keys(style).length > 0
+    // A build that doesn't take a style throws: set the colors alone there.
+    const set = styled ? await $.theme.set({ colors: theme, style }).catch(() => $.theme.set({ colors: theme })) : await $.theme.set({ colors: theme })
     // Where the look draws, kept so /flock can say why nothing shows.
     await $.store.set('where', { surfaces: await $.session.surfaces(), isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason })
   } catch (error) {
@@ -494,8 +507,10 @@ export const register: Register = on => {
         <Text color={now.status === 'waiting' ? 'warning' : undefined} dimColor={now.status !== 'waiting'}>
           {statusText(now)}
         </Text>
-        {/* The color's value, always in view and out of the way. */}
-        <Text dimColor>{current.color}</Text>
+        {/* The color's value, always in view and out of the way: the smallest text size, dimmed. */}
+        <Text dimColor size="caption">
+          {current.color}
+        </Text>
       </Box>
     )
   })

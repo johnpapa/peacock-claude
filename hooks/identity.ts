@@ -129,6 +129,8 @@ export const PLACES = {
   outline: 'a border in the project\'s color around the band, the row above the prompt; it needs band on',
   messages: 'your own message bubbles in the chat',
   page: 'the page behind the chat, lightly tinted',
+  headings: 'headings inside Claude\'s replies',
+  tools: 'the rows for tool calls, such as reading a file or running a command',
 } as const
 
 export type Place = keyof typeof PLACES
