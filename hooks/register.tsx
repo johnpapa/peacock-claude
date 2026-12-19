@@ -9,7 +9,7 @@ import { makeColors } from './make-colors.js'
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
-const WORDS = ['help', 'color', 'pick', 'surprise', 'icon', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
+const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
@@ -47,6 +47,7 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
+    ['/peacock status', 'what is set right now: this project\'s color and icon, what the session is doing, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
     ['/peacock help', 'this list'],
   ]],
@@ -254,8 +255,8 @@ export const register: Register = on => {
     for (const name of COMMANDS) {
       await $.command.register({
         name,
-        description: `Color and icon for this project${name === 'preen' ? ' (short for /peacock)' : ''}. Next word: help, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear`,
-        argumentHint: '[help | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
+        description: `Color and icon for this project${name === 'preen' ? ' (short for /peacock)' : ''}. Next word: help, status, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear`,
+        argumentHint: '[help | status | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
       })
     }
     await apply($)
@@ -297,6 +298,26 @@ export const register: Register = on => {
       const drawn = where?.isDrawn === false ? ` The color is not drawn here: ${where.reason ?? 'no app that draws it is attached'}.` : ''
 
       return { text: `${current.glyph} ${current.name}: color ${current.color}.${drawn}\n\n${HELP}` }
+    }
+
+    if (verb === 'status') {
+      const paused = await isOff($)
+      const lit = await savedPlaces($)
+      const off = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
+      const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
+      const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
+      const lines = [
+        `- Project: ${current.name}`,
+        `- Color: ${named === undefined ? current.color : `${named} (${current.color})`}`,
+        `- Icon: ${current.glyph}`,
+        `- Session: ${statusText(await read($, status))}`,
+        `- Peacock: ${paused ? 'paused in every project; /peacock resume brings the colors back' : 'on'}`,
+        ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
+        `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
+        `- Places off: ${off.length === 0 ? 'none' : off.join(', ')}`,
+      ]
+
+      return { text: `**Peacock status**\n\n${lines.join('\n')}` }
     }
 
     if (verb === 'help') {
@@ -383,10 +404,10 @@ export const register: Register = on => {
         return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
       }
       const places = await savedPlaces($)
-      const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `${shown.includes(place) ? 'on ' : 'off'}  ${place}: ${PLACES[place]}`).join('\n')
+      const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
 
       if (rest.length === 0) {
-        return { text: `Where this project's color shows:\n${list(places)}\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.` }
+        return { text: `Where this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.` }
       }
       const unknown = rest.filter(word => !isPlace(word.toLowerCase()))
 
@@ -401,7 +422,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return { text: `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}. Now:\n${list(next)}` }
+      return { text: `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}. Now:\n\n${list(next)}` }
     }
 
     if (verb === 'surprise') {
