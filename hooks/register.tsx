@@ -168,7 +168,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     }
 
     if (places.includes('border')) {
-      style.UserMessage = { borderColor: hex, borderWidth: 2 }
+      style.UserMessage = { borderColor: hex, borderWidth: 1 }
     }
     const styled = Object.keys(style).length > 0
     // A build that doesn't take a style throws: set the colors alone there.
