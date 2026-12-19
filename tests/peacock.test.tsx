@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { COLORS } from '../hooks/identity'
+import { COLORS, contrast } from '../hooks/identity'
 
 const BAND = {
   plugin: 'peacock',
@@ -567,3 +567,39 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })
+
+// The mod is never told which mode the app is in: one theme carries a light set and a dark set, and the app
+// uses the one that matches. So each check below is made twice, once on each set.
+for (const mode of ['light', 'dark'] as const) {
+  const PAGE = { light: '#f9f9f7', dark: '#20201f' }[mode]
+
+  test(`in ${mode} mode, every built-in color is drawn as chosen and its words can be read`, async ($, on) => {
+    engine(on)
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+    await $.command.run(typed('show outline messages border page headings tools'))
+    const set = (): Record<string, string> => (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs[mode]!
+
+    for (const [name, color] of Object.entries(COLORS)) {
+      await $.command.run(typed(name))
+      const now = set()
+      // The accent's fill is the color itself, never a shifted one.
+      expect(now['role-accent-450'], `${name} accent fill`).toBe(color)
+      // Words in the accent, and headings, can be read on this mode's page.
+      expect(contrast(now[mode === 'light' ? 'role-accent-600' : 'role-accent-300']!, PAGE), `${name} accent words`).toBeGreaterThanOrEqual(3)
+      expect(contrast(now[mode === 'light' ? 'role-pro-600' : 'role-pro-300']!, PAGE), `${name} heading`).toBeGreaterThanOrEqual(4.5)
+      // The bubble and page tints are set for this mode.
+      expect(now['bg-user-message'], `${name} bubble tint`).toMatch(/^#[0-9a-f]{6}$/)
+      // Tool rows and the bubble border take the color as chosen, in either mode.
+      expect((painted.at(-1) as { style: { ToolUse: { color: string }; UserMessage: { borderColor: string } } }).style).toMatchObject({ ToolUse: { color }, UserMessage: { borderColor: color } })
+    }
+  })
+
+  test(`in ${mode} mode, pause leaves the app's own colors`, async ($, on) => {
+    engine(on)
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+    await $.command.run(typed('blue'))
+    expect((painted.at(-1) as { colors: { inputs: Record<string, unknown> } }).colors.inputs[mode]).toBeDefined()
+    await $.command.run(typed('pause'))
+    expect(painted.at(-1)).toBeNull()
+  })
+}
