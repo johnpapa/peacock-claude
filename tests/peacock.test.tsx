@@ -540,3 +540,30 @@ test('the places list is a list, one place per line', async ($, on) => {
   expect(text).toContain('\n\n- **on** `accent`:')
   expect(text).toContain('\n- **off** `tools`:')
 })
+
+test('the prompt box offers the next word under either name', async ($, on) => {
+  engine(on)
+  on('prompt.autocomplete', () => ({ suggestions: [] }))
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const offer = async (text: string) => {
+    const start = text.lastIndexOf(' ') + 1
+
+    // The test types leave this call out, though the test engine answers it.
+    const prompt = $.prompt as unknown as { autocomplete: (e: { text: string; cursor: number; token: string; start: number }) => Promise<{ suggestions: { text: string; label?: string }[] }> }
+
+    return (await prompt.autocomplete({ text, cursor: text.length, token: text.slice(start), start })).suggestions
+  }
+
+  // Just the command: every next word, written after it.
+  const bare = await offer('/preen')
+  expect(bare.map(row => row.label)).toContain('status')
+  expect(bare.find(row => row.label === 'status')!.text).toBe('/preen status')
+  expect((await offer('/peacock')).length).toBe(bare.length)
+
+  // A word begun: the commands and colors that start that way.
+  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'scarlet'])
+  // After show or hide: the places.
+  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border'])
+  // Any other draft is left alone.
+  expect(await offer('hello pea')).toEqual([])
+})
