@@ -568,7 +568,9 @@ export const register: Register = on => {
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
-  on('ui.render', { component: 'CommandOutput', props: { command: 'peacock' } }, async ($, e, next) => {
+  on('ui.render', { component: 'CommandOutput', props: { command: 'peacock' } }, async ($, shown, next) => {
+    // The app can put the mod's name and a colon in front of a reply. The person just typed the command, so it is dropped.
+    const e = { ...shown, props: { ...shown.props, text: shown.props.text.replace(/^peacock:\s*/, '') } }
     const { Box, Text } = $.ui.resolve(e)
     const [said = '', block] = e.props.text.split(STATUS_TITLE)
     // Only what the command says it did counts: the status block below it names the color again.
@@ -589,8 +591,7 @@ export const register: Register = on => {
     }
     // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
     const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
-    // The app can put the mod's name and a colon in front of a reply; on its own above the status it says nothing.
-    const did = said.trim().replace(/^peacock:\s*/, '')
+    const did = said.trim()
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
