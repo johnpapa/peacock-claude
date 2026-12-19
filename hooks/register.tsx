@@ -598,7 +598,8 @@ export const register: Register = on => {
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          <Text bold>Peacock status</Text>
+          {/* A real heading, so it takes the project's color when the headings place is on. */}
+          {await next({ ...e, props: { ...e.props, text: '### Peacock status' } })}
           {rows.map(row => {
             const [label = '', ...rest] = row.split(': ')
             const value = rest.join(': ')

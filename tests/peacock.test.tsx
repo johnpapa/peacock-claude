@@ -435,7 +435,8 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   // The status shows a dot in the color beside its hex, and draws its lines itself.
   const status = await row('status')
   expect((await status.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
-  expect(await status.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
+  // The title is handed to the app as a real heading, so it takes the color when the headings place is on.
+  expect(await status.find({ text: '### Peacock status' } as never)).toBeTruthy()
   expect((await status.find({ type: 'Text', text: '★' }))?.props.color).toBe(COLORS.green)
   expect(await status.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()
   expect(await status.find({ type: 'Text', text: /^Places on: accent, band$/ })).toBeDefined()
