@@ -414,7 +414,7 @@ export const register: Register = on => {
       const names = Object.keys(favorites)
 
       if (verb === 'favorites' || first === '') {
-        return { text: names.length === 0 ? 'No favorites yet. Save this color with /flock favorite save <name>.' : `Favorites: ${names.map(name => `${name} (${favorites[name]})`).join(', ')}. Use one with /flock favorite <name>.` }
+        return { text: names.length === 0 ? 'No favorites yet. Save this color with /flock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /flock favorite <name>.` }
       }
 
       if (first === 'save' || first === 'remove') {

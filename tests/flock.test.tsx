@@ -474,3 +474,13 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   expect((await $.command.run(typed('show border'))).text).toMatch(/Turned on border/)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
 })
+
+test('favorites are listed one per line', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('#7a4fd6'))
+  await $.command.run(typed('favorite save grape'))
+  await $.command.run(typed('teal'))
+  await $.command.run(typed('favorite save sea'))
+  expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /flock favorite <name>.')
+})
