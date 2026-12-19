@@ -494,6 +494,8 @@ export const register: Register = on => {
         <Text color={now.status === 'waiting' ? 'warning' : undefined} dimColor={now.status !== 'waiting'}>
           {statusText(now)}
         </Text>
+        {/* The color's value, always in view and out of the way. */}
+        <Text dimColor>{current.color}</Text>
       </Box>
     )
   })

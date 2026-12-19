@@ -425,3 +425,12 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   expect(await wrong.find({ type: 'Text', text: '●' })).toBeUndefined()
   await wrong.unmount()
 })
+
+test('the band always shows the color\'s hex value', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const band = await $.ui.mount({ plugin: 'flock', component: 'AbovePrompt', props: {}, surface: 'desktop' } as never)
+  expect(await band.find({ type: 'Text', text: COLORS.green })).toBeDefined()
+  await band.unmount()
+})

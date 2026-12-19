@@ -125,7 +125,7 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => toHex(t
 /** The places Flock can show a project's color. Accent and band are on by default. */
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
-  band: 'the row above the prompt: icon, project name and status',
+  band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
   outline: 'a border in the project\'s color around the band, the row above the prompt; it needs band on',
   messages: 'your own message bubbles in the chat',
   page: 'the page behind the chat, lightly tinted',
