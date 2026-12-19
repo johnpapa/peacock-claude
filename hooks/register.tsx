@@ -22,7 +22,7 @@ const STALE_MS = 60_000
 // A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
-    ['/flock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #7a4fd6`],
+    ['/flock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
     ['/flock <name or #hex>', 'the same, shorter, such as /flock blue'],
     ['/flock pick', 'open a list of every color and click one'],
     ['/flock surprise', 'a random color; run it again for another'],
@@ -366,7 +366,7 @@ export const register: Register = on => {
       if (color === undefined) {
         const meant = nearest(value, Object.keys(COLORS))
 
-        return { text: `Flock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /flock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #7a4fd6. /flock pick lists them all to click.` }
+        return { text: `Flock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /flock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /flock pick lists them all to click.` }
       }
       await $.store.set(key, { ...saved, color })
       await apply($)
@@ -483,7 +483,7 @@ export const register: Register = on => {
     const text = e.props.text
     const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
 
-    // Help and "such as #7a4fd6" name a color only as an example.
+    // Help and "such as #b5179e" name a color only as an example.
     if (colors.size !== 1 || text.includes('**') || text.includes('such as')) {
       return next(e)
     }

@@ -62,7 +62,7 @@ claude plugin list
 | --- | --- |
 | `/flock` | Shows this project's icon and color, then every command |
 | `/flock help` | Lists every command |
-| `/flock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/flock color blue`, `/flock color #7a4fd6` |
+| `/flock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/flock color blue`, `/flock color #b5179e` |
 | `/flock <name or #hex>` | The same, shorter: `/flock blue` |
 | `/flock pick` | Opens a list of every color, and your favorites, to click instead of type |
 | `/flock surprise` | Picks a random color, different from the current one. Run it again for another |
@@ -101,7 +101,7 @@ Flock asks "are you sure?" before anything is deleted: `/flock clear`, `/flock c
 
 ## Colors
 
-Flock has twelve colors built in. Type the name, or give any six-digit hex such as `/flock #7a4fd6`.
+Flock has twelve colors built in. Type the name, or give any six-digit hex such as `/flock #b5179e`.
 
 | | Color | Type | Value |
 | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ Flock has twelve colors built in. Type the name, or give any six-digit hex such 
 | ![cyan](docs/swatches/cyan.svg) | Cyan | `/flock cyan` | `#127c9c` |
 | ![blue](docs/swatches/blue.svg) | Blue | `/flock blue` | `#2f6fd0` |
 | ![indigo](docs/swatches/indigo.svg) | Indigo | `/flock indigo` | `#5c63d6` |
-| ![purple](docs/swatches/purple.svg) | Purple | `/flock purple` | `#7a5cc7` |
+| ![purple](docs/swatches/purple.svg) | Purple | `/flock purple` | `#7a4fd6` |
 | ![pink](docs/swatches/pink.svg) | Pink | `/flock pink` | `#c2408a` |
 | ![scarlet](docs/swatches/scarlet.svg) | Scarlet | `/flock scarlet` | `#ff3d00` |
 | ![olive](docs/swatches/olive.svg) | Olive | `/flock olive` | `#a08f05` |

@@ -10,7 +10,7 @@ export const COLORS: Record<string, string> = {
   cyan: '#127c9c',
   blue: '#2f6fd0',
   indigo: '#5c63d6',
-  purple: '#7a5cc7',
+  purple: '#7a4fd6',
   pink: '#c2408a',
   scarlet: '#ff3d00',
   olive: '#a08f05',
