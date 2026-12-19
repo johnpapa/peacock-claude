@@ -593,13 +593,15 @@ export const register: Register = on => {
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
+    const titled = (rows.find(row => row.startsWith('Places on: ')) ?? '').slice(11).split(', ').includes('headings')
+
     return (
       <Box flexDirection="column" gap={1}>
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          {/* A real heading, so it takes the project's color when the headings place is on. */}
-          {await next({ ...e, props: { ...e.props, text: '### Peacock status' } })}
+          {/* Drawn here, in the color headings use, when the headings place is on: the app drops a heading handed to it from this row. */}
+          <Text bold color={titled ? 'text-user-message' : undefined}>Peacock status</Text>
           {rows.map(row => {
             const [label = '', ...rest] = row.split(': ')
             const value = rest.join(': ')
