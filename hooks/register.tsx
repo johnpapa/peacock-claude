@@ -273,10 +273,10 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
   const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
   const lines = [
-    `- Project: ${current.name}`,
     `- Color: ${named === undefined ? current.color : `${named} (${current.color})`}`,
     `- Icon: ${current.glyph}`,
-    `- Peacock: ${paused ? 'paused in every project; /peacock resume brings the colors back' : 'on'}`,
+    // Said only when it is paused: otherwise the colors on screen already say it is on.
+    ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
     ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
     `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,

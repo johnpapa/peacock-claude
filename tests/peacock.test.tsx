@@ -508,7 +508,8 @@ test('/peacock status says what is set right now', async ($, on) => {
   await $.command.run(typed('show page'))
   const text = (await $.command.run(typed('status'))).text ?? ''
   expect(text).toContain('- Color: teal (#0a7c74)')
-  expect(text).toContain('- Peacock: on')
+  expect(text).not.toContain('Peacock:')
+  expect(text).not.toContain('Project:')
   expect(text).toContain('- Places on: accent, band, page')
   expect(text).toContain('- Places off: outline, messages, border, headings, tools')
 
