@@ -60,8 +60,6 @@ claude plugin list
 
 Every command starts with `/peacock`. `/preen` is a shorter name for the same command, so `/preen blue` and `/peacock blue` do the same thing.
 
-As you type either name in the prompt box, Peacock offers the next word: the commands, the color names, and the places after `show` or `hide`.
-
 A command that changes something says what it did and then shows the status, the same block `/peacock status` gives.
 
 | Command | What it does |
