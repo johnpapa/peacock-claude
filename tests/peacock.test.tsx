@@ -40,9 +40,17 @@ type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) 
 const typed = (args: string) =>
   ({ command: 'peacock', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
 
+// Each command the mod registered, as it spelled it.
+let registered: { name: string; aliases?: readonly string[]; argumentHint?: string }[] = []
+
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
-  on('command.register', () => ({ value: { command: 'peacock' } }))
+  registered = []
+  on('command.register', (_, e) => {
+    registered.push(e as never)
+
+    return { value: { command: 'peacock' } }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
   on('session.id', () => ({ value: 's-1' }))
@@ -485,12 +493,12 @@ test('favorites are listed one per line', async ($, on) => {
   expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /peacock favorite <name>.')
 })
 
-test('/preen is /peacock under a shorter name', async ($, on) => {
+test('/preen is a second name for /peacock, sharing its hint', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  const reply = await $.command.run({ ...typed('teal'), command: 'preen' })
-  expect(reply.text).toContain('is now teal (#0a7c74)')
-  expect((await $.command.run({ ...typed('help'), command: 'preen' })).text).toContain('the shorter `/preen`')
+  expect(registered.map(spec => [spec.name, spec.aliases])).toEqual([['peacock', ['preen']]])
+  expect(registered[0]!.argumentHint).toContain('status')
+  expect((await $.command.run(typed('help'))).text).toContain('the shorter `/preen`')
 })
 
 test('/peacock status says what is set right now', async ($, on) => {
