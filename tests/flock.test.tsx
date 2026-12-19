@@ -449,3 +449,11 @@ test('headings and tools take the color as chosen, and are off until shown', asy
   await $.command.run(typed('hide tools'))
   expect(style()).toEqual({ Heading: { color: COLORS.green } })
 })
+
+test('border draws a border in the color around your own bubbles', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  expect((await $.command.run(typed('show border'))).text).toMatch(/Turned on border/)
+  expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 2 } })
+})

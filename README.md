@@ -130,6 +130,7 @@ A place is a part of the app where Flock can show the project's color. `/flock s
 | `band` | The row above the message box: icon, project name, status and the color's hex value | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
 | `messages` | Your own message bubbles in the chat | Off |
+| `border` | A border around your own message bubbles | Off |
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command | Off |

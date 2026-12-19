@@ -128,6 +128,7 @@ export const PLACES = {
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
   outline: 'a border in the project\'s color around the band, the row above the prompt; it needs band on',
   messages: 'your own message bubbles in the chat',
+  border: 'a border in the project\'s color around your own message bubbles',
   page: 'the page behind the chat, lightly tinted',
   headings: 'headings inside Claude\'s replies',
   tools: 'the rows for tool calls, such as reading a file or running a command',
