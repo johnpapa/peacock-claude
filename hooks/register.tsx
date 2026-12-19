@@ -20,8 +20,6 @@ const STALE_MS = 60_000
 
 // Every command, grouped: shown by /peacock help, by /peacock on its own, and for a word Peacock doesn't know.
 // A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
-// Two names for the one command: /preen is the short one.
-const COMMANDS = ['peacock', 'preen'] as const
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
@@ -276,13 +274,13 @@ const done = async ($: EngineInterface, did: string): Promise<{ text: string }> 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
-    for (const name of COMMANDS) {
-      await $.command.register({
-        name,
-        description: `Color and icon for this project${name === 'preen' ? ' (short for /peacock)' : ''}. Next word: help, status, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear`,
-        argumentHint: '[help | status | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
-      })
-    }
+    // One command with two names: /preen is the short one, so it shares the description and the hint.
+    await $.command.register({
+      name: 'peacock',
+      aliases: ['preen'],
+      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear',
+      argumentHint: '[help | status | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
+    })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
     await apply($)
@@ -307,7 +305,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  for (const command of COMMANDS) on('command.run', { command }, async ($, e) => {
+  on('command.run', { command: 'peacock' }, async ($, e) => {
     const words = e.args.trim().split(/\s+/)
     // A bare color works too: /peacock blue is /peacock color blue.
     const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
@@ -514,7 +512,7 @@ export const register: Register = on => {
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
-  for (const command of COMMANDS) on('ui.render', { component: 'CommandOutput', props: { command } }, async ($, e, next) => {
+  on('ui.render', { component: 'CommandOutput', props: { command: 'peacock' } }, async ($, e, next) => {
     // Only what the command says it did counts: the status block below it names the color again.
     const text = e.props.text.split('\n\n')[0] ?? ''
     const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
@@ -574,8 +572,8 @@ export const register: Register = on => {
       const saved = ((await $.store.get(`look:${now.root}`)) ?? {}) as Saved
       await $.store.set(`look:${now.root}`, { ...saved, color })
       await apply($)
-      // Say so in the chat, as the typed command does.
-      $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.`)
+      // Say so in the chat, as the typed command does, with the status below. This line is plain text, so the bold marks go.
+      $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.\n\n${(await statusBlock($)).replaceAll('**', '')}`)
       // The choice is made, so the list has done its job.
       await $.ui.close({ id: PICKER }).catch(() => undefined)
     }
