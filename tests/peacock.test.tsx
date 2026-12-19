@@ -425,6 +425,14 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   expect((await chosen.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
   await chosen.unmount()
 
+  // The status shows a dot in the color beside its hex, and draws its lines itself.
+  const status = await row('status')
+  expect((await status.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
+  expect(await status.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
+  expect(await status.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()
+  expect(await status.find({ type: 'Text', text: /^Places on: accent, band$/ })).toBeDefined()
+  await status.unmount()
+
   // Help and a mistyped color name colors only as examples, so they get no dot.
   const help = await row('help')
   expect(await help.find({ type: 'Text', text: '●' })).toBeUndefined()
