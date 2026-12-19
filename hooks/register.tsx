@@ -578,6 +578,8 @@ export const register: Register = on => {
     // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
     const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
     const did = said.trim()
+    // The project's color, read from the status's own color line: the dot and the icon are drawn in it.
+    const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
     return (
       <Box flexDirection="column" gap={1}>
@@ -590,14 +592,18 @@ export const register: Register = on => {
         <Box flexDirection="column">
           <Text bold>Peacock status</Text>
           {rows.map(row => {
-            const hex = row.startsWith('Color: ') ? /#[0-9a-f]{6}\b/i.exec(row)?.[0] : undefined
+            const [label = '', ...rest] = row.split(': ')
+            const value = rest.join(': ')
 
             return (
-              <Box key={`status-${row}`} flexDirection="row" gap={1}>
+              <Box key={`status-${label}`} flexDirection="row" gap={1}>
                 <Text>•</Text>
-                {hex !== undefined && <Text>Color:</Text>}
-                {hex !== undefined && <Text color={hex}>●</Text>}
-                <Text>{hex === undefined ? row : row.slice('Color: '.length)}</Text>
+                {label === 'Color' && <Text>Color:</Text>}
+                {label === 'Color' && <Text color={shade}>●</Text>}
+                {label === 'Color' && <Text>{value}</Text>}
+                {label === 'Icon' && <Text>Icon:</Text>}
+                {label === 'Icon' && <Text color={shade}>{value}</Text>}
+                {label !== 'Color' && label !== 'Icon' && <Text>{row}</Text>}
               </Box>
             )
           })}
