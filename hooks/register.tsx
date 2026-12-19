@@ -6,8 +6,8 @@ import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, isPlace, nameOf, ne
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 
-const BOARD = 'flock-board'
-const PICKER = 'flock-colors'
+const BOARD = 'peacock-board'
+const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'color', 'pick', 'surprise', 'icon', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
@@ -18,51 +18,53 @@ const HEADING_BAR = 4.6
 const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
 const STALE_MS = 60_000
 
-// Every command, grouped: shown by /flock help, by /flock on its own, and for a word Flock doesn't know.
+// Every command, grouped: shown by /peacock help, by /peacock on its own, and for a word Peacock doesn't know.
 // A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
+// Two names for the one command: /preen is the short one.
+const COMMANDS = ['peacock', 'preen'] as const
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
-    ['/flock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
-    ['/flock <name or #hex>', 'the same, shorter, such as /flock blue'],
-    ['/flock pick', 'open a list of every color and click one'],
-    ['/flock surprise', 'a random color; run it again for another'],
+    ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
+    ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
+    ['/peacock pick', 'open a list of every color and click one'],
+    ['/peacock surprise', 'a random color; run it again for another'],
   ]],
   ['Icon', [
-    ['/flock icon <character>', 'set the icon, such as /flock icon ★'],
-    ['/flock icon reset', 'go back to the automatic icon and keep the color'],
+    ['/peacock icon <character>', 'set the icon, such as /peacock icon ★'],
+    ['/peacock icon reset', 'go back to the automatic icon and keep the color'],
   ]],
   ['Where the color shows', [
-    ['/flock show', 'list the places and which are on'],
-    ['/flock show <place>', 'turn a place on, such as /flock show messages'],
-    ['/flock hide <place>', 'turn a place off, such as /flock hide band'],
+    ['/peacock show', 'list the places and which are on'],
+    ['/peacock show <place>', 'turn a place on, such as /peacock show messages'],
+    ['/peacock hide <place>', 'turn a place off, such as /peacock hide band'],
   ]],
   ['Places', Object.entries(PLACES).map(([place, what]): [string, string] => [place, what])],
   ['Favorites', [
-    ['/flock favorites', 'list your saved colors'],
-    ['/flock favorite save <name>', 'save the current color under a name'],
-    ['/flock favorite <name>', 'use a saved color in this project'],
-    ['/flock favorite remove <name>', 'delete a saved color'],
+    ['/peacock favorites', 'list your saved colors'],
+    ['/peacock favorite save <name>', 'save the current color under a name'],
+    ['/peacock favorite <name>', 'use a saved color in this project'],
+    ['/peacock favorite remove <name>', 'delete a saved color'],
   ]],
   ['Board and help', [
-    ['/flock board', 'open the board of every open session'],
-    ['/flock', 'this project\'s icon and color, and this list'],
-    ['/flock help', 'this list'],
+    ['/peacock board', 'open the board of every open session'],
+    ['/peacock', 'this project\'s icon and color, and this list'],
+    ['/peacock help', 'this list'],
   ]],
   ['Undo', [
-    ['/flock pause', 'no Flock colors anywhere: Claude looks as it did before Flock, in every project. Your choices are kept'],
-    ['/flock resume', 'bring the colors back'],
-    ['/flock clear', 'forget everything you set for this project: its color and its icon. Flock picks a color and icon for it again'],
-    ['/flock clear all', 'delete everything Flock has saved, in every project: colors, icons, places and favorites. Flock is left paused; this cannot be undone'],
+    ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
+    ['/peacock resume', 'bring the colors back'],
+    ['/peacock clear', 'forget everything you set for this project: its color and its icon. Peacock picks a color and icon for it again'],
+    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
 ]
 
 const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
 
-const HELP = GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
+const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
 
-const look = atom({ plugin: 'flock', key: 'look' } as const, null, { shape: 'look-1' })
-const status = atom({ plugin: 'flock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
-const rows = atom({ plugin: 'flock', key: 'rows' } as const, [], { shape: 'rows-1' })
+const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
+const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
+const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
 
 type Saved = { color?: string; glyph?: string }
 
@@ -90,18 +92,18 @@ async function savedPlaces($: EngineInterface): Promise<Place[]> {
 // Ask before anything is deleted. A dismissed question, or a run with nobody to ask, counts as no.
 async function sure($: EngineInterface, question: string, yes: string): Promise<boolean> {
   try {
-    return (await $.ui.ask(question, { options: [yes, 'Cancel'], header: 'Flock' })) === yes
+    return (await $.ui.ask(question, { options: [yes, 'Cancel'], header: 'Peacock' })) === yes
   } catch {
     return false
   }
 }
 
-// Whether the person has paused Flock, which is for every project. Saved under 'off'.
+// Whether the person has paused Peacock, which is for every project. Saved under 'off'.
 async function isOff($: EngineInterface): Promise<boolean> {
   return (await $.store.get('off')) === true
 }
 
-// The places in use now: none while Flock is paused, which leaves the app looking as it did before Flock.
+// The places in use now: none while Peacock is paused, which leaves the app looking as it did before Peacock.
 async function readPlaces($: EngineInterface): Promise<Place[]> {
   return (await isOff($)) ? [] : savedPlaces($)
 }
@@ -134,7 +136,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const headings = places.includes('headings')
     const build = (lightText: boolean, darkText: boolean, pinFill: boolean) =>
       makeColors({
-        label: `Flock: ${current.name}`,
+        label: `Peacock: ${current.name}`,
         roles: { ...(places.includes('accent') ? { accent: c } : {}), ...(headings ? { pro: c } : {}) },
         light: { ...(page ? gray.light : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}), ...(headings && contrast(c, HEADING_ON.light) >= HEADING_BAR ? { pro: { seed: c, stops: { 600: c } } } : {}) } },
         dark: { ...(page ? gray.dark : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}), ...(headings && contrast(c, HEADING_ON.dark) >= HEADING_BAR ? { pro: { seed: c, stops: { 300: c } } } : {}) } },
@@ -181,10 +183,10 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const styled = Object.keys(style).length > 0
     // A build that doesn't take a style throws: set the colors alone there.
     const set = styled ? await $.theme.set({ colors: theme, style }).catch(() => $.theme.set({ colors: theme })) : await $.theme.set({ colors: theme })
-    // Where the look draws, kept so /flock can say why nothing shows.
+    // Where the look draws, kept so /peacock can say why nothing shows.
     await $.store.set('where', { surfaces: await $.session.surfaces(), isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason })
   } catch (error) {
-    $.ui.log(`flock: color not set: ${String(error)}`)
+    $.ui.log(`peacock: color not set: ${String(error)}`)
     await $.store.set('where', { isDrawn: false, reason: String(error) })
   }
 }
@@ -249,11 +251,13 @@ async function sync($: EngineInterface): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
-    await $.command.register({
-      name: 'flock',
-      description: 'Color and icon for this project. Next word: help, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear',
-      argumentHint: '[help | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
-    })
+    for (const name of COMMANDS) {
+      await $.command.register({
+        name,
+        description: `Color and icon for this project${name === 'preen' ? ' (short for /peacock)' : ''}. Next word: help, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear`,
+        argumentHint: '[help | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
+      })
+    }
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
@@ -276,9 +280,9 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'flock' }, async ($, e) => {
+  for (const command of COMMANDS) on('command.run', { command }, async ($, e) => {
     const words = e.args.trim().split(/\s+/)
-    // A bare color works too: /flock blue is /flock color blue.
+    // A bare color works too: /peacock blue is /peacock color blue.
     const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
     const value = rest.join(' ')
     const current = (await read($, look)) ?? (await resolveLook($))
@@ -288,7 +292,7 @@ export const register: Register = on => {
     if (verb === '') {
       const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
       if (await isOff($)) {
-        return { text: `Flock is paused in every project. /flock resume brings back ${current.glyph} ${current.name}, color ${current.color}.\n\n${HELP}` }
+        return { text: `Peacock is paused in every project. /peacock resume brings back ${current.glyph} ${current.name}, color ${current.color}.\n\n${HELP}` }
       }
       const drawn = where?.isDrawn === false ? ` The color is not drawn here: ${where.reason ?? 'no app that draws it is attached'}.` : ''
 
@@ -301,38 +305,38 @@ export const register: Register = on => {
 
     if (verb === 'board') {
       await beat($)
-      const opened = await $.ui.open({ id: BOARD, title: 'Flock', focus: true })
+      const opened = await $.ui.open({ id: BOARD, title: 'Peacock', focus: true })
 
-      return { text: opened.isPlaced ? 'The board is ready in the side panel, under Flock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
+      return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
     }
 
     if (verb === 'pick') {
-      const opened = await $.ui.open({ id: PICKER, title: 'Flock colors', focus: true })
+      const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
 
-      return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Flock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
+      return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
     }
 
     if (verb === 'off' || verb === 'on') {
-      return { text: `That command is now /flock ${verb === 'off' ? 'pause' : 'resume'}.` }
+      return { text: `That command is now /peacock ${verb === 'off' ? 'pause' : 'resume'}.` }
     }
 
     if (verb === 'pause' || verb === 'resume') {
       if (value !== '') {
-        return { text: `Flock doesn't know "${verb} ${value}". /flock ${verb} is the whole command, and it covers every project.` }
+        return { text: `Peacock doesn't know "${verb} ${value}". /peacock ${verb} is the whole command, and it covers every project.` }
       }
       await $.store.set('off', verb === 'pause')
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return { text: verb === 'pause' ? 'Flock is paused: Claude looks as it did before Flock, in every project. Your choices are kept, and /flock resume brings them back.' : `Flock is back: ${current.glyph} ${current.name}, color ${current.color}.` }
+      return { text: verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : `Peacock is back: ${current.glyph} ${current.name}, color ${current.color}.` }
     }
 
     if (verb === 'clear' && value !== '' && value !== 'all') {
-      return { text: `Flock doesn't know "clear ${value}". Use /flock clear for this project, or /flock clear all for every project.` }
+      return { text: `Peacock doesn't know "clear ${value}". Use /peacock clear for this project, or /peacock clear all for every project.` }
     }
 
     if (verb === 'clear' && value === 'all') {
-      if (!(await sure($, 'Clear everything Flock has saved, in every project? That is every color and icon you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
+      if (!(await sure($, 'Clear everything Peacock has saved, in every project? That is every color and icon you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
         return { text: 'Nothing was cleared.' }
       }
       for (const one of await $.store.keys()) {
@@ -344,20 +348,20 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return { text: 'Everything Flock saved is cleared: every project\'s color and icon, your places and your favorites. Flock is paused, so Claude looks as it did before Flock. /flock resume starts fresh.' }
+      return { text: 'Everything Peacock saved is cleared: every project\'s color and icon, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.' }
     }
 
     if (verb === 'clear') {
       if (saved.color === undefined && saved.glyph === undefined) {
         return { text: `There is nothing to clear: you have set nothing for ${current.name}.` }
       }
-      if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Flock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
+      if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Peacock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
         return { text: 'Nothing was cleared.' }
       }
       await $.store.delete(key)
       const fresh = await apply($)
 
-      return { text: `Everything you set for ${current.name} is forgotten, and Flock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.` }
+      return { text: `Everything you set for ${current.name} is forgotten, and Peacock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.` }
     }
 
     if (verb === 'color') {
@@ -366,7 +370,7 @@ export const register: Register = on => {
       if (color === undefined) {
         const meant = nearest(value, Object.keys(COLORS))
 
-        return { text: `Flock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /flock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /flock pick lists them all to click.` }
+        return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick lists them all to click.` }
       }
       await $.store.set(key, { ...saved, color })
       await apply($)
@@ -376,20 +380,20 @@ export const register: Register = on => {
 
     if (verb === 'show' || verb === 'hide') {
       if (await isOff($)) {
-        return { text: 'Flock is paused, so nothing shows anywhere. /flock resume brings it back.' }
+        return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
       }
       const places = await savedPlaces($)
       const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `${shown.includes(place) ? 'on ' : 'off'}  ${place}: ${PLACES[place]}`).join('\n')
 
       if (rest.length === 0) {
-        return { text: `Where this project's color shows:\n${list(places)}\nChange it with /flock show <place> or /flock hide <place>. Several at once works: /flock show messages page.` }
+        return { text: `Where this project's color shows:\n${list(places)}\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.` }
       }
       const unknown = rest.filter(word => !isPlace(word.toLowerCase()))
 
       if (unknown.length > 0) {
         const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
 
-        return { text: `Flock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /flock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}.` }
+        return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}.` }
       }
       const named = rest.map(word => word.toLowerCase()).filter(isPlace)
       const next = (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? places.includes(place) || named.includes(place) : places.includes(place) && !named.includes(place)))
@@ -405,7 +409,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return { text: `Surprise: ${current.name} is now ${color}. Run /flock surprise again for another, or /flock favorite save <name> to keep it.` }
+      return { text: `Surprise: ${current.name} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.` }
     }
 
     if (verb === 'favorites' || verb === 'favorite') {
@@ -414,14 +418,14 @@ export const register: Register = on => {
       const names = Object.keys(favorites)
 
       if (verb === 'favorites' || first === '') {
-        return { text: names.length === 0 ? 'No favorites yet. Save this color with /flock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /flock favorite <name>.` }
+        return { text: names.length === 0 ? 'No favorites yet. Save this color with /peacock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /peacock favorite <name>.` }
       }
 
       if (first === 'save' || first === 'remove') {
         const name = more.join(' ').toLowerCase()
 
         if (name === '') {
-          return { text: `Give a name, such as /flock favorite ${first} client work` }
+          return { text: `Give a name, such as /peacock favorite ${first} client work` }
         }
         const { [name]: removed, ...others } = favorites
         if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
@@ -429,13 +433,13 @@ export const register: Register = on => {
         }
         await $.store.set('favorites', first === 'save' ? { ...favorites, [name]: current.color } : others)
 
-        return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /flock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
+        return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
       }
       const name = rest.join(' ').toLowerCase()
       const color = favorites[name]
 
       if (color === undefined) {
-        return { text: `No favorite named "${name}". ${names.length === 0 ? 'Save one with /flock favorite save <name>.' : `You have: ${names.join(', ')}.`}` }
+        return { text: `No favorite named "${name}". ${names.length === 0 ? 'Save one with /peacock favorite save <name>.' : `You have: ${names.join(', ')}.`}` }
       }
       await $.store.set(key, { ...saved, color })
       await apply($)
@@ -461,7 +465,7 @@ export const register: Register = on => {
       const glyph = parseGlyph(value)
 
       if (glyph === undefined) {
-        return { text: 'Give one character, such as /flock icon ★' }
+        return { text: 'Give one character, such as /peacock icon ★' }
       }
       await $.store.set(key, { ...saved, glyph })
       await apply($)
@@ -472,14 +476,14 @@ export const register: Register = on => {
     const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
 
     if (meant !== undefined) {
-      return { text: `Flock doesn't know "${verb}". Did you mean /flock ${[meant, ...rest].join(' ')}? /flock help lists every command.` }
+      return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${[meant, ...rest].join(' ')}? /peacock help lists every command.` }
     }
 
-    return { text: `Flock doesn't know "${verb}".\n\n${HELP}` }
+    return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
-  on('ui.render', { component: 'CommandOutput', props: { command: 'flock' } }, async ($, e, next) => {
+  for (const command of COMMANDS) on('ui.render', { component: 'CommandOutput', props: { command } }, async ($, e, next) => {
     const text = e.props.text
     const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
 

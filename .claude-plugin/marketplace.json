@@ -1,6 +1,6 @@
 {
-  "name": "flock-claude",
-  "description": "Flock: tell your Claude sessions apart with a color, an icon and a status for each project.",
+  "name": "peacock-claude",
+  "description": "Peacock: tell your Claude sessions apart with a color, an icon and a status for each project.",
   "owner": { "name": "John Papa" },
-  "plugins": [{ "name": "flock", "source": "./" }]
+  "plugins": [{ "name": "peacock", "source": "./" }]
 }
