@@ -375,7 +375,7 @@ test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   expect(await said('color gren')).toMatch(/Did you mean \/peacock color green\?/)
   expect(await said('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   // Nothing close: the whole list, as before.
-  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\n\*\*Color\*\*/)
+  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\.\n\n\*\*Color\*\*/)
 })
 
 test('a change made in another session is picked up at the next 15-second check', async ($, on) => {
@@ -483,4 +483,12 @@ test('favorites are listed one per line', async ($, on) => {
   await $.command.run(typed('teal'))
   await $.command.run(typed('favorite save sea'))
   expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /peacock favorite <name>.')
+})
+
+test('/preen is /peacock under a shorter name', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const reply = await $.command.run({ ...typed('teal'), command: 'preen' })
+  expect(reply.text).toContain('is now teal (#0a7c74)')
+  expect((await $.command.run({ ...typed('help'), command: 'preen' })).text).toContain('the shorter `/preen`')
 })

@@ -58,6 +58,8 @@ claude plugin list
 
 ## Commands
 
+Every command starts with `/peacock`. `/preen` is a shorter name for the same command, so `/preen blue` and `/peacock blue` do the same thing.
+
 | Command | What it does |
 | --- | --- |
 | `/peacock` | Shows this project's icon and color, then every command |

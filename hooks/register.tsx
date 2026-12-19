@@ -20,6 +20,8 @@ const STALE_MS = 60_000
 
 // Every command, grouped: shown by /peacock help, by /peacock on its own, and for a word Peacock doesn't know.
 // A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
+// Two names for the one command: /preen is the short one.
+const COMMANDS = ['peacock', 'preen'] as const
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
@@ -58,7 +60,7 @@ const GROUPS: [string, [string, string][]][] = [
 
 const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
 
-const HELP = GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
+const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
 
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
@@ -249,11 +251,13 @@ async function sync($: EngineInterface): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
-    await $.command.register({
-      name: 'peacock',
-      description: 'Color and icon for this project. Next word: help, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear',
-      argumentHint: '[help | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
-    })
+    for (const name of COMMANDS) {
+      await $.command.register({
+        name,
+        description: `Color and icon for this project${name === 'preen' ? ' (short for /peacock)' : ''}. Next word: help, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear`,
+        argumentHint: '[help | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
+      })
+    }
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
@@ -276,7 +280,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'peacock' }, async ($, e) => {
+  for (const command of COMMANDS) on('command.run', { command }, async ($, e) => {
     const words = e.args.trim().split(/\s+/)
     // A bare color works too: /peacock blue is /peacock color blue.
     const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
@@ -479,7 +483,7 @@ export const register: Register = on => {
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
-  on('ui.render', { component: 'CommandOutput', props: { command: 'peacock' } }, async ($, e, next) => {
+  for (const command of COMMANDS) on('ui.render', { component: 'CommandOutput', props: { command } }, async ($, e, next) => {
     const text = e.props.text
     const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
 
