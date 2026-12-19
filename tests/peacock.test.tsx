@@ -492,3 +492,26 @@ test('/preen is /peacock under a shorter name', async ($, on) => {
   expect(reply.text).toContain('is now teal (#0a7c74)')
   expect((await $.command.run({ ...typed('help'), command: 'preen' })).text).toContain('the shorter `/preen`')
 })
+
+test('/peacock status says what is set right now', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+  await $.command.run(typed('show page'))
+  const text = (await $.command.run(typed('status'))).text ?? ''
+  expect(text).toContain('- Color: teal (#0a7c74)')
+  expect(text).toContain('- Peacock: on')
+  expect(text).toContain('- Places on: accent, band, page')
+  expect(text).toContain('- Places off: outline, messages, border, headings, tools')
+
+  await $.command.run(typed('pause'))
+  expect((await $.command.run(typed('status'))).text).toContain('- Peacock: paused')
+})
+
+test('the places list is a list, one place per line', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const text = (await $.command.run(typed('show page'))).text ?? ''
+  expect(text).toContain('Turned on page. Now:\n\n- **on** `accent`:')
+  expect(text).toContain('\n- **off** `tools`:')
+})
