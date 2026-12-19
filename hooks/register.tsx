@@ -47,7 +47,7 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
-    ['/peacock status', 'what is set right now: this project\'s color and icon, what the session is doing, and which places are on'],
+    ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
     ['/peacock help', 'this list'],
   ]],
@@ -261,7 +261,6 @@ async function statusBlock($: EngineInterface): Promise<string> {
     `- Project: ${current.name}`,
     `- Color: ${named === undefined ? current.color : `${named} (${current.color})`}`,
     `- Icon: ${current.glyph}`,
-    `- Session: ${statusText(await read($, status))}`,
     `- Peacock: ${paused ? 'paused in every project; /peacock resume brings the colors back' : 'on'}`,
     ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,

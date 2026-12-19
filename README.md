@@ -66,7 +66,7 @@ A command that changes something says what it did and then shows the status, the
 | --- | --- |
 | `/peacock` | Shows this project's icon and color, then every command |
 | `/peacock help` | Lists every command |
-| `/peacock status` | Shows what is set right now: this project's color and icon, what the session is doing, whether Peacock is paused, and which places are on |
+| `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock is paused, and which places are on |
 | `/peacock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/peacock color blue`, `/peacock color #b5179e` |
 | `/peacock <name or #hex>` | The same, shorter: `/peacock blue` |
 | `/peacock pick` | Opens a list of every color, and your favorites, to click instead of type |
