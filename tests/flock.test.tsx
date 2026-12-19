@@ -1,0 +1,427 @@
+import { expect, test } from 'claude-code/testing'
+import { COLORS } from '../hooks/identity'
+
+const BAND = {
+  plugin: 'flock',
+  component: 'AbovePrompt',
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
+} as const
+
+const PANE = {
+  plugin: 'flock',
+  component: 'Pane',
+  requestId: 'flock-board',
+  props: { title: 'Flock', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+} as const
+
+// Every look the mod sent, newest last; null for a clear.
+const painted: unknown[] = []
+
+// What the person answers when the mod asks before deleting, and every question it asked.
+let saysYes = true
+const asks: string[] = []
+// Every line the mod wrote to the chat.
+const logs: string[] = []
+// Ends the timer's current period, which runs what the mod does every 15 seconds.
+let period: () => void = () => {}
+const tick = async (): Promise<void> => {
+  period()
+  // Let what the timer started run to its end. The test's types name no timer, so reach the runtime's.
+  const wait = (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout
+  await new Promise<void>(resolve => wait(resolve, 20))
+}
+
+// Every pane the mod closed.
+const closed: string[] = []
+
+// Each hook here stands for the engine beneath the mod.
+type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
+
+const typed = (args: string) =>
+  ({ command: 'flock', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
+
+const engine = (on: TestOn) => {
+  const store = new Map<string, unknown>()
+  on('command.register', () => ({ value: { command: 'flock' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.state', (_, e) => ({ status: e.status }))
+  on('session.id', () => ({ value: 's-1' }))
+  on('session.repo', () => ({ value: { root: '/work/notes-web', remote: null, internal: false, name: null } }))
+  on('session.cwd', () => ({ value: '/work/notes-web/src' }))
+  on('session.surfaces', () => ({ value: ['desktop'] }))
+  on('clock.now', () => ({ value: 1_000_000 }))
+  // The person's answer to an "are you sure?" question: the first option is yes.
+  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+    const asked = (e as unknown as { questions: { question: string; options: { label: string }[] }[] }).questions
+    asks.push(asked[0]!.question)
+
+    return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
+  })
+  // A period ends, and the mod's timer runs, only when the test says so.
+  on('clock.every', () => new Promise(resolve => { period = () => resolve({ value: undefined } as never) }))
+  on('theme.set', (_, e) => {
+    painted.push(e)
+
+    return { value: { isDrawn: true, requestId: 't' } }
+  })
+  on('theme.clear', () => {
+    painted.push(null)
+
+    return { value: { isDrawn: false, reason: 'cleared' } }
+  })
+  on('ui.invalidate', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.close', (_, e) => {
+    closed.push((e as { id: string }).id)
+
+    return { value: undefined }
+  })
+  on('ui.log', (_, e) => {
+    logs.push((e as { text: string }).text)
+
+    return { value: undefined }
+  })
+  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  on('store.set', (_, e) => {
+    store.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('store.delete', (_, e) => {
+    store.delete(e.key)
+
+    return { value: undefined }
+  })
+  on('store.keys', () => ({ value: [...store.keys()] }))
+
+  return store
+}
+
+test('the band names the project and says when it needs you', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+    expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^idle$/ })).toBeDefined()
+    await ui.unmount()
+  }
+
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /needs you: permission prompt/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('/flock color saves the choice for the project and the board lists sessions', async ($, on) => {
+  const store = engine(on)
+  // Another session in another project checked in a moment ago.
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '▲', status: 'waiting', waitingFor: 'input needed', at: 999_000 })
+  // And one that stopped checking in long ago.
+  store.set('session:s-3', { id: 's-3', name: 'old', root: '/work/old', color: '#c2372f', glyph: '●', status: 'idle', at: 1 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  const said = await $.command.run(typed('color blue'))
+  expect(said.text).toMatch(/notes-web is now blue/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#2f6fd0' })
+
+  await $.command.run(typed('teal'))
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74' })
+
+  const bad = await $.command.run(typed('color nope'))
+  expect(bad.text).toMatch(/Give a color name/)
+
+  await $.command.run(typed('board'))
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /^payments-api$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /needs you: input needed/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^old$/ })).toBeUndefined()
+  expect(store.has('session:s-3')).toBe(false)
+  await ui.unmount()
+
+  await $.command.run(typed('clear'))
+  expect(store.has('look:/work/notes-web')).toBe(false)
+})
+
+test('surprise picks a new color, and a favorite carries it to another project', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  await $.command.run(typed('color blue'))
+  const said = await $.command.run(typed('surprise me'))
+  const picked = (store.get('look:/work/notes-web') as { color: string }).color
+  expect(picked).toMatch(/^#[0-9a-f]{6}$/)
+  expect(picked).not.toBe('#2f6fd0')
+  expect(said.text).toMatch(/Surprise: notes-web is now #/)
+
+  await $.command.run(typed('favorite save Client Work'))
+  expect(store.get('favorites')).toEqual({ 'client work': picked })
+
+  // Move to another color, so the favorite has something to bring back.
+  await $.command.run(typed('teal'))
+  expect((store.get('look:/work/notes-web') as { color: string }).color).not.toBe(picked)
+
+  await $.command.run(typed('favorite client work'))
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(picked)
+
+  const listed = await $.command.run(typed('favorites'))
+  expect(listed.text).toMatch(/client work/)
+})
+
+test('show and hide choose where the color goes', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const inputs = (): { light: Record<string, string> } => (painted.at(-1) as { colors: { inputs: { light: Record<string, string> } } }).colors.inputs
+
+  // To begin with: the accent and the band, and the chat left alone.
+  expect(inputs().light['bg-user-message']).toBeUndefined()
+
+  await $.command.run(typed('show messages page'))
+  expect(store.get('places')).toEqual(['accent', 'band', 'messages', 'page'])
+  expect(inputs().light['bg-user-message']).toMatch(/^#[0-9a-f]{6}$/)
+
+  // The outline is a border on the band, off until asked for.
+  const plain = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await plain.find({ type: 'Box' }))?.props.borderColor).toBeUndefined()
+  await plain.unmount()
+  await $.command.run(typed('show outline'))
+  const framed = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await framed.find({ type: 'Box' }))?.props.borderColor).toMatch(/^#[0-9a-f]{6}$/)
+  await framed.unmount()
+  await $.command.run(typed('hide outline'))
+
+  await $.command.run(typed('hide band'))
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /notes-web/ })).toBeUndefined()
+  await ui.unmount()
+
+  // With every place in the app off, the app's own look comes back.
+  await $.command.run(typed('hide accent messages page'))
+  expect(painted.at(-1)).toBeNull()
+
+  const bad = await $.command.run(typed('show sidebar'))
+  expect(bad.text).toMatch(/can't color "sidebar"/)
+})
+
+test('help lists every command, and /flock alone shows it under the look', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  const help = await $.command.run(typed('help'))
+
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'amber', 'A place is', 'lightly tinted']) {
+    expect(help.text).toContain(word)
+  }
+
+  const bare = await $.command.run(typed(''))
+  expect(bare.text).toMatch(/notes-web: color #/)
+  expect(bare.text).toContain(help.text)
+
+  const unknown = await $.command.run(typed('paint'))
+  expect(unknown.text).toMatch(/doesn't know "paint"/)
+  expect(unknown.text).toContain(help.text)
+})
+
+test('the accent is the color as chosen, and pause and resume undo and restore it', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const light = (): Record<string, string> => (painted.at(-1) as { colors: { inputs: { light: Record<string, string> } } }).colors.inputs.light
+
+  // The fill is never shifted; the text is the same color wherever it can still be read.
+  await $.command.run(typed('color #1857a4'))
+  expect(light()['role-accent-450']).toBe('#1857a4')
+  expect(light()['role-accent-600']).toBe('#1857a4')
+  await $.command.run(typed('color #f9e64f'))
+  expect(light()['role-accent-450']).toBe('#f9e64f')
+  expect(light()['role-accent-600']).not.toBe('#f9e64f')
+
+  // Pause takes the look and the band away and keeps the choice.
+  await $.command.run(typed('pause'))
+  expect(painted.at(-1)).toBeNull()
+  const hidden = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await hidden.find({ type: 'Text', text: /notes-web/ })).toBeUndefined()
+  await hidden.unmount()
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#f9e64f' })
+
+  await $.command.run(typed('resume'))
+  expect(light()['role-accent-450']).toBe('#f9e64f')
+})
+
+test('an emoji icon gets a dot in the color, on the band and the board', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+
+  // A shape takes the color itself, so there is no dot.
+  const plain = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await plain.find({ type: 'Text', text: '●' })).toBeUndefined()
+  await plain.unmount()
+
+  await $.command.run(typed('icon 🚀'))
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
+  await band.unmount()
+
+  // Icon reset brings back the automatic icon and leaves the color alone.
+  const back = await $.command.run(typed('icon reset'))
+  expect(back.text).toMatch(/automatic icon again/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#2f6fd0' })
+  await $.command.run(typed('icon 🚀'))
+
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await board.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
+  await board.unmount()
+})
+
+test('every built-in color stands out in light mode and in dark mode', () => {
+  // The app's least forgiving surfaces: the darkest light one and the lightest dark one.
+  const LIGHT = '#f9f9f7'
+  const DARK = '#20201f'
+  const part = (value: number) => {
+    const v = value / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const light = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16)
+    return 0.2126 * part((n >> 16) & 255) + 0.7152 * part((n >> 8) & 255) + 0.0722 * part(n & 255)
+  }
+  const contrast = (a: string, b: string) => {
+    const [high, low] = [light(a), light(b)].sort((x, y) => y - x)
+    return (high! + 0.05) / (low! + 0.05)
+  }
+  for (const [name, color] of Object.entries(COLORS)) {
+    expect(contrast(color, LIGHT), `${name} on a light page`).toBeGreaterThanOrEqual(3)
+    expect(contrast(color, DARK), `${name} on a dark page`).toBeGreaterThanOrEqual(3)
+  }
+})
+
+test('pause is for every project, clear is for this one, and clear all asks first', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('favorite save work'))
+  store.set('look:/work/other', { color: '#1f8a4c' })
+
+  // Pause is every project and keeps each one's color; there is no one-project switch.
+  expect((await $.command.run(typed('pause'))).text).toMatch(/in every project/)
+  expect(store.get('off')).toBe(true)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect(painted.at(-1)).toBeNull()
+  await $.command.run(typed('resume'))
+  expect(painted.at(-1)).not.toBeNull()
+  expect((await $.command.run(typed('pause here'))).text).toMatch(/doesn't know "pause here"/)
+  expect(store.get('off')).toBe(false)
+  expect((await $.command.run(typed('off'))).text).toBe('That command is now /flock pause.')
+  expect(store.get('off')).toBe(false)
+
+  // A no to the question leaves everything as it was.
+  saysYes = false
+  expect((await $.command.run(typed('clear all'))).text).toBe('Nothing was cleared.')
+  expect((await $.command.run(typed('clear'))).text).toBe('Nothing was cleared.')
+  expect((await $.command.run(typed('favorite remove work'))).text).toBe('Nothing was deleted.')
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue })
+  expect(asks.slice(-3).map(question => question.split(' ')[0])).toEqual(['Clear', 'Forget', 'Delete'])
+
+  // Clear forgets this project's color and icon, and leaves the shared settings.
+  saysYes = true
+  expect((await $.command.run(typed('clear'))).text).toMatch(/Everything you set for notes-web is forgotten/)
+  expect(store.get('look:/work/notes-web')).toBeUndefined()
+  expect(painted.at(-1)).not.toBeNull()
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue })
+  expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+
+  // A yes clears every project's choices, the places and the favorites, and leaves Flock off.
+  saysYes = true
+  expect((await $.command.run(typed('clear all'))).text).toMatch(/Everything Flock saved is cleared/)
+  expect(store.get('look:/work/notes-web')).toBeUndefined()
+  expect(store.get('look:/work/other')).toBeUndefined()
+  expect(store.get('favorites')).toBeUndefined()
+  expect(store.get('places')).toBeUndefined()
+  expect(store.get('off')).toBe(true)
+  expect(painted.at(-1)).toBeNull()
+})
+
+test('/flock pick lists the built-in colors and the favorites to click', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const color = (): string => (store.get('look:/work/notes-web') as { color: string }).color
+  await $.command.run(typed('color #7a4fd6'))
+  await $.command.run(typed('favorite save work'))
+
+  expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
+  const pane = await $.ui.mount({ ...PANE, requestId: 'flock-colors', surface: 'desktop' })
+  await pane.press({ key: 'pick-Colors-green' })
+  expect(color()).toBe(COLORS.green)
+  expect(logs.at(-1)).toMatch(/notes-web is now green/)
+  expect(closed.at(-1)).toBe('flock-colors')
+  await pane.press({ key: 'pick-Your favorites-work' })
+  expect(color()).toBe('#7a4fd6')
+  await pane.unmount()
+})
+
+test('a mistyped word gets a did-you-mean hint', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const said = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+
+  expect(await said('pic')).toMatch(/doesn't know "pic"\. Did you mean \/flock pick\?/)
+  expect(await said('bord')).toMatch(/Did you mean \/flock board\?/)
+  expect(await said('sho messages')).toMatch(/Did you mean \/flock show messages\?/)
+  expect(await said('purpel')).toMatch(/Did you mean \/flock purple\?/)
+  expect(await said('color gren')).toMatch(/Did you mean \/flock color green\?/)
+  expect(await said('show mesages')).toMatch(/Did you mean \/flock show messages\?/)
+  // Nothing close: the whole list, as before.
+  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\n\*\*Color\*\*/)
+})
+
+test('a change made in another session is picked up at the next 15-second check', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  const light = (): Record<string, string> => (painted.at(-1) as { colors: { inputs: { light: Record<string, string> } } }).colors.inputs.light
+  const count = painted.length
+
+  // Nothing changed: the check draws nothing new.
+  await tick()
+  expect(painted.length).toBe(count)
+
+  // Another session in this project chose green.
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await tick()
+  expect(light()['role-accent-450']).toBe(COLORS.green)
+
+  // Another session turned Flock off, then on.
+  store.set('off', true)
+  await tick()
+  expect(painted.at(-1)).toBeNull()
+  store.set('off', false)
+  await tick()
+  expect(light()['role-accent-450']).toBe(COLORS.green)
+})
+
+test('a reply that names a color shows a dot in that color', async ($, on) => {
+  engine(on)
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const row = async (args: string) => {
+    const { text } = await $.command.run(typed(args))
+
+    return $.ui.mount({ plugin: 'flock', component: 'CommandOutput', props: { command: 'flock', args, text, isErrored: false }, surface: 'desktop' } as never)
+  }
+
+  const chosen = await row('green')
+  expect((await chosen.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
+  await chosen.unmount()
+
+  // Help and a mistyped color name colors only as examples, so they get no dot.
+  const help = await row('help')
+  expect(await help.find({ type: 'Text', text: '●' })).toBeUndefined()
+  await help.unmount()
+  const wrong = await row('color nope')
+  expect(await wrong.find({ type: 'Text', text: '●' })).toBeUndefined()
+  await wrong.unmount()
+})

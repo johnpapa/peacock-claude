@@ -1,0 +1,172 @@
+// The automatic color and icon for a project, worked out from its folder path
+// so the same project always looks the same with nothing to set up.
+
+export const COLORS: Record<string, string> = {
+  red: '#c93b33',
+  orange: '#c9661a',
+  amber: '#b26a00',
+  green: '#1f8a4c',
+  teal: '#0a7c74',
+  cyan: '#127c9c',
+  blue: '#2f6fd0',
+  indigo: '#5c63d6',
+  purple: '#7a5cc7',
+  pink: '#c2408a',
+  scarlet: '#ff3d00',
+  olive: '#a08f05',
+}
+
+export const GLYPHS = ['◆', '●', '▲', '■', '★', '◇', '○', '△', '□', '☆']
+
+const hash = (text: string): number => {
+  let h = 2166136261
+
+  for (let i = 0; i < text.length; i += 1) {
+    h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  }
+
+  return h >>> 0
+}
+
+export const nameOf = (root: string): string =>
+  root.split(/[\\/]/).filter(Boolean).pop() ?? root
+
+export const autoLook = (root: string): { color: string; glyph: string } => {
+  const h = hash(root)
+  const palette = Object.values(COLORS)
+
+  return {
+    color: palette[h % palette.length] ?? '#0a7c74',
+    glyph: GLYPHS[(h >>> 8) % GLYPHS.length] ?? '◆',
+  }
+}
+
+/** A color name from the list or a six-digit hex; undefined for anything else. */
+export const parseColor = (text: string): string | undefined => {
+  const word = text.trim().toLowerCase()
+
+  if (/^#[0-9a-f]{6}$/.test(word)) {
+    return word
+  }
+
+  return COLORS[word]
+}
+
+/** One visible character, or two code units for an emoji; undefined otherwise. */
+export const parseGlyph = (text: string): string | undefined => {
+  const chars = [...text.trim()]
+
+  return chars.length >= 1 && chars.length <= 2 ? chars.join('') : undefined
+}
+
+/**
+ * Whether an icon draws in the project's color. A shape such as ★ does; an emoji such as 🚀
+ * keeps its own colors, so a dot in the color goes beside it.
+ */
+export const takesColor = (glyph: string): boolean => !/\p{Emoji_Presentation}|\uFE0F/u.test(glyph)
+
+export const statusText = (s: { status: string; waitingFor?: string }): string => {
+  if (s.status === 'waiting') {
+    return `needs you: ${s.waitingFor ?? 'input needed'}`
+  }
+
+  return s.status === 'busy' ? 'working' : 'idle'
+}
+
+const toHsl = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16)
+  const r = ((n >> 16) & 255) / 255
+  const g = ((n >> 8) & 255) / 255
+  const b = (n & 255) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const d = max - min
+
+  if (d === 0) {
+    return [0, 0, l]
+  }
+  const s = d / (1 - Math.abs(2 * l - 1))
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+
+  return [(h * 60 + 360) % 360, s, l]
+}
+
+const toHex = (h: number, s: number, l: number): `#${string}` => {
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
+  const part = (v: number): string => Math.round((v + m) * 255).toString(16).padStart(2, '0')
+
+  return `#${part(r)}${part(g)}${part(b)}`
+}
+
+/** A random color that reads well as an accent, at least 40 degrees of hue from `not`. */
+export const surpriseColor = (not: string, random: () => number = Math.random): string => {
+  const [avoid] = toHsl(not)
+  let hue = random() * 360
+
+  for (let tries = 0; tries < 8; tries += 1) {
+    const gap = Math.abs(hue - avoid)
+
+    if (Math.min(gap, 360 - gap) >= 40) {
+      break
+    }
+    hue = (hue + 67) % 360
+  }
+
+  return toHex(hue, 0.55 + random() * 0.2, 0.4 + random() * 0.1)
+}
+
+/** The color's hue at a saturation and lightness of your choosing: how a tint is made. */
+export const tone = (hex: string, s: number, l: number): `#${string}` => toHex(toHsl(hex)[0], s, l)
+
+/** The places Flock can show a project's color. Accent and band are on by default. */
+export const PLACES = {
+  accent: 'the app accent: links, buttons, highlights and slash commands',
+  band: 'the row above the prompt: icon, project name and status',
+  outline: 'a border in the project\'s color around the band, the row above the prompt; it needs band on',
+  messages: 'your own message bubbles in the chat',
+  page: 'the page behind the chat, lightly tinted',
+} as const
+
+export type Place = keyof typeof PLACES
+
+export const DEFAULT_PLACES: Place[] = ['accent', 'band']
+
+export const isPlace = (word: string): word is Place => word in PLACES
+
+/** How many single-letter edits turn one word into the other. */
+const editsBetween = (a: string, b: string): number => {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+    }
+    row = next
+  }
+
+  return row[b.length]!
+}
+
+/** The option a mistyped word most likely meant: one it starts, or one a letter away (two for longer words). Undefined when nothing is close. */
+export function nearest(typed: string, options: readonly string[]): string | undefined {
+  const word = typed.trim().toLowerCase()
+
+  if (word.length < 2) {
+    return undefined
+  }
+  const starts = options.filter(option => option.startsWith(word))
+
+  if (starts.length === 1) {
+    return starts[0]
+  }
+  const close = options
+    .map(option => ({ option, edits: editsBetween(word, option) }))
+    .filter(({ option, edits }) => edits <= (Math.min(word.length, option.length) < 5 ? 1 : 2))
+    .sort((a, b) => a.edits - b.edits)
+
+  return close.length > 0 && close[0]!.edits < (close[1]?.edits ?? Infinity) ? close[0]!.option : undefined
+}

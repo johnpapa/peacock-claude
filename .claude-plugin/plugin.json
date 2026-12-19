@@ -1,0 +1,10 @@
+{
+  "name": "flock",
+  "version": "0.2.0",
+  "description": "Tell your Claude sessions apart: a color, an icon and a status for each project, and a board of every open session.",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "John Papa"
+  },
+  "license": "MIT"
+}

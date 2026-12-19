@@ -1,0 +1,559 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { Look, Row, Status } from '../types'
+import { COLORS, DEFAULT_PLACES, PLACES, autoLook, isPlace, nameOf, nearest, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import type { Place } from './identity'
+import { makeColors } from './make-colors.js'
+
+const BOARD = 'flock-board'
+const PICKER = 'flock-colors'
+// The first word of every command, for guessing what a mistyped one meant.
+const WORDS = ['help', 'color', 'pick', 'surprise', 'icon', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
+const BEAT_MS = 15_000
+const STALE_MS = 60_000
+
+// Every command, grouped: shown by /flock help, by /flock on its own, and for a word Flock doesn't know.
+// A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
+const GROUPS: [string, [string, string][]][] = [
+  ['Color', [
+    ['/flock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #7a4fd6`],
+    ['/flock <name or #hex>', 'the same, shorter, such as /flock blue'],
+    ['/flock pick', 'open a list of every color and click one'],
+    ['/flock surprise', 'a random color; run it again for another'],
+  ]],
+  ['Icon', [
+    ['/flock icon <character>', 'set the icon, such as /flock icon ★'],
+    ['/flock icon reset', 'go back to the automatic icon and keep the color'],
+  ]],
+  ['Where the color shows', [
+    ['/flock show', 'list the places and which are on'],
+    ['/flock show <place>', 'turn a place on, such as /flock show messages'],
+    ['/flock hide <place>', 'turn a place off, such as /flock hide band'],
+  ]],
+  ['Places', Object.entries(PLACES).map(([place, what]): [string, string] => [place, what])],
+  ['Favorites', [
+    ['/flock favorites', 'list your saved colors'],
+    ['/flock favorite save <name>', 'save the current color under a name'],
+    ['/flock favorite <name>', 'use a saved color in this project'],
+    ['/flock favorite remove <name>', 'delete a saved color'],
+  ]],
+  ['Board and help', [
+    ['/flock board', 'open the board of every open session'],
+    ['/flock', 'this project\'s icon and color, and this list'],
+    ['/flock help', 'this list'],
+  ]],
+  ['Undo', [
+    ['/flock pause', 'no Flock colors anywhere: Claude looks as it did before Flock, in every project. Your choices are kept'],
+    ['/flock resume', 'bring the colors back'],
+    ['/flock clear', 'forget everything you set for this project: its color and its icon. Flock picks a color and icon for it again'],
+    ['/flock clear all', 'delete everything Flock has saved, in every project: colors, icons, places and favorites. Flock is left paused; this cannot be undone'],
+  ]],
+]
+
+const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
+
+const HELP = GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
+
+const look = atom({ plugin: 'flock', key: 'look' } as const, null, { shape: 'look-1' })
+const status = atom({ plugin: 'flock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
+const rows = atom({ plugin: 'flock', key: 'rows' } as const, [], { shape: 'rows-1' })
+
+type Saved = { color?: string; glyph?: string }
+
+const isRow = (value: unknown): value is Row =>
+  typeof value === 'object' && value !== null && typeof (value as Row).id === 'string' && typeof (value as Row).at === 'number'
+
+let sessionId = ''
+
+async function resolveLook($: EngineInterface): Promise<Look> {
+  const repo = await $.session.repo().catch(() => null)
+  const root = repo?.root ?? (await $.session.cwd())
+  const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
+  const auto = autoLook(root)
+
+  return { name: nameOf(root), root, color: saved.color ?? auto.color, glyph: saved.glyph ?? auto.glyph }
+}
+
+// Which places show the color: the person's choice, the same in every project.
+async function savedPlaces($: EngineInterface): Promise<Place[]> {
+  const saved = await $.store.get('places')
+
+  return Array.isArray(saved) ? saved.filter((word): word is Place => typeof word === 'string' && isPlace(word)) : DEFAULT_PLACES
+}
+
+// Ask before anything is deleted. A dismissed question, or a run with nobody to ask, counts as no.
+async function sure($: EngineInterface, question: string, yes: string): Promise<boolean> {
+  try {
+    return (await $.ui.ask(question, { options: [yes, 'Cancel'], header: 'Flock' })) === yes
+  } catch {
+    return false
+  }
+}
+
+// Whether the person has paused Flock, which is for every project. Saved under 'off'.
+async function isOff($: EngineInterface): Promise<boolean> {
+  return (await $.store.get('off')) === true
+}
+
+// The places in use now: none while Flock is paused, which leaves the app looking as it did before Flock.
+async function readPlaces($: EngineInterface): Promise<Place[]> {
+  return (await isOff($)) ? [] : savedPlaces($)
+}
+
+// Paint the project's color in the places chosen; everything else stays the app's own.
+async function paint($: EngineInterface, current: Look): Promise<void> {
+  try {
+    const places = await readPlaces($)
+    const c = current.color
+    const inApp = places.some(place => place !== 'band')
+
+    if (!inApp) {
+      await $.theme.clear()
+      await $.store.set('where', { isDrawn: true, reason: '' })
+
+      return
+    }
+    const page = places.includes('page')
+    const gray = {
+      light: { gray: { anchors: { 'surface-0': tone(c, 0.3, 0.94), 'surface-1': tone(c, 0.3, 0.96), 'surface-2': tone(c, 0.3, 0.98), 'text-primary': tone(c, 0.3, 0.12), 'text-secondary': tone(c, 0.2, 0.25), 'text-muted': tone(c, 0.15, 0.33) } } },
+      dark: { gray: { anchors: { 'surface-0': tone(c, 0.25, 0.1), 'surface-1': tone(c, 0.25, 0.13), 'surface-2': tone(c, 0.25, 0.16), 'text-primary': tone(c, 0.2, 0.93) } } },
+    }
+    // The app works its own shades out of an accent. Pin them to the color as chosen instead: the fill
+    // (switches, buttons) always, and the text (links, slash commands) in each mode where it can still be
+    // read. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
+    // Shade 450 is the fill; the text shade is 600 in light mode and 300 in dark.
+    const pins = (text?: number): Record<number, string> => (text === undefined ? { 450: c } : { 450: c, [text]: c })
+    const build = (lightText: boolean, darkText: boolean, pinFill: boolean) =>
+      makeColors({
+        label: `Flock: ${current.name}`,
+        ...(places.includes('accent') ? { roles: { accent: c } } : {}),
+        light: { ...(page ? gray.light : {}), ...(places.includes('accent') && pinFill ? { roles: { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } } : {}) },
+        dark: { ...(page ? gray.dark : {}), ...(places.includes('accent') && pinFill ? { roles: { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } } : {}) },
+      })
+    const paints = (made: { problems: string[] }): boolean => !made.problems.some(line => line.startsWith("Desktop won't paint"))
+    const tries: [boolean, boolean, boolean][] = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [false, false, false]]
+    let theme = build(false, false, false).theme
+
+    for (const [lightText, darkText, pinFill] of tries) {
+      try {
+        const made = build(lightText, darkText, pinFill)
+
+        if (paints(made)) {
+          theme = made.theme
+          break
+        }
+      } catch {
+        // A pin the design system can't use: step down to the next.
+      }
+    }
+
+    if (places.includes('messages')) {
+      theme.inputs = {
+        ...theme.inputs,
+        light: { ...theme.inputs.light, 'bg-user-message': tone(c, 0.55, 0.88), 'text-user-message': tone(c, 0.4, 0.14) },
+        dark: { ...theme.inputs.dark, 'bg-user-message': tone(c, 0.45, 0.26), 'text-user-message': tone(c, 0.3, 0.94) },
+      }
+    }
+    const set = await $.theme.set({ colors: theme })
+    // Where the look draws, kept so /flock can say why nothing shows.
+    await $.store.set('where', { surfaces: await $.session.surfaces(), isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason })
+  } catch (error) {
+    $.ui.log(`flock: color not set: ${String(error)}`)
+    await $.store.set('where', { isDrawn: false, reason: String(error) })
+  }
+}
+
+// Write this session's line to the shared store and read everyone else's.
+async function beat($: EngineInterface): Promise<void> {
+  const current = await read($, look)
+
+  if (current === null || sessionId === '') {
+    return
+  }
+  const now = await $.clock.now()
+  const mine: Row = { ...current, ...(await read($, status)), id: sessionId, at: now }
+  await $.store.set(`session:${sessionId}`, mine)
+
+  const seen: Row[] = []
+
+  for (const key of await $.store.keys()) {
+    if (!key.startsWith('session:')) {
+      continue
+    }
+    const row = await $.store.get(key)
+
+    if (!isRow(row) || now - row.at > STALE_MS) {
+      // A session that stopped checking in has closed or crashed.
+      await $.store.delete(key)
+      continue
+    }
+    seen.push(row)
+  }
+  const order = { waiting: 0, busy: 1, idle: 2 } as const
+  seen.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name))
+  await update($, rows, () => seen)
+}
+
+// What this session last drew, so the timer can tell when another session changed it.
+let drawn = ''
+
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, await readPlaces($)])
+
+async function apply($: EngineInterface): Promise<Look> {
+  const current = await resolveLook($)
+  await update($, look, () => current)
+  await paint($, current)
+  drawn = await signature($, current)
+  await beat($)
+
+  return current
+}
+
+// Every beat: pick up a color, icon, place or on/off change made in another session, then check in.
+async function sync($: EngineInterface): Promise<void> {
+  if ((await signature($, await resolveLook($))) !== drawn) {
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return
+  }
+  await beat($)
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    sessionId = await $.session.id()
+    await $.command.register({
+      name: 'flock',
+      description: 'Color and icon for this project. Next word: help, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear',
+      argumentHint: '[help | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
+    })
+    await apply($)
+    $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
+
+    return next(e)
+  })
+
+  on('session.state', async ($, e, next) => {
+    const current: Status = e.waitingFor === undefined ? { status: e.status } : { status: e.status, waitingFor: e.waitingFor }
+    await update($, status, () => current)
+    await beat($).catch(error => $.ui.log(String(error)))
+
+    return next(e)
+  })
+
+  on('session.end', async ($, e, next) => {
+    if (sessionId !== '') {
+      await $.store.delete(`session:${sessionId}`).catch(() => undefined)
+    }
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'flock' }, async ($, e) => {
+    const words = e.args.trim().split(/\s+/)
+    // A bare color works too: /flock blue is /flock color blue.
+    const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
+    const value = rest.join(' ')
+    const current = (await read($, look)) ?? (await resolveLook($))
+    const key = `look:${current.root}`
+    const saved = ((await $.store.get(key)) ?? {}) as Saved
+
+    if (verb === '') {
+      const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
+      if (await isOff($)) {
+        return { text: `Flock is paused in every project. /flock resume brings back ${current.glyph} ${current.name}, color ${current.color}.\n\n${HELP}` }
+      }
+      const drawn = where?.isDrawn === false ? ` The color is not drawn here: ${where.reason ?? 'no app that draws it is attached'}.` : ''
+
+      return { text: `${current.glyph} ${current.name}: color ${current.color}.${drawn}\n\n${HELP}` }
+    }
+
+    if (verb === 'help') {
+      return { text: HELP }
+    }
+
+    if (verb === 'board') {
+      await beat($)
+      const opened = await $.ui.open({ id: BOARD, title: 'Flock', focus: true })
+
+      return { text: opened.isPlaced ? 'The board is ready in the side panel, under Flock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
+    }
+
+    if (verb === 'pick') {
+      const opened = await $.ui.open({ id: PICKER, title: 'Flock colors', focus: true })
+
+      return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Flock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
+    }
+
+    if (verb === 'off' || verb === 'on') {
+      return { text: `That command is now /flock ${verb === 'off' ? 'pause' : 'resume'}.` }
+    }
+
+    if (verb === 'pause' || verb === 'resume') {
+      if (value !== '') {
+        return { text: `Flock doesn't know "${verb} ${value}". /flock ${verb} is the whole command, and it covers every project.` }
+      }
+      await $.store.set('off', verb === 'pause')
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return { text: verb === 'pause' ? 'Flock is paused: Claude looks as it did before Flock, in every project. Your choices are kept, and /flock resume brings them back.' : `Flock is back: ${current.glyph} ${current.name}, color ${current.color}.` }
+    }
+
+    if (verb === 'clear' && value !== '' && value !== 'all') {
+      return { text: `Flock doesn't know "clear ${value}". Use /flock clear for this project, or /flock clear all for every project.` }
+    }
+
+    if (verb === 'clear' && value === 'all') {
+      if (!(await sure($, 'Clear everything Flock has saved, in every project? That is every color and icon you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
+        return { text: 'Nothing was cleared.' }
+      }
+      for (const one of await $.store.keys()) {
+        if (!one.startsWith('session:')) {
+          await $.store.delete(one)
+        }
+      }
+      await $.store.set('off', true)
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return { text: 'Everything Flock saved is cleared: every project\'s color and icon, your places and your favorites. Flock is paused, so Claude looks as it did before Flock. /flock resume starts fresh.' }
+    }
+
+    if (verb === 'clear') {
+      if (saved.color === undefined && saved.glyph === undefined) {
+        return { text: `There is nothing to clear: you have set nothing for ${current.name}.` }
+      }
+      if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Flock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
+        return { text: 'Nothing was cleared.' }
+      }
+      await $.store.delete(key)
+      const fresh = await apply($)
+
+      return { text: `Everything you set for ${current.name} is forgotten, and Flock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.` }
+    }
+
+    if (verb === 'color') {
+      const color = parseColor(value)
+
+      if (color === undefined) {
+        const meant = nearest(value, Object.keys(COLORS))
+
+        return { text: `Flock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /flock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #7a4fd6. /flock pick lists them all to click.` }
+      }
+      await $.store.set(key, { ...saved, color })
+      await apply($)
+
+      return { text: `${current.name} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.` }
+    }
+
+    if (verb === 'show' || verb === 'hide') {
+      if (await isOff($)) {
+        return { text: 'Flock is paused, so nothing shows anywhere. /flock resume brings it back.' }
+      }
+      const places = await savedPlaces($)
+      const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `${shown.includes(place) ? 'on ' : 'off'}  ${place}: ${PLACES[place]}`).join('\n')
+
+      if (rest.length === 0) {
+        return { text: `Where this project's color shows:\n${list(places)}\nChange it with /flock show <place> or /flock hide <place>. Several at once works: /flock show messages page.` }
+      }
+      const unknown = rest.filter(word => !isPlace(word.toLowerCase()))
+
+      if (unknown.length > 0) {
+        const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
+
+        return { text: `Flock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /flock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}.` }
+      }
+      const named = rest.map(word => word.toLowerCase()).filter(isPlace)
+      const next = (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? places.includes(place) || named.includes(place) : places.includes(place) && !named.includes(place)))
+      await $.store.set('places', next)
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return { text: `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}. Now:\n${list(next)}` }
+    }
+
+    if (verb === 'surprise') {
+      const color = surpriseColor(current.color)
+      await $.store.set(key, { ...saved, color })
+      await apply($)
+
+      return { text: `Surprise: ${current.name} is now ${color}. Run /flock surprise again for another, or /flock favorite save <name> to keep it.` }
+    }
+
+    if (verb === 'favorites' || verb === 'favorite') {
+      const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+      const [first = '', ...more] = rest
+      const names = Object.keys(favorites)
+
+      if (verb === 'favorites' || first === '') {
+        return { text: names.length === 0 ? 'No favorites yet. Save this color with /flock favorite save <name>.' : `Favorites: ${names.map(name => `${name} (${favorites[name]})`).join(', ')}. Use one with /flock favorite <name>.` }
+      }
+
+      if (first === 'save' || first === 'remove') {
+        const name = more.join(' ').toLowerCase()
+
+        if (name === '') {
+          return { text: `Give a name, such as /flock favorite ${first} client work` }
+        }
+        const { [name]: removed, ...others } = favorites
+        if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
+          return { text: 'Nothing was deleted.' }
+        }
+        await $.store.set('favorites', first === 'save' ? { ...favorites, [name]: current.color } : others)
+
+        return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /flock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
+      }
+      const name = rest.join(' ').toLowerCase()
+      const color = favorites[name]
+
+      if (color === undefined) {
+        return { text: `No favorite named "${name}". ${names.length === 0 ? 'Save one with /flock favorite save <name>.' : `You have: ${names.join(', ')}.`}` }
+      }
+      await $.store.set(key, { ...saved, color })
+      await apply($)
+
+      return { text: `${current.name} now uses "${name}" (${color}).` }
+    }
+
+    if (verb === 'icon' && value.trim().toLowerCase() === 'reset') {
+      // Only the icon goes back: the color the person chose stays.
+      const { glyph: _dropped, ...kept } = saved
+
+      if (Object.keys(kept).length === 0) {
+        await $.store.delete(key)
+      } else {
+        await $.store.set(key, kept)
+      }
+      const fresh = await apply($)
+
+      return { text: `${fresh.name} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.` }
+    }
+
+    if (verb === 'icon') {
+      const glyph = parseGlyph(value)
+
+      if (glyph === undefined) {
+        return { text: 'Give one character, such as /flock icon ★' }
+      }
+      await $.store.set(key, { ...saved, glyph })
+      await apply($)
+
+      return { text: `${current.name} now shows ${glyph}.` }
+    }
+
+    const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
+
+    if (meant !== undefined) {
+      return { text: `Flock doesn't know "${verb}". Did you mean /flock ${[meant, ...rest].join(' ')}? /flock help lists every command.` }
+    }
+
+    return { text: `Flock doesn't know "${verb}".\n\n${HELP}` }
+  })
+
+  // A reply that names one color shows that color beside it, so the person sees what they chose.
+  on('ui.render', { component: 'CommandOutput', props: { command: 'flock' } }, async ($, e, next) => {
+    const text = e.props.text
+    const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
+
+    // Help and "such as #7a4fd6" name a color only as an example.
+    if (colors.size !== 1 || text.includes('**') || text.includes('such as')) {
+      return next(e)
+    }
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="row" gap={1}>
+        <Text color={[...colors][0]!}>●</Text>
+        {await next(e)}
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const current = await read($, look)
+
+    const places = await readPlaces($)
+
+    if (current === null || e.props.hasSurvey || !places.includes('band')) {
+      return next(e)
+    }
+    const now = await read($, status)
+    const { Box, Text } = $.ui.resolve(e)
+    // The message box itself keeps the app's look, so the border goes on the row that sits on it.
+    // The row asks for no fill of its own: the app otherwise fills a bordered row.
+    const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
+
+    return (
+      <Box gap="sm" backgroundColor="transparent" {...outline}>
+        {!takesColor(current.glyph) && <Text color={current.color}>●</Text>}
+        <Text color={current.color}>{current.glyph}</Text>
+        <Text bold>{current.name}</Text>
+        <Text color={now.status === 'waiting' ? 'warning' : undefined} dimColor={now.status !== 'waiting'}>
+          {statusText(now)}
+        </Text>
+      </Box>
+    )
+  })
+
+  // Every color as a button, so nobody types a name: the built-in ones, then the person's favorites.
+  on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const current = await read($, look)
+    const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+
+    const choose = async (name: string, color: string): Promise<void> => {
+      const now = (await read($, look)) ?? (await resolveLook($))
+      const saved = ((await $.store.get(`look:${now.root}`)) ?? {}) as Saved
+      await $.store.set(`look:${now.root}`, { ...saved, color })
+      await apply($)
+      // Say so in the chat, as the typed command does.
+      $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.`)
+      // The choice is made, so the list has done its job.
+      await $.ui.close({ id: PICKER }).catch(() => undefined)
+    }
+    const group = (title: string, colors: [string, string][]) => (
+      <Box flexDirection="column">
+        <Text bold>{title}</Text>
+        {colors.map(([name, color]) => (
+          <Button key={`pick-${title}-${name}`} onPress={() => choose(name, color)}>
+            <Text color={color}>●</Text> {name}
+            {current?.color === color ? ' ✓' : ''}
+          </Button>
+        ))}
+      </Box>
+    )
+
+    return (
+      <Box flexDirection="column" gap="sm">
+        {group('Colors', Object.entries(COLORS))}
+        {Object.keys(favorites).length > 0 && group('Your favorites', Object.entries(favorites))}
+        <Text dimColor>Click a color to use it in this project. The list closes when you do.</Text>
+      </Box>
+    )
+  })
+
+  on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
+    const { Box, Text } = $.ui.resolve(e)
+    const list = await read($, rows)
+
+    return (
+      <Box flexDirection="column" gap="sm">
+        {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
+        {list.map(row => (
+          <Box gap="sm">
+            {!takesColor(row.glyph) && <Text color={row.color}>●</Text>}
+            <Text color={row.color}>{row.glyph}</Text>
+            <Text bold={row.id === sessionId}>{row.name}</Text>
+            <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
+              {statusText(row)}
+            </Text>
+          </Box>
+        ))}
+        <Text dimColor>Sessions check in every 15 seconds. This one is in bold.</Text>
+      </Box>
+    )
+  })
+}
