@@ -264,6 +264,8 @@ async function sync($: EngineInterface): Promise<void> {
   await beat($)
 }
 
+const STATUS_TITLE = '**Peacock status**'
+
 // What is set right now, as one block: /peacock status shows it, and so does every command that changes something.
 async function statusBlock($: EngineInterface): Promise<string> {
   const current = await resolveLook($)
@@ -282,7 +284,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
     `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,
   ]
 
-  return `**Peacock status**\n\n${lines.join('\n')}`
+  return `${STATUS_TITLE}\n\n${lines.join('\n')}`
 }
 
 // A command that changed something says what it did, then shows the status.
@@ -555,20 +557,51 @@ export const register: Register = on => {
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
   on('ui.render', { component: 'CommandOutput', props: { command: 'peacock' } }, async ($, e, next) => {
-    // Only what the command says it did counts: the status block below it names the color again.
-    const text = e.props.text.split('\n\n')[0] ?? ''
-    const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
-
-    // Help and "such as #b5179e" name a color only as an example.
-    if (colors.size !== 1 || text.includes('**') || text.includes('such as')) {
-      return next(e)
-    }
     const { Box, Text } = $.ui.resolve(e)
+    const [said = '', block] = e.props.text.split(STATUS_TITLE)
+    // Only what the command says it did counts: the status block below it names the color again.
+    const text = said.split('\n\n')[0] ?? ''
+    const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
+    // Help and "such as #b5179e" name a color only as an example.
+    const dotted = colors.size === 1 && !text.includes('**') && !text.includes('such as')
+
+    if (block === undefined) {
+      return dotted ? (
+        <Box flexDirection="row" gap={1}>
+          <Text color={[...colors][0]!}>●</Text>
+          {await next(e)}
+        </Box>
+      ) : (
+        next(e)
+      )
+    }
+    // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
+    const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
+    const did = said.trim()
 
     return (
-      <Box flexDirection="row" gap={1}>
-        <Text color={[...colors][0]!}>●</Text>
-        {await next(e)}
+      <Box flexDirection="column" gap={1}>
+        {did !== '' && (
+          <Box flexDirection="row" gap={1}>
+            {dotted && <Text color={[...colors][0]!}>●</Text>}
+            {await next({ ...e, props: { ...e.props, text: did } })}
+          </Box>
+        )}
+        <Box flexDirection="column">
+          <Text bold>Peacock status</Text>
+          {rows.map(row => {
+            const hex = row.startsWith('Color: ') ? /#[0-9a-f]{6}\b/i.exec(row)?.[0] : undefined
+
+            return (
+              <Box key={`status-${row}`} flexDirection="row" gap={1}>
+                <Text>•</Text>
+                {hex !== undefined && <Text>Color:</Text>}
+                {hex !== undefined && <Text color={hex}>●</Text>}
+                <Text>{hex === undefined ? row : row.slice('Color: '.length)}</Text>
+              </Box>
+            )
+          })}
+        </Box>
       </Box>
     )
   })
