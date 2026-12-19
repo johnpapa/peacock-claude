@@ -132,7 +132,7 @@ A place is a part of the app where Flock can show the project's color. `/flock s
 | `messages` | Your own message bubbles in the chat | Off |
 | `border` | A border around your own message bubbles | Off |
 | `page` | The background behind the conversation, lightly tinted | Off |
-| `headings` | Headings inside Claude's replies. The app keeps its own heading color when yours is not readable enough there | Off |
+| `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command | Off |
 
 Your choice of places is the same in every project.
@@ -143,7 +143,7 @@ Flock shows the color you chose, not a shade of it. The icon above the message b
 
 ## Limits
 
-- The app decides whether a colored heading or tool row is readable enough on the background, in light mode and in dark mode separately. When it decides it is not, it draws that text in its own color and tells Flock nothing. Scarlet headings stay black in light mode, for example, while blue ones turn blue. Flock never shifts your color to get past this.
+- The app draws a colored heading only when it is readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` is the one place where Flock does not always use your exact color: where your color would not pass, the heading is a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Tool rows use the exact color, and the app draws those in its own color when it judges yours unreadable.
 - The accent color draws in the desktop and mobile apps. The terminal and editor extensions show the band, without the accent.
 - Permission prompts keep the app's own look.
 - The board lists only sessions that have Flock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.

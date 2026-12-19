@@ -444,10 +444,27 @@ test('headings and tools take the color as chosen, and are off until shown', asy
 
   expect((await $.command.run(typed('show headings tools'))).text).toMatch(/Turned on headings, tools/)
   expect(store.get('places')).toEqual(['accent', 'band', 'headings', 'tools'])
-  expect(style()).toEqual({ Heading: { color: COLORS.green }, ToolUse: { color: COLORS.green } })
+  // Tool rows take the color itself. Headings read a role of their own, so the app can pick a readable shade.
+  expect(style()).toEqual({ Heading: { color: 'text-pro' }, ToolUse: { color: COLORS.green } })
 
   await $.command.run(typed('hide tools'))
-  expect(style()).toEqual({ Heading: { color: COLORS.green } })
+  expect(style()).toEqual({ Heading: { color: 'text-pro' } })
+})
+
+test('a heading is the color as chosen where it can be read, and a shade of it where it cannot', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('show headings'))
+  const shade = (mode: 'light' | 'dark', stop: number): string => (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs[mode]![`role-pro-${stop}`]!
+
+  // Blue reads on a light page, so the heading is blue itself; on a dark page it is a lighter blue.
+  await $.command.run(typed('blue'))
+  expect(shade('light', 600)).toBe(COLORS.blue)
+  expect(shade('dark', 300)).not.toBe(COLORS.blue)
+
+  // Scarlet is too light for a heading on a light page, so the heading is a darker scarlet.
+  await $.command.run(typed('scarlet'))
+  expect(shade('light', 600)).not.toBe(COLORS.scarlet)
 })
 
 test('border draws a border in the color around your own bubbles', async ($, on) => {

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Look, Row, Status } from '../types'
-import { COLORS, DEFAULT_PLACES, PLACES, autoLook, isPlace, nameOf, nearest, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, isPlace, nameOf, nearest, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 
@@ -11,6 +11,11 @@ const PICKER = 'flock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'color', 'pick', 'surprise', 'icon', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
+// The app draws a heading in a chosen color only when it stands out about this much from the page.
+// Worked out by trying colors: the app does not publish the number.
+const HEADING_BAR = 4.6
+// Scarlet on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
+const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
 const STALE_MS = 60_000
 
 // Every command, grouped: shown by /flock help, by /flock on its own, and for a word Flock doesn't know.
@@ -124,12 +129,15 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     // read. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
     // Shade 450 is the fill; the text shade is 600 in light mode and 300 in dark.
     const pins = (text?: number): Record<number, string> => (text === undefined ? { 450: c } : { 450: c, [text]: c })
+    // Headings read a role of their own, so the app can step to a readable shade in a mode where the
+    // color as chosen can't be read as a heading. Where it can, that mode's shade is pinned to it.
+    const headings = places.includes('headings')
     const build = (lightText: boolean, darkText: boolean, pinFill: boolean) =>
       makeColors({
         label: `Flock: ${current.name}`,
-        ...(places.includes('accent') ? { roles: { accent: c } } : {}),
-        light: { ...(page ? gray.light : {}), ...(places.includes('accent') && pinFill ? { roles: { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } } : {}) },
-        dark: { ...(page ? gray.dark : {}), ...(places.includes('accent') && pinFill ? { roles: { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } } : {}) },
+        roles: { ...(places.includes('accent') ? { accent: c } : {}), ...(headings ? { pro: c } : {}) },
+        light: { ...(page ? gray.light : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}), ...(headings && contrast(c, HEADING_ON.light) >= HEADING_BAR ? { pro: { seed: c, stops: { 600: c } } } : {}) } },
+        dark: { ...(page ? gray.dark : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}), ...(headings && contrast(c, HEADING_ON.dark) >= HEADING_BAR ? { pro: { seed: c, stops: { 300: c } } } : {}) } },
       })
     const paints = (made: { problems: string[] }): boolean => !made.problems.some(line => line.startsWith("Desktop won't paint"))
     const tries: [boolean, boolean, boolean][] = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [false, false, false]]
@@ -157,10 +165,10 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     }
     // Headings, tool rows and the border of your bubbles take the color as chosen, through the conversation's own style.
     const hex = c as `#${string}`
-    const style: { Heading?: { color: `#${string}` }; ToolUse?: { color: `#${string}` }; UserMessage?: { borderColor: `#${string}`; borderWidth: number } } = {}
+    const style: { Heading?: { color: 'text-pro' }; ToolUse?: { color: `#${string}` }; UserMessage?: { borderColor: `#${string}`; borderWidth: number } } = {}
 
     if (places.includes('headings')) {
-      style.Heading = { color: hex }
+      style.Heading = { color: 'text-pro' }
     }
 
     if (places.includes('tools')) {
