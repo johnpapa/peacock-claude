@@ -421,9 +421,16 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
     return $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args, text, isErrored: false }, surface: 'desktop' } as never)
   }
 
+  // A reply the status follows has one dot, the status's own, beside the hex.
   const chosen = await row('green')
+  expect((await chosen.findAll({ type: 'Text', text: '●' })).length).toBe(1)
   expect((await chosen.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
   await chosen.unmount()
+
+  // A reply with no status after it keeps its dot.
+  const kept = await row('favorite save leaf')
+  expect((await kept.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
+  await kept.unmount()
 
   // The status shows a dot in the color beside its hex, and draws its lines itself.
   const status = await row('status')
