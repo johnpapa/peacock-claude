@@ -119,6 +119,22 @@ export const surpriseColor = (not: string, random: () => number = Math.random): 
   return toHex(hue, 0.55 + random() * 0.2, 0.4 + random() * 0.1)
 }
 
+/** How strongly two colors stand apart, from 1 (the same) to 21 (black on white). */
+export const contrast = (a: string, b: string): number => {
+  const light = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5].map(at => {
+      const part = parseInt(hex.slice(at, at + 2), 16) / 255
+
+      return part > 0.04045 ? ((part + 0.055) / 1.055) ** 2.4 : part / 12.92
+    }) as [number, number, number]
+
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x) as [number, number]
+
+  return (hi + 0.05) / (lo + 0.05)
+}
+
 /** The color's hue at a saturation and lightness of your choosing: how a tint is made. */
 export const tone = (hex: string, s: number, l: number): `#${string}` => toHex(toHsl(hex)[0], s, l)
 
@@ -130,7 +146,7 @@ export const PLACES = {
   messages: 'your own message bubbles in the chat',
   border: 'a border in the project\'s color around your own message bubbles',
   page: 'the page behind the chat, lightly tinted',
-  headings: 'headings inside Claude\'s replies; the app keeps its own heading color when yours is too light or dark to read there',
+  headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command',
 } as const
 
