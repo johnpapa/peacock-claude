@@ -461,27 +461,27 @@ test('headings and tools take the color as chosen, and are off until shown', asy
 
   expect((await $.command.run(typed('show headings tools'))).text).toMatch(/Turned on headings, tools/)
   expect(store.get('places')).toEqual(['accent', 'band', 'headings', 'tools'])
-  // Tool rows take the color itself. Headings read a role of their own, so the app can pick a readable shade.
-  expect(style()).toEqual({ Heading: { color: 'text-pro' }, ToolUse: { color: COLORS.green } })
+  // Tool rows take the color itself. Headings read a color given for each mode, so each mode gets a readable shade.
+  expect(style()).toEqual({ Heading: { color: 'text-user-message' }, ToolUse: { color: COLORS.green }, UserMessage: { color: 'text-primary' } })
 
   await $.command.run(typed('hide tools'))
-  expect(style()).toEqual({ Heading: { color: 'text-pro' } })
+  expect(style()).toEqual({ Heading: { color: 'text-user-message' }, UserMessage: { color: 'text-primary' } })
 })
 
 test('a heading is the color as chosen where it can be read, and a shade of it where it cannot', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('show headings'))
-  const shade = (mode: 'light' | 'dark', stop: number): string => (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs[mode]![`role-pro-${stop}`]!
+  const shade = (mode: 'light' | 'dark'): string => (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs[mode]!['text-user-message']!
 
   // Blue reads on a light page, so the heading is blue itself; on a dark page it is a lighter blue.
   await $.command.run(typed('blue'))
-  expect(shade('light', 600)).toBe(COLORS.blue)
-  expect(shade('dark', 300)).not.toBe(COLORS.blue)
+  expect(shade('light')).toBe(COLORS.blue)
+  expect(shade('dark')).not.toBe(COLORS.blue)
 
   // Scarlet is too light for a heading on a light page, so the heading is a darker scarlet.
   await $.command.run(typed('scarlet'))
-  expect(shade('light', 600)).not.toBe(COLORS.scarlet)
+  expect(shade('light')).not.toBe(COLORS.scarlet)
 })
 
 test('border draws a border in the color around your own bubbles', async ($, on) => {
@@ -596,7 +596,7 @@ for (const mode of ['light', 'dark'] as const) {
       expect(now['role-accent-450'], `${name} accent fill`).toBe(color)
       // Words in the accent, and headings, can be read on this mode's page.
       expect(contrast(now[mode === 'light' ? 'role-accent-600' : 'role-accent-300']!, PAGE), `${name} accent words`).toBeGreaterThanOrEqual(3)
-      expect(contrast(now[mode === 'light' ? 'role-pro-600' : 'role-pro-300']!, PAGE), `${name} heading`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(now['text-user-message']!, PAGE), `${name} heading`).toBeGreaterThanOrEqual(4.5)
       // The bubble and page tints are set for this mode.
       expect(now['bg-user-message'], `${name} bubble tint`).toMatch(/^#[0-9a-f]{6}$/)
       // Tool rows and the bubble border take the color as chosen, in either mode.
