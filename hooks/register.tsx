@@ -589,7 +589,8 @@ export const register: Register = on => {
     }
     // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
     const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
-    const did = said.trim()
+    // The app can put the mod's name and a colon in front of a reply; on its own above the status it says nothing.
+    const did = said.trim().replace(/^peacock:\s*/, '')
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
@@ -600,8 +601,8 @@ export const register: Register = on => {
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          {/* Drawn here, in the color headings use, when the headings place is on: the app drops a heading handed to it from this row. */}
-          <Text bold color={titled ? 'text-user-message' : undefined}>Peacock status</Text>
+          {/* Drawn here, in the project's color, when the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color. */}
+          <Text bold color={titled ? shade : undefined}>Peacock status</Text>
           {rows.map(row => {
             const [label = '', ...rest] = row.split(': ')
             const value = rest.join(': ')
