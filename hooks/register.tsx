@@ -259,6 +259,8 @@ export const register: Register = on => {
         argumentHint: '[help | status | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
       })
     }
+    // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
+    await $.ui.invalidate('command.describe')
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
