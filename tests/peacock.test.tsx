@@ -452,7 +452,7 @@ test('the band always shows the color\'s hex value', async ($, on) => {
   await band.unmount()
 })
 
-test('headings and tools take the color as chosen, and are off until shown', async ($, on) => {
+test('headings and tools take a color given for each mode, and are off until shown', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('green'))
@@ -461,14 +461,19 @@ test('headings and tools take the color as chosen, and are off until shown', asy
 
   expect((await $.command.run(typed('show headings tools'))).text).toMatch(/Turned on headings, tools/)
   expect(store.get('places')).toEqual(['accent', 'band', 'headings', 'tools'])
-  // Tool rows take the color itself. Headings read a color given for each mode, so each mode gets a readable shade.
-  expect(style()).toEqual({ Heading: { color: 'text-user-message' }, ToolUse: { color: COLORS.green }, UserMessage: { color: 'text-primary' } })
+  // Both read a color given for each mode, so each mode gets a readable shade.
+  expect(style()).toEqual({ Heading: { color: 'text-user-message' }, ToolUse: { color: 'text-user-message' }, UserMessage: { color: 'text-primary' } })
 
   await $.command.run(typed('hide tools'))
   expect(style()).toEqual({ Heading: { color: 'text-user-message' }, UserMessage: { color: 'text-primary' } })
+
+  // Tools alone still get the per-mode color.
+  await $.command.run(typed('hide headings'))
+  await $.command.run(typed('show tools'))
+  expect(style()).toEqual({ ToolUse: { color: 'text-user-message' }, UserMessage: { color: 'text-primary' } })
 })
 
-test('a heading is the color as chosen where it can be read, and a shade of it where it cannot', async ($, on) => {
+test('headings and tool rows are the color as chosen where it can be read, and a shade of it where it cannot', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('show headings'))
@@ -596,11 +601,11 @@ for (const mode of ['light', 'dark'] as const) {
       expect(now['role-accent-450'], `${name} accent fill`).toBe(color)
       // Words in the accent, and headings, can be read on this mode's page.
       expect(contrast(now[mode === 'light' ? 'role-accent-600' : 'role-accent-300']!, PAGE), `${name} accent words`).toBeGreaterThanOrEqual(3)
-      expect(contrast(now['text-user-message']!, PAGE), `${name} heading`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(now['text-user-message']!, PAGE), `${name} headings and tool rows`).toBeGreaterThanOrEqual(4.5)
       // The bubble and page tints are set for this mode.
       expect(now['bg-user-message'], `${name} bubble tint`).toMatch(/^#[0-9a-f]{6}$/)
-      // Tool rows and the bubble border take the color as chosen, in either mode.
-      expect((painted.at(-1) as { style: { ToolUse: { color: string }; UserMessage: { borderColor: string } } }).style).toMatchObject({ ToolUse: { color }, UserMessage: { borderColor: color } })
+      // Tool rows read the per-mode color; the bubble border takes the color as chosen, in either mode.
+      expect((painted.at(-1) as { style: { ToolUse: { color: string }; UserMessage: { borderColor: string } } }).style).toMatchObject({ ToolUse: { color: 'text-user-message' }, UserMessage: { borderColor: color } })
     }
   })
 
