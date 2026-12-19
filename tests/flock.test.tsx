@@ -434,3 +434,18 @@ test('the band always shows the color\'s hex value', async ($, on) => {
   expect(await band.find({ type: 'Text', text: COLORS.green })).toBeDefined()
   await band.unmount()
 })
+
+test('headings and tools take the color as chosen, and are off until shown', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const style = (): Record<string, { color: string }> | undefined => (painted.at(-1) as { style?: Record<string, { color: string }> }).style
+  expect(style()).toBeUndefined()
+
+  expect((await $.command.run(typed('show headings tools'))).text).toMatch(/Turned on headings, tools/)
+  expect(store.get('places')).toEqual(['accent', 'band', 'headings', 'tools'])
+  expect(style()).toEqual({ Heading: { color: COLORS.green }, ToolUse: { color: COLORS.green } })
+
+  await $.command.run(typed('hide tools'))
+  expect(style()).toEqual({ Heading: { color: COLORS.green } })
+})
