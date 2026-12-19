@@ -147,7 +147,7 @@ export const PLACES = {
   border: 'a border in the project\'s color around your own message bubbles',
   page: 'the page behind the chat, lightly tinted',
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
-  tools: 'the rows for tool calls, such as reading a file or running a command',
+  tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
 } as const
 
 export type Place = keyof typeof PLACES

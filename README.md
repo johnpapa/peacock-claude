@@ -138,7 +138,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `border` | A border around your own message bubbles | Off |
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
-| `tools` | The rows for tool calls, such as reading a file or running a command | Off |
+| `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 
 Your choice of places is the same in every project.
 
@@ -148,7 +148,7 @@ Peacock shows the color you chose, not a shade of it. The icon above the message
 
 ## Limits
 
-- The app draws a colored heading only when it is readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` is the one place where Peacock does not always use your exact color: where your color would not pass, the heading is a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Tool rows use the exact color, and the app draws those in its own color when it judges yours unreadable.
+- The app draws colored words only when they are readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` and `tools` are the two places where Peacock does not always use your exact color: where your color would not pass, they take a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Every other place uses your exact color.
 - The accent color draws in the desktop and mobile apps. The terminal and editor extensions show the band, without the accent.
 - Permission prompts keep the app's own look.
 - The board lists only sessions that have Peacock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.

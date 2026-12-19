@@ -179,14 +179,14 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
         dark: { ...theme.inputs.dark, 'bg-user-message': tone(c, 0.45, 0.26), 'text-user-message': tone(c, 0.3, 0.94) },
       }
     }
-    // Tool rows and the border of your bubbles take the color as chosen, through the conversation's own style.
+    // The border of your bubbles takes the color as chosen, through the conversation's own style.
     const hex = c as `#${string}`
-    const style: { Heading?: { color: 'text-user-message' }; ToolUse?: { color: `#${string}` }; UserMessage?: { borderColor?: `#${string}`; borderWidth?: number; color?: 'text-primary' } } = {}
+    const style: { Heading?: { color: 'text-user-message' }; ToolUse?: { color: 'text-user-message' }; UserMessage?: { borderColor?: `#${string}`; borderWidth?: number; color?: 'text-primary' } } = {}
 
-    if (headings) {
-      // A heading needs a color for each mode, and the mod is never told the mode. The app has four color names a
+    if (headings || places.includes('tools')) {
+      // Words in a heading or a tool row need a color for each mode, and the mod is never told the mode. The app has four color names a
       // theme may give per mode; this borrows the one for the words in your bubbles, and hands those words back
-      // to the app's own text color. Each mode gets the color as chosen where a heading can be read in it, and
+      // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
       const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
       theme.inputs = {
@@ -194,12 +194,15 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
         light: { ...theme.inputs.light, 'text-user-message': (contrast(c, HEADING_ON.light) >= HEADING_BAR ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
         dark: { ...theme.inputs.dark, 'text-user-message': (contrast(c, HEADING_ON.dark) >= HEADING_BAR ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
       }
-      style.Heading = { color: 'text-user-message' }
       style.UserMessage = { color: 'text-primary' }
     }
 
+    if (headings) {
+      style.Heading = { color: 'text-user-message' }
+    }
+
     if (places.includes('tools')) {
-      style.ToolUse = { color: hex }
+      style.ToolUse = { color: 'text-user-message' }
     }
 
     if (places.includes('border')) {
