@@ -508,10 +508,27 @@ test('/peacock status says what is set right now', async ($, on) => {
   expect((await $.command.run(typed('status'))).text).toContain('- Peacock: paused')
 })
 
+test('a command that changes something says what it did, then shows the status', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const status = async (): Promise<string> => (await $.command.run(typed('status'))).text ?? ''
+
+  const shown = (await $.command.run(typed('show page'))).text ?? ''
+  expect(shown).toBe(`Turned on page.\n\n${await status()}`)
+  expect(shown).toContain('- Places on: accent, band, page')
+
+  const colored = (await $.command.run(typed('teal'))).text ?? ''
+  expect(colored).toMatch(/^notes-web is now teal \(#0a7c74\)\./)
+  expect(colored.endsWith(await status())).toBe(true)
+
+  const paused = (await $.command.run(typed('pause'))).text ?? ''
+  expect(paused).toContain('- Peacock: paused')
+})
+
 test('the places list is a list, one place per line', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  const text = (await $.command.run(typed('show page'))).text ?? ''
-  expect(text).toContain('Turned on page. Now:\n\n- **on** `accent`:')
+  const text = (await $.command.run(typed('show'))).text ?? ''
+  expect(text).toContain('\n\n- **on** `accent`:')
   expect(text).toContain('\n- **off** `tools`:')
 })

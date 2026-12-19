@@ -249,6 +249,31 @@ async function sync($: EngineInterface): Promise<void> {
   await beat($)
 }
 
+// What is set right now, as one block: /peacock status shows it, and so does every command that changes something.
+async function statusBlock($: EngineInterface): Promise<string> {
+  const current = await resolveLook($)
+  const paused = await isOff($)
+  const lit = await savedPlaces($)
+  const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
+  const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
+  const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
+  const lines = [
+    `- Project: ${current.name}`,
+    `- Color: ${named === undefined ? current.color : `${named} (${current.color})`}`,
+    `- Icon: ${current.glyph}`,
+    `- Session: ${statusText(await read($, status))}`,
+    `- Peacock: ${paused ? 'paused in every project; /peacock resume brings the colors back' : 'on'}`,
+    ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
+    `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
+    `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,
+  ]
+
+  return `**Peacock status**\n\n${lines.join('\n')}`
+}
+
+// A command that changed something says what it did, then shows the status.
+const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => ({ text: `${did}\n\n${await statusBlock($)}` })
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
@@ -303,23 +328,7 @@ export const register: Register = on => {
     }
 
     if (verb === 'status') {
-      const paused = await isOff($)
-      const lit = await savedPlaces($)
-      const off = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
-      const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
-      const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
-      const lines = [
-        `- Project: ${current.name}`,
-        `- Color: ${named === undefined ? current.color : `${named} (${current.color})`}`,
-        `- Icon: ${current.glyph}`,
-        `- Session: ${statusText(await read($, status))}`,
-        `- Peacock: ${paused ? 'paused in every project; /peacock resume brings the colors back' : 'on'}`,
-        ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
-        `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
-        `- Places off: ${off.length === 0 ? 'none' : off.join(', ')}`,
-      ]
-
-      return { text: `**Peacock status**\n\n${lines.join('\n')}` }
+      return { text: await statusBlock($) }
     }
 
     if (verb === 'help') {
@@ -351,7 +360,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return { text: verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : `Peacock is back: ${current.glyph} ${current.name}, color ${current.color}.` }
+      return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : `Peacock is back: ${current.glyph} ${current.name}, color ${current.color}.`)
     }
 
     if (verb === 'clear' && value !== '' && value !== 'all') {
@@ -371,7 +380,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return { text: 'Everything Peacock saved is cleared: every project\'s color and icon, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.' }
+      return done($, 'Everything Peacock saved is cleared: every project\'s color and icon, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
     }
 
     if (verb === 'clear') {
@@ -384,7 +393,7 @@ export const register: Register = on => {
       await $.store.delete(key)
       const fresh = await apply($)
 
-      return { text: `Everything you set for ${current.name} is forgotten, and Peacock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.` }
+      return done($, `Everything you set for ${current.name} is forgotten, and Peacock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.`)
     }
 
     if (verb === 'color') {
@@ -398,7 +407,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return { text: `${current.name} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.` }
+      return done($, `${current.name} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
     }
 
     if (verb === 'show' || verb === 'hide') {
@@ -424,7 +433,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return { text: `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}. Now:\n\n${list(next)}` }
+      return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.`)
     }
 
     if (verb === 'surprise') {
@@ -432,7 +441,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return { text: `Surprise: ${current.name} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.` }
+      return done($, `Surprise: ${current.name} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.`)
     }
 
     if (verb === 'favorites' || verb === 'favorite') {
@@ -467,7 +476,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return { text: `${current.name} now uses "${name}" (${color}).` }
+      return done($, `${current.name} now uses "${name}" (${color}).`)
     }
 
     if (verb === 'icon' && value.trim().toLowerCase() === 'reset') {
@@ -481,7 +490,7 @@ export const register: Register = on => {
       }
       const fresh = await apply($)
 
-      return { text: `${fresh.name} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.` }
+      return done($, `${fresh.name} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
     }
 
     if (verb === 'icon') {
@@ -493,7 +502,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, glyph })
       await apply($)
 
-      return { text: `${current.name} now shows ${glyph}.` }
+      return done($, `${current.name} now shows ${glyph}.`)
     }
 
     const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
@@ -507,7 +516,8 @@ export const register: Register = on => {
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
   for (const command of COMMANDS) on('ui.render', { component: 'CommandOutput', props: { command } }, async ($, e, next) => {
-    const text = e.props.text
+    // Only what the command says it did counts: the status block below it names the color again.
+    const text = e.props.text.split('\n\n')[0] ?? ''
     const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
 
     // Help and "such as #b5179e" name a color only as an example.
