@@ -91,13 +91,13 @@ function aurora(c: string, gain: number): { css: string; body: string } {
   // Each band drifts, sways and brightens and dims at its own pace.
   const o = pair(0.3, gain)
   const css =
-    `.a{opacity:${o.light};transform-box:fill-box;transform-origin:center}@media (prefers-color-scheme: dark){.a{opacity:${o.dark}}}` +
-    `.a1{animation:drift1 24s ease-in-out infinite alternate}.a2{animation:drift2 31s ease-in-out infinite alternate}.a3{animation:drift3 27s ease-in-out infinite alternate}` +
-    `.g1{animation:glow 9s ease-in-out infinite alternate}.g2{animation:glow 12s ease-in-out infinite alternate-reverse}.g3{animation:glow 15s ease-in-out infinite alternate}` +
-    `@keyframes drift1{from{transform:translate(-160px,0) rotate(-4deg)}to{transform:translate(160px,40px) rotate(3deg)}}` +
-    `@keyframes drift2{from{transform:translate(140px,30px) rotate(3deg)}to{transform:translate(-180px,-20px) rotate(-3deg)}}` +
-    `@keyframes drift3{from{transform:translate(-100px,-20px)}to{transform:translate(120px,30px)}}` +
-    `@keyframes glow{from{opacity:0.45}to{opacity:1}}`
+    `.a{opacity:${o.light}}@media (prefers-color-scheme: dark){.a{opacity:${o.dark}}}` +
+    `.a1{animation:drift1 14s ease-in-out infinite alternate}.a2{animation:drift2 18s ease-in-out infinite alternate}.a3{animation:drift3 16s ease-in-out infinite alternate}` +
+    `.g1{animation:glow 6s ease-in-out infinite alternate}.g2{animation:glow 8s ease-in-out infinite alternate-reverse}.g3{animation:glow 7s ease-in-out infinite alternate}` +
+    `@keyframes drift1{from{transform:translate(-320px,-30px)}to{transform:translate(320px,50px)}}` +
+    `@keyframes drift2{from{transform:translate(300px,40px)}to{transform:translate(-340px,-30px)}}` +
+    `@keyframes drift3{from{transform:translate(-260px,30px)}to{transform:translate(280px,-40px)}}` +
+    `@keyframes glow{from{opacity:0.2}to{opacity:1}}`
   const band = (n: number, cx: number, cy: number, rx: number, ry: number): string =>
     `<g class="a a${n}"><ellipse class="g${n}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#au)"/></g>`
   const body =
