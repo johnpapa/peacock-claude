@@ -101,9 +101,25 @@ const engine = (on: TestOn) => {
     return { value: undefined }
   })
   on('store.keys', () => ({ value: [...store.keys()] }))
+  // The project's files, by full path.
+  files.clear()
+  on('fs.exists', (_, e) => ({ value: files.has(e.path) }))
+  on('fs.read', (_, e) => ({ value: files.get(e.path) ?? '' }) as never)
+  on('fs.write', (_, e) => {
+    files.set(e.path, e.text)
+
+    return { value: undefined } as never
+  })
+  on('fs.remove', (_, e) => {
+    files.delete((e as { path: string }).path)
+
+    return { value: undefined } as never
+  })
 
   return store
 }
+
+const files = new Map<string, string>()
 
 test('the band names the project and says when it needs you', async ($, on) => {
   // Automatic colors are on here: this is about a project that has a look without one being set.
@@ -524,6 +540,45 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
 })
 
+test('save project writes the color to the repo, where a fresh machine picks it up, and your own pick still wins', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect((await $.command.run(typed('save project'))).text).toMatch(/no color to save yet/)
+
+  await $.command.run(typed('green'))
+  await $.command.run(typed('icon ★'))
+  expect((await $.command.run(typed('save project'))).text).toMatch(/Saved ★ #[0-9a-f]{6} in \.claude\/peacock\.json[\s\S]*Color from: this machine/)
+  expect(JSON.parse(files.get('/work/notes-web/.claude/peacock.json')!)).toEqual({ color: COLORS.green, icon: '★' })
+
+  // A fresh machine: nothing saved locally, so the color comes from the file.
+  store.delete('look:/work/notes-web')
+  let status = (await $.command.run(typed('status'))).text
+  expect(status).toMatch(new RegExp(`Color: green \\(${COLORS.green}\\)`))
+  expect(status).toMatch(/Color from: the project file/)
+
+  // Your own pick wins over the file.
+  await $.command.run(typed('blue'))
+  status = (await $.command.run(typed('status'))).text
+  expect(status).toMatch(/Color: blue/)
+  expect(status).toMatch(/Color from: this machine/)
+
+  // Replacing a different saved color asks first.
+  saysYes = false
+  expect((await $.command.run(typed('save project'))).text).toBe('Nothing was saved.')
+  saysYes = true
+
+  // Anything else in the file is passed over, and a bad color is ignored.
+  store.delete('look:/work/notes-web')
+  files.set('/work/notes-web/.claude/peacock.json', JSON.stringify({ color: 'javascript:alert(1)', icon: '★', run: 'rm -rf /' }))
+  status = (await $.command.run(typed('status'))).text
+  expect(status).toMatch(/Color: none set|Color from: automatic|Icon: ★/)
+  expect(status).not.toMatch(/javascript/)
+
+  expect((await $.command.run(typed('unsave project'))).text).toMatch(/Deleted \.claude\/peacock\.json/)
+  expect(files.has('/work/notes-web/.claude/peacock.json')).toBe(false)
+  expect((await $.command.run(typed('unsave project'))).text).toMatch(/There is no/)
+})
+
 test('favorites are listed one per line', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -603,7 +658,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   expect((await offer('/peacock')).length).toBe(bare.length)
 
   // A word begun: the commands and colors that start that way.
-  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'scarlet'])
+  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'save', 'scarlet'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border'])
   // Any other draft is left alone.

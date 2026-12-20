@@ -117,6 +117,9 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
 | `/peacock favorites` | Lists your saved colors |
+| **Project file** | |
+| `/peacock save project` | Saves this project's color and icon in `.claude/peacock.json`, to commit with the repo. [More](#save-the-color-in-the-repo) |
+| `/peacock unsave project` | Deletes `.claude/peacock.json`. Asks first |
 | **Places** | |
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
@@ -161,6 +164,24 @@ Three ways back:
 `/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock running.
 
 Peacock asks "are you sure?" before anything is deleted: `/peacock clear`, `/peacock clear all` and `/peacock favorite remove <name>`.
+
+## Save the color in the repo
+
+Peacock keeps each project's color on your own machine. To have it follow the repo, to another computer or to a teammate who clones it, run `/peacock save project`. It writes the color and icon to `.claude/peacock.json`, Peacock's own file. Commit that file.
+
+Where the color comes from, first match wins:
+
+1. Your own pick on this machine (`/peacock <color>`).
+2. The repo's `.claude/peacock.json`.
+3. The automatic color, if `/peacock auto` is on.
+
+`/peacock status` says which one it is. The file is read for a color and an icon only, each checked like any other saved value, and anything else in it is ignored.
+
+Some limits:
+
+- **Per project, not per session:** every session in the repo gets the same color.
+- **Worktrees:** each one checks out the same file, so they share the color. A pick of your own in one worktree still wins there.
+- **Monorepos:** one color covers the whole repo.
 
 ## Colors
 

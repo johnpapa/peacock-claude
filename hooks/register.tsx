@@ -7,9 +7,11 @@ import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 
 const BOARD = 'peacock-board'
+// The project's own color, saved in the repo by /peacock save project. Peacock's own file, never one Claude Code owns.
+const PROJECT_FILE = '.claude/peacock.json'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
-const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
+const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'save', 'unsave', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
@@ -31,6 +33,8 @@ const NEXT: Record<string, string> = {
   auto: 'a color for every project, without asking',
   show: 'turn a place on, or list the places',
   hide: 'turn a place off',
+  save: "save this project's color in the repo",
+  unsave: "remove the color saved in the repo",
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
   board: 'every open session',
@@ -55,6 +59,10 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock show', 'list the places and which are on'],
     ['/peacock show <place>', 'turn a place on, such as /peacock show messages'],
     ['/peacock hide <place>', 'turn a place off, such as /peacock hide band'],
+  ]],
+  ['Project file', [
+    ['/peacock save project', `save this project's color and icon in ${PROJECT_FILE}, to commit with the repo so it follows the project. Your own pick on a machine still wins there`],
+    ['/peacock unsave project', `delete ${PROJECT_FILE}. Asks first`],
   ]],
   ['Places', Object.entries(PLACES).map(([place, what]): [string, string] => [place, what])],
   ['Favorites', [
@@ -92,19 +100,48 @@ const isRow = (value: unknown): value is Row =>
 
 let sessionId = ''
 
+// The color and icon saved in the repo's own file. It comes from whoever wrote the repo, so only a color and an
+// icon are read from it, each checked like any saved value, and anything else in it is passed over.
+async function readProject($: EngineInterface, root: string): Promise<{ color?: string; glyph?: string }> {
+  try {
+    const path = `${root}/${PROJECT_FILE}`
+
+    if (!(await $.fs.exists(path))) {
+      return {}
+    }
+    const parsed = JSON.parse(await $.fs.read(path)) as unknown
+    const field = (key: string): unknown => (typeof parsed === 'object' && parsed !== null && Object.prototype.hasOwnProperty.call(parsed, key) ? (parsed as Record<string, unknown>)[key] : undefined)
+    const rawColor = field('color')
+    const rawGlyph = field('icon')
+    const color = typeof rawColor === 'string' ? parseColor(rawColor) : undefined
+    const glyph = typeof rawGlyph === 'string' ? parseGlyph(rawGlyph) : undefined
+
+    return { ...(color === undefined ? {} : { color }), ...(glyph === undefined ? {} : { glyph }) }
+  } catch {
+    return {}
+  }
+}
+
+// Where this project's color comes from, for /peacock status.
+let colorFrom: 'this machine' | 'the project file' | 'automatic' | undefined
+
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
   const root = repo?.root ?? (await $.session.cwd())
   const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
+  const project = await readProject($, root)
   const auto = autoLook(root)
 
-  // A saved value is used only when it is a color or an icon: anything else falls back to the automatic one.
-  const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
-  const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
+  // A saved value is used only when it is a color or an icon: anything else falls back to the next.
+  // Your own pick on this machine first, then the project's file, then the automatic one.
+  const mine = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
+  const color = mine ?? project.color
+  const glyph = (typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined) ?? project.glyph
 
-  // A project has a look once the person sets a color or an icon for it, or when they turned automatic looks on.
+  // A project has a look once the person sets a color or an icon for it, the repo carries one, or automatic looks are on.
   // Until then it is plain: no color is drawn for it anywhere.
   const wanted = color !== undefined || glyph !== undefined || (await isAuto($))
+  colorFrom = mine !== undefined ? 'this machine' : project.color !== undefined ? 'the project file' : wanted ? 'automatic' : undefined
 
   return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(wanted ? {} : { isPlain: true as const }) }
 }
@@ -310,6 +347,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const lines = [
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}`,
     `- Icon: ${current.isPlain ? 'none set' : current.glyph}`,
+    ...(colorFrom === undefined ? [] : [`- Color from: ${colorFrom}`]),
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
@@ -332,8 +370,8 @@ export const register: Register = on => {
     await $.command.register({
       name: 'peacock',
       aliases: ['preen'],
-      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, icon, board, pause, resume, clear',
-      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | icon | board | pause | resume | clear]',
+      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, save, unsave, icon, board, pause, resume, clear',
+      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | save | unsave | icon | board | pause | resume | clear]',
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
@@ -377,6 +415,8 @@ export const register: Register = on => {
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
+          : (words[0] === 'save' || words[0] === 'unsave') && words.length === 2
+            ? starts(['project']).map(word => ({ text: word, description: words[0] === 'save' ? `save the color in ${PROJECT_FILE}` : `delete ${PROJECT_FILE}` }))
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
@@ -533,6 +573,51 @@ export const register: Register = on => {
       await $.ui.invalidate('ui.render')
 
       return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.`)
+    }
+
+    if ((verb === 'save' || verb === 'unsave') && value.trim().toLowerCase() !== 'project') {
+      return { text: `Peacock doesn't know "${[verb, ...rest].join(' ')}". Use /peacock ${verb} project.` }
+    }
+
+    if (verb === 'save') {
+      if (current.isPlain) {
+        return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
+      }
+      const path = `${current.root}/${PROJECT_FILE}`
+      const there = await readProject($, current.root)
+
+      if (there.color !== undefined && (there.color !== current.color || there.glyph !== current.glyph)) {
+        if (!(await sure($, `${PROJECT_FILE} already saves ${there.glyph ?? ''} ${there.color} for ${current.name}. Replace it with ${current.glyph} ${current.color}?`, 'Replace'))) {
+          return { text: 'Nothing was saved.' }
+        }
+      }
+      try {
+        await $.fs.write(path, `${JSON.stringify({ color: current.color, icon: current.glyph }, null, 2)}\n`)
+      } catch (error) {
+        return { text: `Peacock could not write ${PROJECT_FILE}: ${String(error)}` }
+      }
+      await apply($)
+
+      return done($, `Saved ${current.glyph} ${current.color} in ${PROJECT_FILE}. Commit it, and anyone who opens ${project} gets this color, unless they picked their own.`)
+    }
+
+    if (verb === 'unsave') {
+      const path = `${current.root}/${PROJECT_FILE}`
+
+      if (!(await $.fs.exists(path).catch(() => false))) {
+        return { text: `There is no ${PROJECT_FILE} in ${project}.` }
+      }
+      if (!(await sure($, `Delete ${PROJECT_FILE} from ${current.name}? Anyone who gets the color from it loses it once the deletion is committed.`, 'Delete file'))) {
+        return { text: 'Nothing was deleted.' }
+      }
+      try {
+        await $.fs.remove(path)
+      } catch (error) {
+        return { text: `Peacock could not delete ${PROJECT_FILE}: ${String(error)}` }
+      }
+      const fresh = await apply($)
+
+      return done($, `Deleted ${PROJECT_FILE}.${fresh.isPlain ? ` ${project} has no color now.` : ''} Commit the deletion to take it out of the repo.`)
     }
 
     if (verb === 'surprise') {
