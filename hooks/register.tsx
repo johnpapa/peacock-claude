@@ -732,7 +732,7 @@ export const register: Register = on => {
     return (
       <Box gap="sm">
         {icon}
-        {e.props.maxColumns >= withName ? <Text dimColor>{current.name}</Text> : null}
+        {e.props.maxColumns >= withName ? <Text color={current.color}>{current.name}</Text> : null}
       </Box>
     )
   })

@@ -6,7 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
-- **`beside` place:** a small marker beside the message box, with the project's icon in its color and the project name where there is room. Off to begin with: `/peacock show beside`. Shown in the desktop app's Code tab and the terminal's fullscreen layout. `/peacock status` says how much room it has. The desktop app hides it during a voice call. ([#20](https://github.com/johnpapa/peacock-claude/issues/20))
+- **`beside` place:** a small marker beside the message box, with the project's icon and name in its color, the name where there is room. Off to begin with: `/peacock show beside`. Shown in the desktop app's Code tab and the terminal's fullscreen layout. `/peacock status` says how much room it has. The desktop app hides it during a voice call. ([#20](https://github.com/johnpapa/peacock-claude/issues/20))
 
 ## Earlier releases
 
