@@ -5,7 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { DEFAULT_SCENE, DEFAULT_STRENGTH, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { DEFAULT_SCENE, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Scene, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -251,7 +251,8 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const styled = Object.keys(style).length > 0
     // The backdrop rides in the same call as the colors: a later call replaces the whole theme.
     const chosen = places.includes('backdrop') ? await readBackdrop($, current.root) : undefined
-    const backdrop = chosen === undefined ? {} : { backdrop: { scene: sceneName(chosen.scene, chosen.strength, c) } }
+    const glass = chosen === undefined ? undefined : GLASS[chosen.strength]
+    const backdrop = chosen === undefined ? {} : { backdrop: { scene: sceneName(chosen.scene, chosen.strength, c), ...(glass === undefined ? {} : { glass }) } }
     // A build that doesn't take a style or a backdrop throws: step down to what it takes.
     const set = await $.theme
       .set({ colors: theme, ...(styled ? { style } : {}), ...backdrop })
@@ -295,9 +296,6 @@ async function beat($: EngineInterface): Promise<void> {
   seen.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name))
   await update($, rows, () => seen)
 }
-
-// The columns the app last gave beside the prompt, for /peacock status: 0 means no room there right now.
-let besideRoom: number | undefined
 
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
@@ -349,10 +347,8 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...(lit.includes('backdrop') ? [await (async () => {
       const chosen = await readBackdrop($, current.root)
 
-      return `- Backdrop: ${chosen.scene}, ${chosen.strength} (desktop and mobile apps only)`
+      return `- Backdrop: ${chosen.scene}, ${chosen.strength}`
     })()] : []),
-    // Said only when beside is on: whether the app has room for it.
-    ...(lit.includes('beside') ? [`- Beside: ${besideRoom === undefined ? 'not asked for yet: shown in the desktop app\'s Code tab and the terminal\'s fullscreen layout' : besideRoom === 0 ? 'no room beside the prompt right now' : `${besideRoom} columns of room`}`] : []),
   ]
 
   return `${STATUS_TITLE}\n\n${lines.join('\n')}`
@@ -810,7 +806,6 @@ export const register: Register = on => {
     if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {
       return next(e)
     }
-    besideRoom = e.props.maxColumns
     const { Box, Text } = $.ui.resolve(e)
     // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
     const icon = [...(takesColor(current.glyph) ? [] : [<Text color={current.color}>●</Text>]), <Text color={current.color}>{current.glyph}</Text>]

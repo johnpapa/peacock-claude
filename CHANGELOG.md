@@ -7,12 +7,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Added
 
 - **`backdrop` place:** a scene behind the conversation in the project's color: `waves`, `bubbles`, `aurora` or `firefly`, each moving slowly, in light and dark mode. Off to begin with: `/peacock backdrop <scene> [soft|medium|bold]`, soft by default, and `/peacock backdrop strength <level>`. Each project keeps its own. Desktop and mobile apps only. ([#18](https://github.com/johnpapa/peacock-claude/issues/18))
-- **`beside` place:** a small marker beside the message box, with the project's icon and name in its color, the name where there is room. Off to begin with: `/peacock show beside`. Shown in the desktop app's Code tab and the terminal's fullscreen layout. `/peacock status` says how much room it has. The desktop app hides it during a voice call. ([#20](https://github.com/johnpapa/peacock-claude/issues/20))
+- **`beside` place:** a small marker beside the message box, with the project's icon and name in its color, the name where there is room. Off to begin with: `/peacock show beside`. Shown in the desktop app's Code tab and the terminal's fullscreen layout. The desktop app hides it during a voice call. ([#20](https://github.com/johnpapa/peacock-claude/issues/20))
+- **`cat` and `dog` backdrops:** a kitten that swishes its tail and blinks, and a Cavapoo puppy that lifts its head and wags its tail, each small at the right edge, sitting just above the message box. `medium` and `bold` frost the app's panels less, so any scene shows through them more: `/peacock backdrop cat` or `/peacock backdrop dog`. ([#40](https://github.com/johnpapa/peacock-claude/issues/40))
 
 ### Docs
 
 - `AGENTS.md`: the rules for changing Peacock for Claude (workflow, changelog, releases, product rules), with `.claude/CLAUDE.md` pointing to it.
 - README Limits: messages sent through a voice call keep the app's own look.
+- README Limits: a backdrop shows clearly only beside the frosted sidebar and conversation, which matters most for `firefly`, `bubbles`, `cat` and `dog`.
 
 ## Earlier releases
 

@@ -123,7 +123,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
 | **Backdrop** | |
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
-| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora` or `firefly`. [See them](#backdrop) |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora`, `firefly`, `cat` or `dog`. [See them](#backdrop) |
 | `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
 | `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
@@ -240,6 +240,8 @@ It is off to begin with. Pick a scene to turn it on:
 | `bubbles` | A few bubbles floating up at the open sides |
 | `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | Three fireflies with glowing tails, the boldest |
+| `cat` | A kitten sitting above the message box, swishing its tail and blinking |
+| `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
 
 ![The four backdrop scenes in teal, at bold: waves, bubbles, aurora and firefly, each in light mode above and dark mode below](docs/screenshots/backdrop-scenes.png)
 
@@ -264,6 +266,7 @@ Peacock shows the color you chose, not a shade of it. The icon above the message
 - The colors draw in the desktop app. The terminal and editor extensions show the band, without the accent.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
+- The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit at the sides; closing the sidebar or widening the window brings them back. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
