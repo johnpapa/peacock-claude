@@ -84,7 +84,7 @@ A command that changes something says what it did and then shows the status, the
 
 | Command | What it does |
 | --- | --- |
-| `/peacock` | Shows this project's icon and color, then every command. [See it](#what-it-looks-like) |
+| `/peacock` | Shows this project's icon and color, then every command |
 | `/peacock help` | Lists every command |
 | `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock is paused, and which places are on. [See it](#status) |
 | `/peacock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/peacock color blue`, `/peacock color #b5179e` |
