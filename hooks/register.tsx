@@ -271,6 +271,9 @@ async function beat($: EngineInterface): Promise<void> {
   await update($, rows, () => seen)
 }
 
+// The columns the app last gave beside the prompt, for /peacock status: 0 means no room there right now.
+let besideRoom: number | undefined
+
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
@@ -317,6 +320,8 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
     `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,
+    // Said only when beside is on: whether the app has room for it.
+    ...(lit.includes('beside') ? [`- Beside: ${besideRoom === undefined ? 'not asked for yet: shown in the desktop app\'s Code tab and the terminal\'s fullscreen layout' : besideRoom === 0 ? 'no room beside the prompt right now' : `${besideRoom} columns of room`}`] : []),
   ]
 
   return `${STATUS_TITLE}\n\n${lines.join('\n')}`
@@ -701,6 +706,33 @@ export const register: Register = on => {
         <Text dimColor size="caption">
           {current.color}
         </Text>
+      </Box>
+    )
+  })
+
+  // A quiet marker beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const current = await read($, look)
+
+    if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {
+      return next(e)
+    }
+    besideRoom = e.props.maxColumns
+    const { Box, Text } = $.ui.resolve(e)
+    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
+    const icon = [...(takesColor(current.glyph) ? [] : [<Text color={current.color}>●</Text>]), <Text color={current.color}>{current.glyph}</Text>]
+    // An emoji can take two columns. The icon, a blank, then the name.
+    const iconColumns = (takesColor(current.glyph) ? 0 : 2) + 2
+    const withName = iconColumns + 1 + current.name.length
+
+    if (e.props.maxColumns < iconColumns) {
+      return next(e)
+    }
+
+    return (
+      <Box gap="sm">
+        {icon}
+        {e.props.maxColumns >= withName ? <Text dimColor>{current.name}</Text> : null}
       </Box>
     )
   })
