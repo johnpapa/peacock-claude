@@ -232,6 +232,7 @@ Peacock shows the color you chose, not a shade of it. The icon above the message
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
+- Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
 - Peacock can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
 - A row on the board can't switch you to that session.
