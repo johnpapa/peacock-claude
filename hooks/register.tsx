@@ -299,6 +299,9 @@ async function beat($: EngineInterface): Promise<void> {
   await update($, rows, () => seen)
 }
 
+// The last agent row the app asked Peacock to draw, for /peacock status.
+let agentAsked: string | undefined
+
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
@@ -345,6 +348,8 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
     `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,
+    // Said only when agents is on: whether the app has asked for an agent row yet.
+    ...(lit.includes('agents') ? [`- Agents: ${agentAsked === undefined ? 'no agent row asked for yet in this session' : `last row asked for: ${agentAsked}`}`] : []),
   ]
 
   return `${STATUS_TITLE}\n\n${lines.join('\n')}`
@@ -737,6 +742,7 @@ export const register: Register = on => {
   // when the agent works in a folder that has its own color. The row's words stay the app's.
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     const current = await read($, look)
+    agentAsked = `${e.props.name ?? e.props.description} (${e.surface})`
 
     if (current === null || !(await readPlaces($)).includes('agents')) {
       return next(e)
