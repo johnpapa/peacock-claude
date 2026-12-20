@@ -542,14 +542,14 @@ test('the backdrop is off until a scene is picked, then rides with the colors, s
 
   expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: waves, bold/)
   // Bold frosts the app's panels less, so the scene shows through them.
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-bold-${hex}`, glass: { blur: 3, opacity: 0.4 } })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
 
   expect((await $.command.run(typed('backdrop firefly'))).text).toMatch(/firefly backdrop, bold/)
   expect((await $.command.run(typed('backdrop strength loud'))).text).toMatch(/doesn't know the strength/)
   expect((await $.command.run(typed('backdrop bubbls'))).text).toMatch(/Did you mean \/peacock backdrop bubbles/)
 
   expect((await $.command.run(typed('backdrop aurora medium'))).text).toMatch(/aurora backdrop, medium/)
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-medium-${hex}`, glass: { blur: 10, opacity: 0.55 } })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-medium-${hex}`, glass: { blur: 6, opacity: 0.5 } })
   expect((await $.command.run(typed('backdrop off'))).text).toMatch(/Turned off the backdrop/)
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
 })

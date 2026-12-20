@@ -33,11 +33,11 @@ export const isStrength = (word: string): word is Strength => Object.prototype.h
 const GAIN: Record<Strength, number> = { soft: 1, medium: 1.7, bold: 2.6 }
 
 // How lightly the app frosts its panels over the scene. Soft keeps the app's own glass, for the most readable text;
-// medium and bold frost less, so the scene shows through the sidebar and the conversation.
+// medium and bold frost less, so the scene shows through the sidebar and the conversation; bold, unblurred, behind a light tint.
 export const GLASS: Record<Strength, { blur: number; opacity: number } | undefined> = {
   soft: undefined,
-  medium: { blur: 10, opacity: 0.55 },
-  bold: { blur: 3, opacity: 0.4 },
+  medium: { blur: 6, opacity: 0.5 },
+  bold: { blur: 0, opacity: 0.4 },
 }
 
 // The scene's name as the theme carries it: letters, digits and dashes only, so the color goes without its #.
@@ -173,7 +173,7 @@ function firefly(c: string, gain: number): { css: string; body: string } {
 // A pet sits at the right edge, just above the message box, at a fixed size in points: measured from the window's
 // bottom-right corner, so it lands in the same clear spot in any window, rather than cropped with the rest. `view` is
 // the box around the drawing, and `width` how wide it draws.
-const ABOVE = 140
+const ABOVE = 150
 const EDGE = 20
 function pet(c: string, gain: number, css: string, drawing: string, view: string, width: number): { css: string; body: string; corner: true } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
