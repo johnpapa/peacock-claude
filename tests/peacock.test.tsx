@@ -105,6 +105,10 @@ const engine = (on: TestOn) => {
   return store
 }
 
+// Whether a drawing has any Text in the given color.
+const drawsIn = async (ui: { findAll: (query: { type: string }) => Promise<{ props: Record<string, unknown> }[]> }, color: string | undefined): Promise<boolean> =>
+  (await ui.findAll({ type: 'Text' })).some(found => found.props.color === color)
+
 test('the band names the project and says when it needs you', async ($, on) => {
   // Automatic colors are on here: this is about a project that has a look without one being set.
   engine(on).set('auto', true)
@@ -530,16 +534,16 @@ test('spinner draws the working line with the icon and the color, and is off unt
   await $.command.run(typed('green'))
   const SPIN = { plugin: 'peacock', component: 'Spinner', props: { word: 'Running npm test', message: null, suffix: '…', mode: 'tool-use' } } as const
   let ui = await $.ui.mount({ ...SPIN, surface: 'desktop' } as never)
-  expect(await ui.find({ type: 'Text', text: /Running npm test/, props: { color: COLORS.green } } as never)).toBeUndefined()
+  expect(await drawsIn(ui, COLORS.green)).toBe(false)
   await ui.unmount()
 
   expect((await $.command.run(typed('show spinner'))).text).toMatch(/Turned on spinner/)
   ui = await $.ui.mount({ ...SPIN, surface: 'desktop' } as never)
-  expect(await ui.find({ type: 'Text', text: /^Running npm test…$/, props: { color: COLORS.green } } as never)).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /^Running npm test…$/ }))?.props.color).toBe(COLORS.green)
   await ui.unmount()
 
   ui = await $.ui.mount({ ...SPIN, surface: 'terminal' } as never)
-  expect(await ui.find({ type: 'Text', props: { color: COLORS.green } } as never)).toBeDefined()
+  expect(await drawsIn(ui, COLORS.green)).toBe(true)
   await ui.unmount()
 })
 
