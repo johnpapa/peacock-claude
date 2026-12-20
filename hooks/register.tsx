@@ -347,7 +347,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...(lit.includes('backdrop') ? [await (async () => {
       const chosen = await readBackdrop($, current.root)
 
-      return `- Backdrop: ${chosen.scene}, ${chosen.strength} (desktop and mobile apps only)`
+      return `- Backdrop: ${chosen.scene}, ${chosen.strength}`
     })()] : []),
   ]
 
