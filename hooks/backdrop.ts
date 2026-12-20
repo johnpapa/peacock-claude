@@ -49,16 +49,24 @@ const num = (value: number): string => (Math.round(value * 1000) / 1000).toStrin
 const pair = (base: number, gain: number): { light: string; dark: string } => ({ light: num(Math.min(base * gain * 1.25, 0.9)), dark: num(Math.min(base * gain, 0.9)) })
 
 function waves(c: string, gain: number): { css: string; body: string } {
+  // Each layer slides sideways and rises and falls a little, at its own pace, so the water rolls.
+  // The path repeats every 800 units, so sliding it by one repeat loops with no jump.
   const layer = (n: number, y: number, amp: number, base: number, seconds: number): { css: string; body: string } => {
     const o = pair(base, gain)
-    const d = `M-400 ${y} C -200 ${y - amp}, 0 ${y + amp}, 200 ${y} S 600 ${y - amp}, 800 ${y} S 1200 ${y + amp}, 1400 ${y} S 1800 ${y - amp}, 2000 ${y} V 1000 H -400 Z`
+    const d = `M-1600 ${y} ${Array.from({ length: 6 }, () => `c 200 ${-amp}, 200 ${amp}, 400 0 s 200 ${-amp}, 400 0`).join(' ')} V 1100 H -1600 Z`
+    const way = n % 2 === 0 ? 800 : -800
 
     return {
-      css: `.w${n}{fill:${c};opacity:${o.light};animation:drift${n} ${seconds}s ease-in-out infinite alternate}@media (prefers-color-scheme: dark){.w${n}{opacity:${o.dark}}}@keyframes drift${n}{from{transform:translateX(0)}to{transform:translateX(${n % 2 === 0 ? 200 : -200}px)}}`,
-      body: `<path class="w${n}" d="${d}"/>`,
+      css:
+        `.w${n}{fill:${c};opacity:${o.light};animation:roll${n} ${seconds}s linear infinite}` +
+        `.b${n}{animation:bob${n} ${Math.round(seconds * 0.45)}s ease-in-out infinite alternate}` +
+        `@media (prefers-color-scheme: dark){.w${n}{opacity:${o.dark}}}` +
+        `@keyframes roll${n}{from{transform:translateX(0)}to{transform:translateX(${way}px)}}` +
+        `@keyframes bob${n}{from{transform:translateY(0)}to{transform:translateY(${n * 10}px)}}`,
+      body: `<g class="b${n}"><path class="w${n}" d="${d}"/></g>`,
     }
   }
-  const layers = [layer(1, 660, 46, 0.16, 26), layer(2, 770, 38, 0.13, 34), layer(3, 880, 30, 0.1, 42)]
+  const layers = [layer(1, 660, 48, 0.16, 22), layer(2, 770, 40, 0.13, 30), layer(3, 880, 32, 0.1, 38)]
 
   return { css: layers.map(one => one.css).join(''), body: layers.map(one => one.body).join('') }
 }
@@ -79,13 +87,22 @@ function bubbles(c: string, gain: number): { css: string; body: string } {
 }
 
 function aurora(c: string, gain: number): { css: string; body: string } {
-  const o = pair(0.24, gain)
-  const css = `.a{opacity:${o.light};animation:sway 40s ease-in-out infinite alternate}.a2{animation-duration:52s}@media (prefers-color-scheme: dark){.a{opacity:${o.dark}}}@keyframes sway{from{transform:translateX(-120px)}to{transform:translateX(120px)}}`
+  // Soft bands made of gradients, not a blur filter, so moving them stays light work for the app.
+  // Each band drifts, sways and brightens and dims at its own pace.
+  const o = pair(0.3, gain)
+  const css =
+    `.a{opacity:${o.light};transform-box:fill-box;transform-origin:center}@media (prefers-color-scheme: dark){.a{opacity:${o.dark}}}` +
+    `.a1{animation:drift1 24s ease-in-out infinite alternate}.a2{animation:drift2 31s ease-in-out infinite alternate}.a3{animation:drift3 27s ease-in-out infinite alternate}` +
+    `.g1{animation:glow 9s ease-in-out infinite alternate}.g2{animation:glow 12s ease-in-out infinite alternate-reverse}.g3{animation:glow 15s ease-in-out infinite alternate}` +
+    `@keyframes drift1{from{transform:translate(-160px,0) rotate(-4deg)}to{transform:translate(160px,40px) rotate(3deg)}}` +
+    `@keyframes drift2{from{transform:translate(140px,30px) rotate(3deg)}to{transform:translate(-180px,-20px) rotate(-3deg)}}` +
+    `@keyframes drift3{from{transform:translate(-100px,-20px)}to{transform:translate(120px,30px)}}` +
+    `@keyframes glow{from{opacity:0.45}to{opacity:1}}`
+  const band = (n: number, cx: number, cy: number, rx: number, ry: number): string =>
+    `<g class="a a${n}"><ellipse class="g${n}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#au)"/></g>`
   const body =
-    `<defs><linearGradient id="au" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.5" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>` +
-    `<filter id="haze" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="40"/></filter></defs>` +
-    `<g filter="url(#haze)"><path class="a" fill="url(#au)" d="M-200 180 C 200 60, 600 360, 1000 160 S 1600 100, 1800 220 L 1800 340 C 1400 260, 1000 470, 600 320 S 0 280, -200 380 Z"/>` +
-    `<path class="a a2" fill="url(#au)" d="M-200 460 C 300 340, 700 620, 1200 440 S 1700 420, 1800 500 L 1800 580 C 1300 540, 900 700, 400 590 S 0 570, -200 640 Z"/></g>`
+    `<defs><radialGradient id="au"><stop offset="0" stop-color="${c}"/><stop offset="0.45" stop-color="${c}" stop-opacity="0.55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>` +
+    band(1, 600, 200, 760, 120) + band(2, 1050, 330, 700, 100) + band(3, 800, 480, 820, 90)
 
   return { css, body }
 }
