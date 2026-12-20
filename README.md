@@ -240,7 +240,7 @@ It is off to begin with. Pick a scene to turn it on:
 | `bubbles` | A few bubbles floating up at the open sides |
 | `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | Three fireflies with glowing tails, the boldest |
-| `cat` | A kitten sitting in the corner, swishing its tail and blinking |
+| `cat` | A kitten sitting above the message box, swishing its tail and blinking |
 | `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
 
 ![The four backdrop scenes in teal, at bold: waves, bubbles, aurora and firefly, each in light mode above and dark mode below](docs/screenshots/backdrop-scenes.png)

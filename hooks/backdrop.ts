@@ -9,7 +9,7 @@ export const SCENES = {
   bubbles: 'a few bubbles floating up at the open sides',
   aurora: 'soft bands of light drifting across the top',
   firefly: 'three fireflies with glowing tails, the boldest',
-  cat: 'a kitten sitting in the corner, swishing its tail and blinking',
+  cat: 'a kitten sitting above the message box, swishing its tail and blinking',
   dog: 'a Cavapoo puppy lying down, lifting its head and wagging its tail',
 } as const
 
@@ -162,11 +162,16 @@ function firefly(c: string, gain: number): { css: string; body: string } {
 // that part the ears and paws from the body cut out in the page's color. In dark mode the details turn light instead,
 // so the faces still read.
 //
-// A pet sits in the bottom-right corner, beside the message box, at a size set by the window rather than cropped
-// with the rest: the left side is under the sidebar, and the middle is under the conversation. `view` is the box
-// around the drawing.
-function pet(c: string, gain: number, css: string, drawing: string, view: string): { css: string; body: string; corner: true } {
-  const body = `<svg x="86%" y="58%" width="13%" height="35%" viewBox="${view}" preserveAspectRatio="xMaxYMax meet" overflow="visible">${drawing}</svg>`
+// A pet sits at the right edge, just above the message box, at a fixed size in points: measured from the window's
+// bottom-right corner, so it lands in the same clear spot in any window, rather than cropped with the rest. `view` is
+// the box around the drawing, and `width` how wide it draws.
+const ABOVE = 140
+const EDGE = 20
+function pet(c: string, gain: number, css: string, drawing: string, view: string, width: number): { css: string; body: string; corner: true } {
+  const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
+  const scale = width / vw
+  const at = `translate(${num(-EDGE - width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
+  const body = `<svg x="100%" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
 
   const o = pair(0.36, gain)
   const page = { light: tone(c, 0.12, 0.965), dark: tone(c, 0.14, 0.085) }
@@ -191,7 +196,7 @@ const eye = (x: number, y: number, rx: number, ry: number, r: number, style = ''
   `<circle class="k" cx="${x - 4}" cy="${y - 6}" r="${num(r * 0.45)}"/><circle class="k" cx="${x + 6}" cy="${y + 8}" r="${num(r * 0.2)}"/></g>`
 
 function cat(c: string, gain: number): { css: string; body: string } {
-  // A kitten sitting in the bottom-right corner and facing us: tall ears, big eyes, whiskers, a bib and toes.
+  // A kitten sitting at the right edge and facing us: tall ears, big eyes, whiskers, a bib and toes.
   // Its tail swishes.
   const css = `.swish{animation:swish 4s ease-in-out infinite alternate}@keyframes swish{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}`
   const body =
@@ -212,11 +217,11 @@ function cat(c: string, gain: number): { css: string; body: string } {
     `<path class="ks" stroke-width="3" d="M160 200 L 112 192 M 160 208 L 114 214 M 240 200 L 288 192 M 240 208 L 286 214"/>` +
     `</g>`
 
-  return pet(c, gain, css, body, '90 30 290 375')
+  return pet(c, gain, css, body, '90 30 290 375', 88)
 }
 
 function dog(c: string, gain: number): { css: string; body: string } {
-  // A Cavapoo puppy lying in the bottom-right corner and facing us: long wavy ears, big eyes, a round muzzle and a
+  // A Cavapoo puppy lying at the right edge and facing us: long wavy ears, big eyes, a round muzzle and a
   // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in bursts.
   const css =
     `.wag{animation:wag 6s ease-in-out infinite}` +
@@ -252,7 +257,7 @@ function dog(c: string, gain: number): { css: string; body: string } {
     `<path class="f" d="M193 300 C 193 314 207 314 207 300 Z"/>` +
     `</g></g>`
 
-  return pet(c, gain, css, body, '80 150 360 255')
+  return pet(c, gain, css, body, '80 150 360 255', 130)
 }
 
 const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string; corner?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
@@ -270,7 +275,7 @@ export function sceneSvg(scene: Scene, strength: Strength, color: string): strin
   const { css, body, corner } = BUILD[scene](color, GAIN[strength])
   // The ground: a near-neutral page with a hint of the color, light or dark to match the app.
   const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
-  // Most scenes fill the window and crop to it; a corner scene places itself by the window's own size.
+  // Most scenes fill the window and crop to it; a pet places itself from the window's corner.
   const svg = corner
     ? `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><style>${ground}${css}</style><rect class="g" width="100%" height="100%"/>${body}</svg>`
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><style>${ground}${css}</style><rect class="g" x="-400" y="-400" width="2400" height="1800"/>${body}</svg>`
