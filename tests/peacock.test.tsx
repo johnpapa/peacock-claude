@@ -105,6 +105,10 @@ const engine = (on: TestOn) => {
   return store
 }
 
+// Whether a drawing has any Text in the given color.
+const drawsIn = async (ui: { findAll: (query: { type: string }) => Promise<{ props: Record<string, unknown> }[]> }, color: string | undefined): Promise<boolean> =>
+  (await ui.findAll({ type: 'Text' })).some(found => found.props.color === color)
+
 test('the band names the project and says when it needs you', async ($, on) => {
   // Automatic colors are on here: this is about a project that has a look without one being set.
   engine(on).set('auto', true)
@@ -536,13 +540,13 @@ test('beside puts the icon and name beside the prompt where they fit, and is off
   expect((await $.command.run(typed('show beside'))).text).toMatch(/Turned on beside/)
   ui = await $.ui.mount(BESIDE(40))
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', props: { color: COLORS.green } } as never)).toBeDefined()
+  expect(await drawsIn(ui, COLORS.green)).toBe(true)
   await ui.unmount()
 
   // Too narrow for the name: the icon alone.
   ui = await $.ui.mount(BESIDE(5))
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', props: { color: COLORS.green } } as never)).toBeDefined()
+  expect(await drawsIn(ui, COLORS.green)).toBe(true)
   await ui.unmount()
 })
 
