@@ -209,7 +209,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
-| `backdrop` | A scene behind the conversation in the project's color, in the desktop and mobile apps. [See below](#backdrop) | Off |
+| `backdrop` | A scene behind the conversation in the project's color, in the desktop app. [See below](#backdrop) | Off |
 | `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal's fullscreen layout (`/tui fullscreen`) | Off |
 
 Your choice of places is the same in every project.
@@ -230,7 +230,7 @@ Here is one session with every place on except `page`, in dark mode and light mo
 
 ### Backdrop
 
-The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop and mobile apps only: the terminal and VS Code have no backdrop.
+The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop app only: the terminal and VS Code have no backdrop, and the mobile app draws none of Peacock for Claude yet ([#8](https://github.com/johnpapa/peacock-claude/issues/8)).
 
 It is off to begin with. Pick a scene to turn it on:
 
@@ -252,7 +252,7 @@ A backdrop replaces any theme's own backdrop for the session, the same way Peaco
 **`page` or `backdrop`?** Both sit behind the conversation, and they work together:
 
 - `page` is a light tint of the app's own background color: still, and in the project's color only faintly.
-- `backdrop` is a scene drawn over that background, with shapes and motion, in the desktop and mobile apps only.
+- `backdrop` is a scene drawn over that background, with shapes and motion, in the desktop app only.
 
 With both on, the backdrop covers the page's tint behind the conversation. Pick `page` for a calm hint of the color, and `backdrop` when you want the project to be obvious at a glance.
 

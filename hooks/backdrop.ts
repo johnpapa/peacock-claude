@@ -1,6 +1,6 @@
 import { tone } from './identity'
 
-// The backdrop: a scene drawn behind the conversation in the project's color, in the desktop and mobile apps.
+// The backdrop: a scene drawn behind the conversation in the project's color, in the desktop app.
 // Each scene is one SVG built from the color and a strength, the same for light and dark mode: the ground and
 // the strength of the shapes switch with the app's mode inside the SVG itself.
 
