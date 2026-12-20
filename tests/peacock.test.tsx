@@ -541,6 +541,9 @@ test('beside puts the icon and name beside the prompt where they fit, and is off
   ui = await $.ui.mount(BESIDE(40))
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await drawsIn(ui, COLORS.green)).toBe(true)
+  // The name is in the color too, not dimmed.
+  const name = (await ui.findAll({ type: 'Text' })).find(t => t.text === 'notes-web')
+  expect(name?.props.color).toBe(COLORS.green)
   await ui.unmount()
 
   // Too narrow for the name: the icon alone.
