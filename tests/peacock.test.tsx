@@ -541,6 +541,7 @@ test('agents starts each agent row with the icon of the project it works in, and
   expect((await $.command.run(typed('show agents'))).text).toMatch(/Turned on agents/)
   ui = await $.ui.mount(ROW('/work/notes-web/src'))
   expect(await drawsIn(ui, COLORS.green)).toBe(true)
+  expect(await ui.find({ type: 'Text', text: /^Search the code$/ })).toBeDefined()
   await ui.unmount()
 
   // An agent working in another project that has its own color shows that one.

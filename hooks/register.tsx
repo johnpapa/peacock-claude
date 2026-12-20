@@ -750,10 +750,23 @@ export const register: Register = on => {
     // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
     const icon = [...(takesColor(theirs.glyph) ? [] : [<Text color={theirs.color}>●</Text>]), <Text color={theirs.color}>{theirs.glyph}</Text>]
 
+    // The terminal draws the app's own row after the icon. Elsewhere a tree stands for the row's words and the app's
+    // row can't go inside it, so Peacock writes the words: the agent's name or task, and the app's label after it.
+    if (e.surface === 'terminal') {
+      return (
+        <Box gap="sm">
+          {icon}
+          {await next(e)}
+        </Box>
+      )
+    }
+    const words = e.props.name ?? e.props.description
+
     return (
       <Box gap="sm">
         {icon}
-        {await next(e)}
+        <Text>{words}</Text>
+        {e.props.label === '' ? null : <Text dimColor>{e.props.label}</Text>}
       </Box>
     )
   })
