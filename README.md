@@ -203,6 +203,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
+| `beside` | A small marker beside the message box: the project's icon in its color, and its name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal's fullscreen layout (`/tui fullscreen`) | Off |
 
 Your choice of places is the same in every project.
 

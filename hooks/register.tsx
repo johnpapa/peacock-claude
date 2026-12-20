@@ -705,6 +705,32 @@ export const register: Register = on => {
     )
   })
 
+  // A quiet marker beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const current = await read($, look)
+
+    if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {
+      return next(e)
+    }
+    const { Box, Text } = $.ui.resolve(e)
+    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
+    const icon = [...(takesColor(current.glyph) ? [] : [<Text color={current.color}>●</Text>]), <Text color={current.color}>{current.glyph}</Text>]
+    // An emoji can take two columns. The icon, a blank, then the name.
+    const iconColumns = (takesColor(current.glyph) ? 0 : 2) + 2
+    const withName = iconColumns + 1 + current.name.length
+
+    if (e.props.maxColumns < iconColumns) {
+      return next(e)
+    }
+
+    return (
+      <Box gap="sm">
+        {icon}
+        {e.props.maxColumns >= withName ? <Text dimColor>{current.name}</Text> : null}
+      </Box>
+    )
+  })
+
   // Every color as a button, so nobody types a name: the built-in ones, then the person's favorites.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)

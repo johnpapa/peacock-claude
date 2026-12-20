@@ -524,6 +524,28 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
 })
 
+test('beside puts the icon and name beside the prompt where they fit, and is off until shown', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const BESIDE = (maxColumns: number) => ({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } }) as never
+  let ui = await $.ui.mount(BESIDE(40))
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  await ui.unmount()
+
+  expect((await $.command.run(typed('show beside'))).text).toMatch(/Turned on beside/)
+  ui = await $.ui.mount(BESIDE(40))
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', props: { color: COLORS.green } } as never)).toBeDefined()
+  await ui.unmount()
+
+  // Too narrow for the name: the icon alone.
+  ui = await $.ui.mount(BESIDE(5))
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', props: { color: COLORS.green } } as never)).toBeDefined()
+  await ui.unmount()
+})
+
 test('favorites are listed one per line', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -605,7 +627,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   // A word begun: the commands and colors that start that way.
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'scarlet'])
   // After show or hide: the places.
-  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border'])
+  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'beside'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })
