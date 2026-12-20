@@ -9,6 +9,8 @@ export const SCENES = {
   bubbles: 'a few bubbles floating up at the open sides',
   aurora: 'soft bands of light drifting across the top',
   firefly: 'three fireflies with glowing tails, the boldest',
+  cat: 'a kitten sitting in the corner, swishing its tail and blinking',
+  dog: 'a Cavapoo puppy lying down, lifting its head and wagging its tail',
 } as const
 
 export type Scene = keyof typeof SCENES
@@ -156,7 +158,97 @@ function firefly(c: string, gain: number): { css: string; body: string } {
   return { css, body }
 }
 
-const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string }> = { waves, bubbles, aurora, firefly }
+// The pets are drawn in the project's color, with their details (eyes, muzzle, bib, inner ears) and the thin lines
+// that part the ears and paws from the body cut out in the page's color. In dark mode the details turn light instead,
+// so the faces still read.
+function pet(c: string, gain: number, css: string, body: string): { css: string; body: string } {
+  const o = pair(0.36, gain)
+  const page = { light: tone(c, 0.12, 0.965), dark: tone(c, 0.14, 0.085) }
+
+  return {
+    css:
+      `.p{opacity:${o.light}}.p .f{fill:${c}}.p .cs{fill:none;stroke:${c};stroke-linecap:round;stroke-linejoin:round}` +
+      `.k{fill:${page.light}}.ks{fill:none;stroke:${page.light};stroke-linecap:round;stroke-linejoin:round}.ol{stroke:${page.light};stroke-width:7;paint-order:stroke;stroke-linejoin:round}` +
+      `@media (prefers-color-scheme: dark){.p{opacity:${num(Math.min(0.36 * gain * 1.5, 0.92))}}.k{fill:${tone(c, 0.2, 0.92)}}.ks,.ol{stroke:${page.dark}}}` +
+      `.eyes{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}` +
+      `@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(0.08)}}` +
+      css,
+    body,
+  }
+}
+
+// An eye: the white, the pupil in the color, and two highlights. It blinks.
+const eye = (x: number, y: number, rx: number, ry: number, r: number, style = ''): string =>
+  `<g class="eyes"${style}><ellipse class="k" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"/>` +
+  `<ellipse class="f" cx="${x + 2}" cy="${y + 3}" rx="${r}" ry="${num(r * 1.3)}"/>` +
+  `<circle class="k" cx="${x - 4}" cy="${y - 6}" r="${num(r * 0.45)}"/><circle class="k" cx="${x + 6}" cy="${y + 8}" r="${num(r * 0.2)}"/></g>`
+
+function cat(c: string, gain: number): { css: string; body: string } {
+  // A kitten sitting in the bottom-right corner and facing us: tall ears, big eyes, whiskers, a bib and toes.
+  // Its tail swishes.
+  const css = `.swish{animation:swish 4s ease-in-out infinite alternate}@keyframes swish{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}`
+  const body =
+    `<g class="p" transform="translate(1160 540)">` +
+    `<g class="swish" style="transform-origin:280px 372px"><path class="cs" stroke-width="30" d="M270 372 C 345 372 368 300 336 248 C 320 222 334 198 352 210"/></g>` +
+    `<path class="f" d="M118 392 C 98 330 108 258 150 218 L 250 218 C 292 258 302 330 282 392 Z"/>` +
+    `<path class="k" d="M168 228 C 184 262 216 262 232 228 C 230 286 214 318 200 330 C 186 318 170 286 168 228 Z"/>` +
+    `<path class="ks" stroke-width="4" d="M182 300 L 180 372 M 218 300 L 220 372"/>` +
+    `<ellipse class="f" cx="168" cy="386" rx="32" ry="17"/><ellipse class="f" cx="232" cy="386" rx="32" ry="17"/>` +
+    `<path class="ks" stroke-width="3.5" d="M158 380 L 158 395 M 170 380 L 170 396 M 182 382 L 182 395 M 222 382 L 222 395 M 234 380 L 234 396 M 246 380 L 246 395"/>` +
+    `<path class="f" d="M120 124 L 112 36 L 178 90 Z"/><path class="f" d="M280 124 L 288 36 L 222 90 Z"/>` +
+    `<path class="k" d="M130 110 L 126 60 L 164 92 Z"/><path class="k" d="M270 110 L 274 60 L 236 92 Z"/>` +
+    `<ellipse class="f" cx="200" cy="158" rx="96" ry="80"/>` +
+    `<path class="f" d="M108 170 L 96 182 L 112 186 L 102 200 L 120 198 Z"/><path class="f" d="M292 170 L 304 182 L 288 186 L 298 200 L 280 198 Z"/>` +
+    eye(162, 152, 22, 25, 12) + eye(238, 152, 22, 25, 12) +
+    `<ellipse class="k" cx="200" cy="202" rx="36" ry="22"/><path class="f" d="M188 190 L 212 190 L 200 202 Z"/>` +
+    `<path class="cs" stroke-width="3" d="M200 202 C 196 212 186 214 181 207 M 200 202 C 204 212 214 214 219 207"/>` +
+    `<path class="ks" stroke-width="3" d="M160 200 L 112 192 M 160 208 L 114 214 M 240 200 L 288 192 M 240 208 L 286 214"/>` +
+    `</g>`
+
+  return pet(c, gain, css, body)
+}
+
+function dog(c: string, gain: number): { css: string; body: string } {
+  // A Cavapoo puppy lying in the bottom-left corner and facing us: long wavy ears, big eyes, a round muzzle and a
+  // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in bursts.
+  const css =
+    `.wag{animation:wag 6s ease-in-out infinite}` +
+    `@keyframes wag{0%,55%,100%{transform:rotate(0)}60%{transform:rotate(-16deg)}65%{transform:rotate(14deg)}70%{transform:rotate(-16deg)}75%{transform:rotate(14deg)}80%{transform:rotate(0)}}` +
+    `.lift{animation:lift 15s ease-in-out infinite}` +
+    `@keyframes lift{0%,28%{transform:translateY(46px)}38%,50%{transform:none}58%,68%{transform:rotate(-7deg)}76%,84%{transform:none}94%,100%{transform:translateY(46px)}}`
+  // One ear, drawn for the left side and mirrored for the right.
+  const ear = (side: -1 | 1): string => {
+    const x = (at: number): number => 200 + side * (200 - at)
+
+    return (
+      `<path class="f ol" d="M${x(140)} 204 C ${x(100)} 210 ${x(86)} 280 ${x(92)} 330 C ${x(86)} 344 ${x(96)} 356 ${x(106)} 352 ` +
+      `C ${x(108)} 366 ${x(124)} 372 ${x(132)} 362 C ${x(142)} 372 ${x(156)} 362 ${x(152)} 348 C ${x(158)} 310 ${x(158)} 250 ${x(146)} 208 Z"/>` +
+      `<path class="ks" stroke-width="2.5" d="M${x(104)} 300 C ${x(110)} 312 ${x(110)} 322 ${x(106)} 334 M ${x(122)} 300 C ${x(128)} 314 ${x(128)} 326 ${x(124)} 340"/>`
+    )
+  }
+  const body =
+    `<g class="p" transform="translate(70 540)">` +
+    `<g class="wag" style="transform-origin:372px 312px"><path class="cs" stroke-width="26" d="M368 314 C 410 286 420 250 402 222"/><circle class="f" cx="402" cy="218" r="18"/><circle class="f" cx="414" cy="234" r="13"/></g>` +
+    `<ellipse class="f" cx="290" cy="338" rx="112" ry="52"/>` +
+    `<path class="f" d="M96 394 C 86 342 116 300 156 290 L 244 290 C 284 300 312 342 302 394 Z"/>` +
+    `<path class="k" d="M172 300 C 186 326 214 326 228 300 C 226 336 212 356 200 362 C 188 356 174 336 172 300 Z"/>` +
+    `<path class="ks" stroke-width="4" d="M160 330 L 154 376 M 240 330 L 246 376"/>` +
+    `<ellipse class="f ol" cx="148" cy="384" rx="44" ry="18"/><ellipse class="f ol" cx="252" cy="384" rx="44" ry="18"/>` +
+    `<path class="ks" stroke-width="3.5" d="M134 378 L 134 396 M 148 376 L 148 398 M 162 378 L 162 396 M 238 378 L 238 396 M 252 376 L 252 398 M 266 378 L 266 396"/>` +
+    `<g class="lift" style="transform-origin:200px 300px">` +
+    `<ellipse class="f" cx="200" cy="250" rx="84" ry="74"/>` + ear(-1) + ear(1) +
+    `<path class="ks" stroke-width="3" d="M186 196 C 190 204 190 210 186 216 M 200 192 C 204 200 204 208 200 214 M 214 196 C 210 204 210 210 214 216"/>` +
+    eye(172, 238, 16, 18, 10, ' style="animation-duration:7.5s"') + eye(228, 238, 16, 18, 10, ' style="animation-duration:7.5s"') +
+    `<ellipse class="k" cx="200" cy="288" rx="40" ry="28"/>` +
+    `<ellipse class="f" cx="200" cy="275" rx="16" ry="11"/><circle class="k" cx="194" cy="271" r="4"/>` +
+    `<path class="cs" stroke-width="3" d="M200 286 L 200 294 C 196 303 186 304 182 297 M 200 294 C 204 303 214 304 218 297"/>` +
+    `<path class="f" d="M193 300 C 193 314 207 314 207 300 Z"/>` +
+    `</g></g>`
+
+  return pet(c, gain, css, body)
+}
+
+const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string }> = { waves, bubbles, aurora, firefly, cat, dog }
 
 const made = new Map<string, string>()
 

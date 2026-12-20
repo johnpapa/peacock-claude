@@ -562,7 +562,7 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   expect(drawn).toBeDefined()
   await ui.unmount()
 
-  for (const scene of ['waves', 'bubbles', 'aurora', 'firefly'] as const) {
+  for (const scene of ['waves', 'bubbles', 'aurora', 'firefly', 'cat', 'dog'] as const) {
     const svg = sceneSvg(scene, 'bold', COLORS.green!)
     // One drawing for both modes: the dark one switches inside it.
     expect(svg).toMatch(/prefers-color-scheme: dark/)

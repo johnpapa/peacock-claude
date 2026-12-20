@@ -123,7 +123,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
 | **Backdrop** | |
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
-| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora` or `firefly`. [See them](#backdrop) |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora`, `firefly`, `cat` or `dog`. [See them](#backdrop) |
 | `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
 | `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
@@ -240,6 +240,8 @@ It is off to begin with. Pick a scene to turn it on:
 | `bubbles` | A few bubbles floating up at the open sides |
 | `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | Three fireflies with glowing tails, the boldest |
+| `cat` | A kitten sitting in the corner, swishing its tail and blinking |
+| `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
 
 ![The four backdrop scenes in teal, at bold: waves, bubbles, aurora and firefly, each in light mode above and dark mode below](docs/screenshots/backdrop-scenes.png)
 
