@@ -161,7 +161,13 @@ function firefly(c: string, gain: number): { css: string; body: string } {
 // The pets are drawn in the project's color, with their details (eyes, muzzle, bib, inner ears) and the thin lines
 // that part the ears and paws from the body cut out in the page's color. In dark mode the details turn light instead,
 // so the faces still read.
-function pet(c: string, gain: number, css: string, body: string): { css: string; body: string } {
+//
+// A pet sits in the bottom-right corner, beside the message box, at a size set by the window rather than cropped
+// with the rest: the left side is under the sidebar, and the middle is under the conversation. `view` is the box
+// around the drawing.
+function pet(c: string, gain: number, css: string, drawing: string, view: string): { css: string; body: string; corner: true } {
+  const body = `<svg x="86%" y="58%" width="13%" height="35%" viewBox="${view}" preserveAspectRatio="xMaxYMax meet" overflow="visible">${drawing}</svg>`
+
   const o = pair(0.36, gain)
   const page = { light: tone(c, 0.12, 0.965), dark: tone(c, 0.14, 0.085) }
 
@@ -174,6 +180,7 @@ function pet(c: string, gain: number, css: string, body: string): { css: string;
       `@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(0.08)}}` +
       css,
     body,
+    corner: true,
   }
 }
 
@@ -188,7 +195,7 @@ function cat(c: string, gain: number): { css: string; body: string } {
   // Its tail swishes.
   const css = `.swish{animation:swish 4s ease-in-out infinite alternate}@keyframes swish{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}`
   const body =
-    `<g class="p" transform="translate(1160 540)">` +
+    `<g class="p">` +
     `<g class="swish" style="transform-origin:280px 372px"><path class="cs" stroke-width="30" d="M270 372 C 345 372 368 300 336 248 C 320 222 334 198 352 210"/></g>` +
     `<path class="f" d="M118 392 C 98 330 108 258 150 218 L 250 218 C 292 258 302 330 282 392 Z"/>` +
     `<path class="k" d="M168 228 C 184 262 216 262 232 228 C 230 286 214 318 200 330 C 186 318 170 286 168 228 Z"/>` +
@@ -205,11 +212,11 @@ function cat(c: string, gain: number): { css: string; body: string } {
     `<path class="ks" stroke-width="3" d="M160 200 L 112 192 M 160 208 L 114 214 M 240 200 L 288 192 M 240 208 L 286 214"/>` +
     `</g>`
 
-  return pet(c, gain, css, body)
+  return pet(c, gain, css, body, '90 30 290 375')
 }
 
 function dog(c: string, gain: number): { css: string; body: string } {
-  // A Cavapoo puppy lying in the bottom-left corner and facing us: long wavy ears, big eyes, a round muzzle and a
+  // A Cavapoo puppy lying in the bottom-right corner and facing us: long wavy ears, big eyes, a round muzzle and a
   // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in bursts.
   const css =
     `.wag{animation:wag 6s ease-in-out infinite}` +
@@ -227,7 +234,7 @@ function dog(c: string, gain: number): { css: string; body: string } {
     )
   }
   const body =
-    `<g class="p" transform="translate(70 540)">` +
+    `<g class="p">` +
     `<g class="wag" style="transform-origin:372px 312px"><path class="cs" stroke-width="26" d="M368 314 C 410 286 420 250 402 222"/><circle class="f" cx="402" cy="218" r="18"/><circle class="f" cx="414" cy="234" r="13"/></g>` +
     `<ellipse class="f" cx="290" cy="338" rx="112" ry="52"/>` +
     `<path class="f" d="M96 394 C 86 342 116 300 156 290 L 244 290 C 284 300 312 342 302 394 Z"/>` +
@@ -245,10 +252,10 @@ function dog(c: string, gain: number): { css: string; body: string } {
     `<path class="f" d="M193 300 C 193 314 207 314 207 300 Z"/>` +
     `</g></g>`
 
-  return pet(c, gain, css, body)
+  return pet(c, gain, css, body, '80 150 360 255')
 }
 
-const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string }> = { waves, bubbles, aurora, firefly, cat, dog }
+const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string; corner?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
 
 const made = new Map<string, string>()
 
@@ -260,10 +267,13 @@ export function sceneSvg(scene: Scene, strength: Strength, color: string): strin
   if (kept !== undefined) {
     return kept
   }
-  const { css, body } = BUILD[scene](color, GAIN[strength])
+  const { css, body, corner } = BUILD[scene](color, GAIN[strength])
   // The ground: a near-neutral page with a hint of the color, light or dark to match the app.
   const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><style>${ground}${css}</style><rect class="g" x="-400" y="-400" width="2400" height="1800"/>${body}</svg>`
+  // Most scenes fill the window and crop to it; a corner scene places itself by the window's own size.
+  const svg = corner
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><style>${ground}${css}</style><rect class="g" width="100%" height="100%"/>${body}</svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><style>${ground}${css}</style><rect class="g" x="-400" y="-400" width="2400" height="1800"/>${body}</svg>`
   made.set(id, svg)
 
   return svg
