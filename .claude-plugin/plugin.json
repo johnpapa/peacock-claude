@@ -7,5 +7,7 @@
   "author": {
     "name": "John Papa"
   },
+  "homepage": "https://github.com/johnpapa/peacock-claude",
+  "repository": "https://github.com/johnpapa/peacock-claude",
   "license": "MIT"
 }
