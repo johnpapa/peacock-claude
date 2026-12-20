@@ -11,24 +11,6 @@ Tell your Claude sessions apart. Peacock is a [mod](https://code.claude.com/docs
 >
 > Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
 
-## What it looks like
-
-The same session in dark mode and light mode:
-
-| Dark | Light |
-| --- | --- |
-| ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
-
-The sessions in these pictures have every [place](#places) turned on except the page, so the color shows on messages, headings and tool rows too.
-
-A project has no color until you set one, such as `/peacock color red`. Then three things take it:
-
-- **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
-- **The slash command** in the chat (`/peacock`).
-- **The app's accent**: switches, links and highlighted buttons.
-
-The page, the message bubbles and the text stay as they were, unless you turn those [places](#places) on.
-
 ## What it does
 
 - **A band above the prompt** with the project's icon, its name, and whether the session is working, idle, or needs you (and what for).
@@ -191,6 +173,20 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 
 Your choice of places is the same in every project.
+
+To begin with, only `accent` and `band` are on, so three things take the color:
+
+- **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
+- **The slash command** in the chat (`/peacock`).
+- **The app's accent**: switches, links and highlighted buttons.
+
+The page, the message bubbles and the text stay as they were, unless you turn those places on.
+
+Here is one session with every place on except `page`, in dark mode and light mode. The color shows on the message, the heading and the tool row too:
+
+| Dark | Light |
+| --- | --- |
+| ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
 
 ## Exact colors
 
