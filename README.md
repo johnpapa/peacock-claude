@@ -121,6 +121,11 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
+| **Backdrop** | |
+| `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora` or `firefly`. [See them](#backdrop) |
+| `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
+| `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
 | **Icon** | |
 | `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
@@ -203,6 +208,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
+| `backdrop` | A scene behind the conversation in the project's color, in the desktop and mobile apps. [See below](#backdrop) | Off |
 
 Your choice of places is the same in every project.
 
@@ -219,6 +225,23 @@ Here is one session with every place on except `page`, in dark mode and light mo
 | Dark | Light |
 | --- | --- |
 | ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
+
+### Backdrop
+
+The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop and mobile apps only: the terminal and VS Code have no backdrop.
+
+It is off to begin with. Pick a scene to turn it on:
+
+| Scene | What it is |
+| --- | --- |
+| `waves` | Slow layers of waves rising from the bottom |
+| `bubbles` | A few bubbles floating up at the open sides |
+| `aurora` | Soft bands of light drifting across the top |
+| `firefly` | Three fireflies with glowing tails, the boldest |
+
+`/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
+
+A backdrop replaces any theme's own backdrop for the session, the same way Peacock's colors replace a theme's colors.
 
 ## Exact colors
 
