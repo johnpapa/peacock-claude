@@ -10,6 +10,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
+- `AGENTS.md`: the rules for changing Peacock for Claude (workflow, changelog, releases, product rules), with `CLAUDE.md` pointing to it.
 - README Limits: messages sent through a voice call keep the app's own look.
 
 ## Earlier releases

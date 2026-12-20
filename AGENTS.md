@@ -1,0 +1,56 @@
+# Agent guide
+
+Rules for anyone changing Peacock for Claude, person or agent. The code shows how it works; this file holds what it can't.
+
+## What this is
+
+Peacock for Claude is a Claude Code mod (plugin name `peacock`). It gives each project a color, an icon and a status.
+
+- `hooks/register.tsx`: the hooks, commands and drawing.
+- `hooks/identity.ts`: colors, icons and places.
+- `hooks/make-colors.js`: Anthropic's kit. Don't edit it.
+- `types/index.d.ts`: the `$.state` contract.
+- `tests/peacock.test.tsx`: the tests.
+
+## Naming
+
+Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peacock". They are different products.
+
+## Workflow
+
+1. One branch per change, named for what it does. Never commit to `main`: it is protected, and a merge needs a pull request and the **Validate and test** check.
+2. Before pushing, run both:
+
+   ```bash
+   claude plugin validate . --strict
+   claude plugin test .
+   ```
+
+3. Add a line to `CHANGELOG.md` under **Unreleased** in the same pull request: Added, Changed, Fixed or Docs, with a link to its issue.
+4. Open the pull request, wait for CI, then merge with a merge commit and delete the branch.
+
+## Releases
+
+Raise the version only when the maintainer says to, each time. Then do all of it:
+
+1. Raise `version` in `.claude-plugin/plugin.json`, on a branch.
+2. Move the **Unreleased** lines in `CHANGELOG.md` under the new version.
+3. Validate, test and scan for secrets; merge through a pull request once CI passes.
+4. `gh release create vX.Y.Z --target main`, with notes taken from the changelog.
+5. Move the item to Done on the tracking issue, #5.
+6. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
+
+## Product rules
+
+- **Exact colors.** Every place uses the color the person chose. Only `headings` and `tools` may take a lighter or darker shade, and only where the exact color wouldn't be readable.
+- **Off by default.** New places and options start off.
+- **Ask before anything destructive.** Never wipe favorites.
+- **Confirm and show.** A command says what it changed, and shows the status after a change.
+- **Follow Claude's conventions.** Don't redraw the app's own controls to get a look.
+
+## Docs and art
+
+- Keep README tables plain markdown.
+- Mockups and scenes are original art. Never recreate an existing character, mascot or game.
+- Keep `.vscode/settings.json`.
+- Issues that were tried and parked get the `not planned` label, a status line and their findings.
