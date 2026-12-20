@@ -154,7 +154,7 @@ export const PLACES = {
   page: 'the page behind the chat, lightly tinted',
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
-  backdrop: 'a scene behind the conversation in the project\'s color, in the desktop and mobile apps; /peacock backdrop picks the scene and strength',
+  backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   beside: 'a small marker beside the prompt: the project\'s icon in its color, and its name where there is room',
 } as const
 

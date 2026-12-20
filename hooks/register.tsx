@@ -580,7 +580,7 @@ export const register: Register = on => {
       if (first === '') {
         const state = places.includes('backdrop') ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.` : `The backdrop is off. /peacock backdrop ${chosen.scene} turns it on.`
 
-        return { text: `${state} It shows in the desktop and mobile apps, not the terminal or VS Code.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
+        return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
       }
       if (await isOff($)) {
         return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
@@ -614,7 +614,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop and mobile apps.`)
+      return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
     }
 
     if (verb === 'surprise') {
