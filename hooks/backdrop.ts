@@ -37,7 +37,7 @@ const GAIN: Record<Strength, number> = { soft: 1, medium: 1.7, bold: 2.6 }
 export const GLASS: Record<Strength, { blur: number; opacity: number } | undefined> = {
   soft: undefined,
   medium: { blur: 10, opacity: 0.55 },
-  bold: { blur: 6, opacity: 0.45 },
+  bold: { blur: 3, opacity: 0.4 },
 }
 
 // The scene's name as the theme carries it: letters, digits and dashes only, so the color goes without its #.
