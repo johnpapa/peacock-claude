@@ -263,7 +263,7 @@ Peacock shows the color you chose, not a shade of it. The icon above the message
 ## Limits
 
 - The app draws colored words only when they are readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` and `tools` are the two places where Peacock does not always use your exact color: where your color would not pass, they take a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Every other place uses your exact color.
-- The colors draw in the desktop app. The terminal and editor extensions show the band, without the accent.
+- Everything draws in the desktop app. The terminal draws less: mainly the band and the project's color, with a few smaller touches; most other places, and the backdrop, don't show there. The editor extensions show the band, without the accent.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
 - The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit at the sides; closing the sidebar or widening the window brings them back. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
