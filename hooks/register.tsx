@@ -743,21 +743,35 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const list = await read($, rows)
+    const paused = await isOff($)
+    // Two groups: the sessions whose project has a look, then the ones with none set.
+    const lit = list.filter(row => !row.isPlain)
+    const plain = list.filter(row => row.isPlain)
+    const line = (row: Row) => (
+      <Box key={`board-${row.id}`} gap="sm">
+        {/* A project with no color set is listed plainly, with a small dot where its icon would be. */}
+        {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
+        {row.isPlain ? <Text dimColor>·</Text> : <Text color={row.color}>{row.glyph}</Text>}
+        <Text bold={row.id === sessionId}>{row.name}</Text>
+        <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
+          {statusText(row)}
+        </Text>
+      </Box>
+    )
+    const group = (title: string, members: Row[]) =>
+      members.length > 0 && (
+        <Box flexDirection="column">
+          <Text dimColor>{title}</Text>
+          {members.map(line)}
+        </Box>
+      )
 
     return (
       <Box flexDirection="column" gap="sm">
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
-        {list.map(row => (
-          <Box gap="sm">
-            {/* A project with no color set is listed plainly, with a small dot where its icon would be. */}
-            {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-            {row.isPlain ? <Text dimColor>·</Text> : <Text color={row.color}>{row.glyph}</Text>}
-            <Text bold={row.id === sessionId}>{row.name}</Text>
-            <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
-              {statusText(row)}
-            </Text>
-          </Box>
-        ))}
+        {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
+        {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
+        {group('Peacock off', plain)}
         <Text dimColor>Sessions check in every 15 seconds. This one is in bold.</Text>
       </Box>
     )

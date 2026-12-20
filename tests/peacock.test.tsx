@@ -705,6 +705,9 @@ test('a project has no color until one is set', async ($, on) => {
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await board.find({ type: 'Text', text: /^·$/ })).toBeDefined()
+  // With no project colored, there is only the group for sessions Peacock is off in.
+  expect(await board.find({ type: 'Text', text: /^Peacock off$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^Peacock on$/ })).toBeUndefined()
   await board.unmount()
 
   // Setting a color is what gives the project its look.
@@ -750,4 +753,33 @@ test('/peacock auto gives every project a look without asking, and is off to beg
   await $.command.run(typed('teal'))
   expect((await $.command.run(typed('auto off'))).text).toMatch(/Color: teal/)
   expect(painted.at(-1)).not.toBeNull()
+})
+
+test('the board groups sessions: Peacock on, then Peacock off', async ($, on) => {
+  const store = engine(on)
+  // One other session whose project has a color, and one whose project has none.
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '▲', status: 'idle', at: 999_000 })
+  store.set('session:s-3', { id: 's-3', name: 'scratch', root: '/work/scratch', color: '#2f6fd0', glyph: '◆', isPlain: true, status: 'waiting', waitingFor: 'input needed', at: 999_000 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  await $.command.run(typed('board'))
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  const at = (word: string): number => texts.indexOf(word)
+  // Both groups are there, on first, each session under its own.
+  expect(at('Peacock on')).toBeGreaterThanOrEqual(0)
+  expect(at('Peacock off')).toBeGreaterThan(at('Peacock on'))
+  expect(at('notes-web')).toBeGreaterThan(at('Peacock on'))
+  expect(at('notes-web')).toBeLessThan(at('Peacock off'))
+  expect(at('payments-api')).toBeLessThan(at('Peacock off'))
+  expect(at('scratch')).toBeGreaterThan(at('Peacock off'))
+  await board.unmount()
+
+  // Paused, nothing is colored anywhere, and the first group says so.
+  await $.command.run(typed('pause'))
+  const paused = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await paused.find({ type: 'Text', text: /^Peacock paused$/ })).toBeDefined()
+  expect(await paused.find({ type: 'Text', text: /^Peacock on$/ })).toBeUndefined()
+  await paused.unmount()
 })
