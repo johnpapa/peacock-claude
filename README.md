@@ -8,10 +8,23 @@ Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives eve
 
 ## What it looks like
 
-<!-- Screenshot goes here. Save it as docs/screenshot.png, then replace the line below with:
-![A Claude session with Peacock on](docs/screenshot.png)
--->
-> _Screenshot coming soon._
+<p align="center">
+  <img src="docs/screenshots/hero-dark.png" alt="Five Claude sessions, each with its own Peacock color and icon: cyan, red, green, amber and purple" width="820">
+</p>
+
+The same session in dark mode and light mode:
+
+| Dark | Light |
+| --- | --- |
+| ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
+
+Pick a color from a list with `/peacock pick`, and see every open session with `/peacock board`:
+
+| Color list | Board |
+| --- | --- |
+| ![The Peacock color list in the side panel](docs/screenshots/dark-pick.png) | ![The Peacock board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png) |
+
+These sessions have every [place](#places) turned on except the page, so the color shows on messages, headings and tool rows too.
 
 A project has no color until you set one, such as `/peacock color red`. Then three things take it:
 

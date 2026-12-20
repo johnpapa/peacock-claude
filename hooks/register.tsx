@@ -125,6 +125,10 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   }
 }
 
+// Whether this session's look is drawn, and why not when it isn't. Kept for this session alone:
+// saved where every session reads it, one session with no app attached made the others say they were not drawn.
+let drawnHere: { isDrawn?: boolean; reason?: string } | undefined
+
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
 async function isAuto($: EngineInterface): Promise<boolean> {
   return (await $.store.get('auto')) === true
@@ -150,7 +154,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
 
     if (!inApp) {
       await $.theme.clear()
-      await $.store.set('where', { isDrawn: true, reason: '' })
+      drawnHere = { isDrawn: true, reason: '' }
 
       return
     }
@@ -229,10 +233,10 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     // A build that doesn't take a style throws: set the colors alone there.
     const set = styled ? await $.theme.set({ colors: theme, style }).catch(() => $.theme.set({ colors: theme })) : await $.theme.set({ colors: theme })
     // Where the look draws, kept so /peacock can say why nothing shows.
-    await $.store.set('where', { surfaces: await $.session.surfaces(), isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason })
+    drawnHere = { isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason }
   } catch (error) {
     $.ui.log(`peacock: color not set: ${String(error)}`)
-    await $.store.set('where', { isDrawn: false, reason: String(error) })
+    drawnHere = { isDrawn: false, reason: String(error) }
   }
 }
 
@@ -302,7 +306,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const lit = await savedPlaces($)
   const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
-  const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
+  const where = drawnHere
   const lines = [
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}`,
     `- Icon: ${current.isPlain ? 'none set' : current.glyph}`,
@@ -394,7 +398,7 @@ export const register: Register = on => {
     const saved = ((await $.store.get(key)) ?? {}) as Saved
 
     if (verb === '') {
-      const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
+      const where = drawnHere
       if (await isOff($)) {
         return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${current.glyph} ${project}, color ${current.color}.`}\n\n${HELP}` }
       }
