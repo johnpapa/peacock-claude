@@ -121,6 +121,12 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
+| **Backdrop** | |
+| `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora` or `firefly`. [See them](#backdrop) |
+| `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
+| `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
+| `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
 | **Icon** | |
 | `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
@@ -203,6 +209,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
+| `backdrop` | A scene behind the conversation in the project's color, in the desktop and mobile apps. [See below](#backdrop) | Off |
 | `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal's fullscreen layout (`/tui fullscreen`) | Off |
 
 Your choice of places is the same in every project.
@@ -220,6 +227,32 @@ Here is one session with every place on except `page`, in dark mode and light mo
 | Dark | Light |
 | --- | --- |
 | ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
+
+### Backdrop
+
+The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop and mobile apps only: the terminal and VS Code have no backdrop.
+
+It is off to begin with. Pick a scene to turn it on:
+
+| Scene | What it is |
+| --- | --- |
+| `waves` | Slow layers of waves rising from the bottom |
+| `bubbles` | A few bubbles floating up at the open sides |
+| `aurora` | Glowing arcs of light swaying across the top |
+| `firefly` | Three fireflies with glowing tails, the boldest |
+
+![The four backdrop scenes in teal, at bold: waves, bubbles, aurora and firefly, each in light mode above and dark mode below](docs/screenshots/backdrop-scenes.png)
+
+`/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
+
+A backdrop replaces any theme's own backdrop for the session, the same way Peacock's colors replace a theme's colors.
+
+**`page` or `backdrop`?** Both sit behind the conversation, and they work together:
+
+- `page` is a light tint of the app's own background color: still, and in the project's color only faintly.
+- `backdrop` is a scene drawn over that background, with shapes and motion, in the desktop and mobile apps only.
+
+With both on, the backdrop covers the page's tint behind the conversation. Pick `page` for a calm hint of the color, and `backdrop` when you want the project to be obvious at a glance.
 
 ## Exact colors
 

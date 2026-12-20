@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
+import { sceneSvg } from '../hooks/backdrop'
 
 const BAND = {
   plugin: 'peacock',
@@ -528,6 +529,50 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
 })
 
+test('the backdrop is off until a scene is picked, then rides with the colors, soft to begin with', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
+  expect((await $.command.run(typed('backdrop'))).text).toMatch(/The backdrop is off/)
+
+  expect((await $.command.run(typed('backdrop waves'))).text).toMatch(/waves backdrop, soft/)
+  const hex = COLORS.green!.slice(1)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-soft-${hex}` })
+
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: waves, bold/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-bold-${hex}` })
+
+  expect((await $.command.run(typed('backdrop firefly'))).text).toMatch(/firefly backdrop, bold/)
+  expect((await $.command.run(typed('backdrop strength loud'))).text).toMatch(/doesn't know the strength/)
+  expect((await $.command.run(typed('backdrop bubbls'))).text).toMatch(/Did you mean \/peacock backdrop bubbles/)
+
+  expect((await $.command.run(typed('backdrop aurora medium'))).text).toMatch(/aurora backdrop, medium/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-medium-${hex}` })
+  expect((await $.command.run(typed('backdrop off'))).text).toMatch(/Turned off the backdrop/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
+})
+
+test('the backdrop scene is drawn on the desktop and phone, and in light and dark mode', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const scene = `peacock-aurora-medium-${COLORS.green!.slice(1)}`
+  const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene, plugin: 'peacock', glass: { blur: 16, opacity: 0.7 } } } as never)
+  const drawn = await ui.find({ type: 'Svg' })
+  expect(drawn).toBeDefined()
+  await ui.unmount()
+
+  for (const scene of ['waves', 'bubbles', 'aurora', 'firefly'] as const) {
+    const svg = sceneSvg(scene, 'bold', COLORS.green!)
+    // One drawing for both modes: the dark one switches inside it.
+    expect(svg).toMatch(/prefers-color-scheme: dark/)
+    expect(svg).toContain(COLORS.green!)
+    // Pure vector, and well under the size the app takes.
+    expect(svg).not.toMatch(/<image|data:|href="http/)
+    expect(svg.length).toBeLessThan(10_000)
+  }
+})
+
 test('beside puts the icon and name beside the prompt where they fit, and is off until shown', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -634,7 +679,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   // A word begun: the commands and colors that start that way.
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'scarlet'])
   // After show or hide: the places.
-  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'beside'])
+  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })

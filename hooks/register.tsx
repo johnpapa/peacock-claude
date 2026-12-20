@@ -5,11 +5,13 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
+import { DEFAULT_SCENE, DEFAULT_STRENGTH, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import type { Scene, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
-const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
+const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
@@ -31,6 +33,7 @@ const NEXT: Record<string, string> = {
   auto: 'a color for every project, without asking',
   show: 'turn a place on, or list the places',
   hide: 'turn a place off',
+  backdrop: 'the scene and strength behind the chat',
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
   board: 'every open session',
@@ -57,6 +60,12 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock hide <place>', 'turn a place off, such as /peacock hide band'],
   ]],
   ['Places', Object.entries(PLACES).map(([place, what]): [string, string] => [place, what])],
+  ['Backdrop', [
+    ['/peacock backdrop', 'the scene and strength this project uses, and the choices'],
+    ['/peacock backdrop <scene> [level]', `pick the scene and turn the backdrop on: ${Object.keys(SCENES).join(', ')}. Add a strength to set both, such as /peacock backdrop aurora bold`],
+    ['/peacock backdrop strength <level>', `how strong it draws: ${Object.keys(STRENGTHS).join(', ')}. Soft to begin with`],
+    ['/peacock hide backdrop', 'turn it off; it is off to begin with'],
+  ]],
   ['Favorites', [
     ['/peacock favorites', 'list your saved colors'],
     ['/peacock favorite save <name>', 'save the current color under a name'],
@@ -85,7 +94,7 @@ const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'l
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
 
-type Saved = { color?: string; glyph?: string }
+type Saved = { color?: string; glyph?: string; scene?: string; strength?: string }
 
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && typeof (value as Row).id === 'string' && typeof (value as Row).at === 'number'
@@ -107,6 +116,16 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   const wanted = color !== undefined || glyph !== undefined || (await isAuto($))
 
   return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(wanted ? {} : { isPlain: true as const }) }
+}
+
+// The backdrop this project uses: the scene and strength the person picked, or the first ones.
+async function readBackdrop($: EngineInterface, root: string): Promise<{ scene: Scene; strength: Strength }> {
+  const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
+
+  return {
+    scene: typeof saved.scene === 'string' && isScene(saved.scene) ? saved.scene : DEFAULT_SCENE,
+    strength: typeof saved.strength === 'string' && isStrength(saved.strength) ? saved.strength : DEFAULT_STRENGTH,
+  }
 }
 
 // Which places show the color: the person's choice, the same in every project.
@@ -230,8 +249,14 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       style.UserMessage = { ...style.UserMessage, borderColor: hex, borderWidth: 1 }
     }
     const styled = Object.keys(style).length > 0
-    // A build that doesn't take a style throws: set the colors alone there.
-    const set = styled ? await $.theme.set({ colors: theme, style }).catch(() => $.theme.set({ colors: theme })) : await $.theme.set({ colors: theme })
+    // The backdrop rides in the same call as the colors: a later call replaces the whole theme.
+    const chosen = places.includes('backdrop') ? await readBackdrop($, current.root) : undefined
+    const backdrop = chosen === undefined ? {} : { backdrop: { scene: sceneName(chosen.scene, chosen.strength, c) } }
+    // A build that doesn't take a style or a backdrop throws: step down to what it takes.
+    const set = await $.theme
+      .set({ colors: theme, ...(styled ? { style } : {}), ...backdrop })
+      .catch(() => $.theme.set({ colors: theme, ...backdrop }))
+      .catch(() => $.theme.set({ colors: theme }))
     // Where the look draws, kept so /peacock can say why nothing shows.
     drawnHere = { isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason }
   } catch (error) {
@@ -277,7 +302,7 @@ let besideRoom: number | undefined
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($), await readBackdrop($, current.root)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -320,6 +345,12 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
     `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,
+    // Said only when the backdrop is on.
+    ...(lit.includes('backdrop') ? [await (async () => {
+      const chosen = await readBackdrop($, current.root)
+
+      return `- Backdrop: ${chosen.scene}, ${chosen.strength} (desktop and mobile apps only)`
+    })()] : []),
     // Said only when beside is on: whether the app has room for it.
     ...(lit.includes('beside') ? [`- Beside: ${besideRoom === undefined ? 'not asked for yet: shown in the desktop app\'s Code tab and the terminal\'s fullscreen layout' : besideRoom === 0 ? 'no room beside the prompt right now' : `${besideRoom} columns of room`}`] : []),
   ]
@@ -337,8 +368,8 @@ export const register: Register = on => {
     await $.command.register({
       name: 'peacock',
       aliases: ['preen'],
-      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, icon, board, pause, resume, clear',
-      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | icon | board | pause | resume | clear]',
+      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, backdrop, icon, board, pause, resume, clear',
+      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | backdrop | icon | board | pause | resume | clear]',
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
@@ -386,6 +417,10 @@ export const register: Register = on => {
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
             ? starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] }))
+            : words[0] === 'backdrop' && words.length === 2
+            ? [...starts(Object.keys(SCENES)).map(scene => ({ text: scene, description: SCENES[scene as Scene] })), ...starts(['strength', 'off']).map(word => ({ text: word, description: word === 'strength' ? 'soft, medium or bold' : 'no backdrop' }))]
+            : words[0] === 'backdrop' && (words[1] === 'strength' || isScene(words[1] ?? '')) && words.length === 3
+            ? starts(Object.keys(STRENGTHS)).map(level => ({ text: level, description: STRENGTHS[level as Strength] }))
             : []
 
     return { suggestions: [...theirs.suggestions, ...mine] }
@@ -540,6 +575,52 @@ export const register: Register = on => {
       return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.`)
     }
 
+    if (verb === 'backdrop') {
+      const [first = '', second = '', ...extra] = rest.map(word => word.toLowerCase())
+      const places = await savedPlaces($)
+      const chosen = await readBackdrop($, current.root)
+      const choices = `Scenes: ${Object.keys(SCENES).map(scene => `\`${scene}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
+
+      if (first === '') {
+        const state = places.includes('backdrop') ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.` : `The backdrop is off. /peacock backdrop ${chosen.scene} turns it on.`
+
+        return { text: `${state} It shows in the desktop and mobile apps, not the terminal or VS Code.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
+      }
+      if (await isOff($)) {
+        return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
+      }
+      if (first === 'off') {
+        await $.store.set('places', places.filter(place => place !== 'backdrop'))
+        await apply($)
+        await $.ui.invalidate('ui.render')
+
+        return done($, 'Turned off the backdrop.')
+      }
+      if (first === 'strength') {
+        if (!isStrength(second) || extra.length > 0) {
+          return { text: `Peacock doesn't know the strength "${[second, ...extra].join(' ')}". Use ${Object.keys(STRENGTHS).join(', ')}, such as /peacock backdrop strength medium.` }
+        }
+        await $.store.set(key, { ...saved, strength: second })
+        await apply($)
+        await $.ui.invalidate('ui.render')
+
+        return done($, places.includes('backdrop') ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. It is off: /peacock backdrop ${chosen.scene} turns it on.`)
+      }
+      // The scene, and a strength after it if given: /peacock backdrop aurora bold.
+      if (!isScene(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
+        const meant = nearest(first, [...Object.keys(SCENES), 'strength', 'off'])
+
+        return { text: `Peacock doesn't know the backdrop "${rest.join(' ')}".${meant === undefined || isScene(first) ? '' : ` Did you mean /peacock backdrop ${meant}?`} ${choices}` }
+      }
+      const strength = isStrength(second) ? second : chosen.strength
+      await $.store.set(key, { ...saved, scene: first, strength })
+      await $.store.set('places', places.includes('backdrop') ? places : [...places, 'backdrop'])
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop and mobile apps.`)
+    }
+
     if (verb === 'surprise') {
       const color = surpriseColor(current.color)
       await $.store.set(key, { ...saved, color })
@@ -620,6 +701,18 @@ export const register: Register = on => {
     }
 
     return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
+  })
+
+  // The backdrop's scene, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    const wanted = e.props.plugin === 'peacock' ? parseSceneName(e.props.scene) : undefined
+
+    if (wanted === undefined || (e.surface !== 'desktop' && e.surface !== 'mobile')) {
+      return next(e)
+    }
+    const { Svg } = $.ui.resolve(e)
+
+    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
