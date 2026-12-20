@@ -2,6 +2,10 @@
 
 Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
 
+> **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
+>
+> Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
+
 ## What it looks like
 
 <!-- Screenshot goes here. Save it as docs/screenshot.png, then replace the line below with:
@@ -174,4 +178,4 @@ The logic is in `hooks/register.tsx`, and the automatic colors and icons are in 
 
 ## License
 
-MIT
+[MIT](LICENSE), except two files that belong to Anthropic and are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

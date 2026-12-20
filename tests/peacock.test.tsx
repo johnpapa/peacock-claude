@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { COLORS, contrast } from '../hooks/identity'
+import { COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
 
 const BAND = {
   plugin: 'peacock',
@@ -639,3 +639,40 @@ for (const mode of ['light', 'dark'] as const) {
     expect(painted.at(-1)).toBeNull()
   })
 }
+
+test('a built-in name such as constructor is not a color, a place or a favorite', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const word of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    expect(parseColor(word)).toBeUndefined()
+    expect(isPlace(word)).toBe(false)
+
+    expect((await $.command.run(typed(word))).text).toMatch(/doesn't know/)
+    expect((await $.command.run(typed(`color ${word}`))).text).toMatch(/doesn't know the color/)
+    expect((await $.command.run(typed(`show ${word}`))).text).toMatch(/can't color/)
+    expect((await $.command.run(typed(`favorite ${word}`))).text).toMatch(/No favorite named/)
+    expect((await $.command.run(typed(`favorite remove ${word}`))).text).toMatch(/No favorite named/)
+  }
+  // Nothing was saved for the project, and nothing was asked.
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(store.has('places')).toBe(false)
+})
+
+test('a saved value that is not a color or an icon is passed over', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/notes-web', { color: {}, glyph: 7 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  const said = await $.command.run(typed('status'))
+  expect(said.text).toMatch(/Color: [a-z]+ \(#[0-9a-f]{6}\)/)
+})
+
+test('a folder name is written in a reply as plain words', () => {
+  expect(inReply('notes-web')).toBe('notes-web')
+  expect(inReply('my_project.v2')).toBe('my_project.v2')
+  expect(inReply('[click](http://example.test)')).toBe('\\[click\\](http://example.test)')
+  expect(inReply('**loud**')).toBe('\\*\\*loud\\*\\*')
+  expect(inReply('_lean_')).toBe('\\_lean\\_')
+  expect(inReply('`code`')).toBe('\\`code\\`')
+})
