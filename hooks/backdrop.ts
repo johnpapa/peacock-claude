@@ -87,19 +87,18 @@ function bubbles(c: string, gain: number): { css: string; body: string } {
 }
 
 function aurora(c: string, gain: number): { css: string; body: string } {
-  // Soft curtains of light hanging from the top, as an aurora does: a glowing lower edge that fades upward, all of it
-  // blurred so nothing has a hard line. Each curtain sways and leans slowly, and its glow breathes.
-  const o = pair(0.5, gain)
+  // Soft arcs of light across the sky, as an aurora: a bright, sharper lower edge, a glow fading upward, and faded
+  // ends, so nothing has a hard line. Each arc sways and leans in a few seconds, and its light swells and dims.
+  const o = pair(0.62, gain)
   const css =
     `.r{opacity:${o.light}}@media (prefers-color-scheme: dark){.r{opacity:${o.dark}}}` +
-    `.c1{animation:sway1 18s ease-in-out infinite alternate}.c2{animation:sway2 24s ease-in-out infinite alternate}.c3{animation:sway3 21s ease-in-out infinite alternate}` +
-    `.b1{animation:breathe 8s ease-in-out infinite alternate}.b2{animation:breathe 11s ease-in-out infinite alternate-reverse}.b3{animation:breathe 9.5s ease-in-out infinite alternate}` +
-    `@keyframes sway1{from{transform:translateX(-160px) skewX(8deg)}to{transform:translateX(160px) skewX(-8deg)}}` +
-    `@keyframes sway2{from{transform:translateX(180px) skewX(-7deg)}to{transform:translateX(-180px) skewX(7deg)}}` +
-    `@keyframes sway3{from{transform:translateX(-120px) skewX(-6deg)}to{transform:translateX(140px) skewX(6deg)}}` +
-    `@keyframes breathe{from{opacity:0.45}to{opacity:1}}`
-  // A curtain: an arc of light across part of the sky, bright along its lower edge and fading upward. Its lower
-  // edge is a curve from (x0, y0) bowing to (x1, y1); its upper edge follows the same curve, h higher.
+    `.c1{animation:sway1 7s ease-in-out infinite alternate}.c2{animation:sway2 9s ease-in-out infinite alternate}.c3{animation:sway3 8s ease-in-out infinite alternate}` +
+    `.b1{animation:swell 3.5s ease-in-out infinite alternate}.b2{animation:swell 4.5s ease-in-out infinite alternate-reverse}.b3{animation:swell 4s ease-in-out infinite alternate}` +
+    `@keyframes sway1{from{transform:translate(-280px,20px) skewX(12deg)}to{transform:translate(280px,-30px) skewX(-12deg)}}` +
+    `@keyframes sway2{from{transform:translate(300px,-20px) skewX(-11deg)}to{transform:translate(-300px,30px) skewX(11deg)}}` +
+    `@keyframes sway3{from{transform:translate(-240px,-25px) skewX(-10deg)}to{transform:translate(260px,25px) skewX(10deg)}}` +
+    `@keyframes swell{from{opacity:0.35}to{opacity:1}}`
+  // An arc's lower edge is a curve from (x0, y0) bowing to (x1, y1); its upper edge follows it, h higher.
   const curtain = (x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string => {
     const mx = (x0 + x1) / 2
     const my = (y0 + y1) / 2 + bow
@@ -107,18 +106,24 @@ function aurora(c: string, gain: number): { css: string; body: string } {
 
     return `M ${edge(0)} L ${x1} ${y1 - h} Q ${mx} ${my - h} ${x0} ${y0 - h} Z`
   }
-  const one = (n: number, d: string): string =>
-    `<g class="r c${n}"><g class="b${n}" filter="url(#soft)"><path d="${d}" fill="url(#glow)" mask="url(#ends)"/></g></g>`
+  // Each arc twice: a tall, very soft glow, and a thin band along its lower edge that is brighter and less blurred.
+  const one = (n: number, x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string =>
+    `<g class="r c${n}"><g class="b${n}" mask="url(#ends)">` +
+    `<path d="${curtain(x0, y0, x1, y1, bow, h)}" fill="url(#glow)" filter="url(#soft)"/>` +
+    `<path d="${curtain(x0, y0, x1, y1, bow, 70)}" fill="url(#edge)" filter="url(#crisp)"/>` +
+    `</g></g>`
   const body =
     `<defs>` +
-    `<linearGradient id="glow" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.5" stop-color="${c}" stop-opacity="0.25"/><stop offset="0.85" stop-color="${c}" stop-opacity="0.8"/><stop offset="1" stop-color="${c}" stop-opacity="0.95"/></linearGradient>` +
-    `<linearGradient id="fadeEnds" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.3" stop-color="#fff"/><stop offset="0.7" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+    `<linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.45" stop-color="${c}" stop-opacity="0.55"/><stop offset="0.85" stop-color="${c}"/><stop offset="1" stop-color="${c}"/></linearGradient>` +
+    `<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0.2"/><stop offset="0.75" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.6"/></linearGradient>` +
+    `<linearGradient id="fadeEnds" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.22" stop-color="#fff"/><stop offset="0.78" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
     `<mask id="ends" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeEnds)"/></mask>` +
-    `<filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="22"/></filter>` +
+    `<filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>` +
+    `<filter id="crisp" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>` +
     `</defs>` +
-    one(1, curtain(-150, 520, 1050, 200, 120, 300)) +
-    one(2, curtain(650, 140, 1750, 420, 110, 260)) +
-    one(3, curtain(300, 330, 1350, 300, -90, 200))
+    one(1, -200, 560, 1100, 230, 130, 380) +
+    one(2, 600, 170, 1800, 470, 120, 320) +
+    one(3, 250, 400, 1400, 360, -110, 260)
 
   return { css, body }
 }
