@@ -87,40 +87,38 @@ function bubbles(c: string, gain: number): { css: string; body: string } {
 }
 
 function aurora(c: string, gain: number): { css: string; body: string } {
-  // Ribbons of light hanging from the top, as an aurora does: brightest at the lower edge, fading upward, with faint
-  // rays in them. Each ribbon ripples sideways and leans, and its rays drift. Gradients and clips, no blur filter.
-  const o = pair(0.3, gain)
+  // Soft curtains of light hanging from the top, as an aurora does: a glowing lower edge that fades upward, all of it
+  // blurred so nothing has a hard line. Each curtain sways and leans slowly, and its glow breathes.
+  const o = pair(0.5, gain)
   const css =
     `.r{opacity:${o.light}}@media (prefers-color-scheme: dark){.r{opacity:${o.dark}}}` +
-    `.r1{animation:sway1 16s ease-in-out infinite alternate}.r2{animation:sway2 21s ease-in-out infinite alternate}` +
-    `.y1{animation:rays 11s linear infinite}.y2{animation:rays 15s linear infinite reverse}` +
-    `.f1{animation:fade 7s ease-in-out infinite alternate}.f2{animation:fade 9s ease-in-out infinite alternate-reverse}` +
-    `@keyframes sway1{from{transform:translateX(-120px) skewX(6deg)}to{transform:translateX(120px) skewX(-6deg)}}` +
-    `@keyframes sway2{from{transform:translateX(140px) skewX(-5deg)}to{transform:translateX(-140px) skewX(5deg)}}` +
-    `@keyframes rays{from{transform:translateX(0)}to{transform:translateX(-200px)}}` +
-    `@keyframes fade{from{opacity:0.5}to{opacity:1}}`
-  // A ribbon: a wavy lower edge, and a top edge far above, reaching well past both sides so its ends never show.
-  const ribbon = (top: number, bottom: number, amp: number, shift: number): string => {
-    const xs = Array.from({ length: 8 }, (_, k) => -800 + k * 440 + shift)
-    const lower = xs.slice(1).map((x, k) => `S ${x - 220} ${bottom + (k % 2 === 0 ? amp : -amp)}, ${x} ${bottom}`).join(' ')
+    `.c1{animation:sway1 18s ease-in-out infinite alternate}.c2{animation:sway2 24s ease-in-out infinite alternate}.c3{animation:sway3 21s ease-in-out infinite alternate}` +
+    `.b1{animation:breathe 8s ease-in-out infinite alternate}.b2{animation:breathe 11s ease-in-out infinite alternate-reverse}.b3{animation:breathe 9.5s ease-in-out infinite alternate}` +
+    `@keyframes sway1{from{transform:translateX(-160px) skewX(8deg)}to{transform:translateX(160px) skewX(-8deg)}}` +
+    `@keyframes sway2{from{transform:translateX(180px) skewX(-7deg)}to{transform:translateX(-180px) skewX(7deg)}}` +
+    `@keyframes sway3{from{transform:translateX(-120px) skewX(-6deg)}to{transform:translateX(140px) skewX(6deg)}}` +
+    `@keyframes breathe{from{opacity:0.45}to{opacity:1}}`
+  // A curtain: an arc of light across part of the sky, bright along its lower edge and fading upward. Its lower
+  // edge is a curve from (x0, y0) bowing to (x1, y1); its upper edge follows the same curve, h higher.
+  const curtain = (x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string => {
+    const mx = (x0 + x1) / 2
+    const my = (y0 + y1) / 2 + bow
+    const edge = (lift: number): string => `${x0} ${y0 - lift} Q ${mx} ${my - lift} ${x1} ${y1 - lift}`
 
-    return `M ${xs[0]} ${bottom} ${lower} L ${xs.at(-1)} ${top} L ${xs[0]} ${top} Z`
+    return `M ${edge(0)} L ${x1} ${y1 - h} Q ${mx} ${my - h} ${x0} ${y0 - h} Z`
   }
-  const band = (n: number, top: number, bottom: number, amp: number, shift: number): string =>
-    `<clipPath id="rc${n}"><path d="${ribbon(top, bottom, amp, shift)}"/></clipPath>` +
-    `<g class="r r${n}"><g class="f${n}"><path d="${ribbon(top, bottom, amp, shift)}" fill="url(#glow)"/>` +
-    `<g clip-path="url(#rc${n})"><rect class="y${n}" x="-1000" y="${top}" width="3600" height="${bottom - top + amp}" fill="url(#rays${n})"/></g></g></g>`
-  const rays = (n: number, top: number, height: number): string =>
-    `<pattern id="rays${n}" x="0" y="${top}" width="200" height="${height}" patternUnits="userSpaceOnUse">` +
-    [[0, 5, 0.5], [37, 3, 0.35], [81, 8, 0.45], [129, 3, 0.3], [163, 6, 0.4]].map(([x, w, a]) => `<rect x="${x}" width="${w}" height="${height}" fill="url(#ray)" opacity="${a}"/>`).join('') +
-    `</pattern>`
+  const one = (n: number, d: string): string =>
+    `<g class="r c${n}"><g class="b${n}" filter="url(#soft)"><path d="${d}" fill="url(#glow)" mask="url(#ends)"/></g></g>`
   const body =
     `<defs>` +
-    `<linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.6" stop-color="${c}" stop-opacity="0.3"/><stop offset="0.88" stop-color="${c}" stop-opacity="0.85"/><stop offset="1" stop-color="${c}" stop-opacity="0.35"/></linearGradient>` +
-    `<linearGradient id="ray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.85" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.2"/></linearGradient>` +
-    rays(1, 0, 400) + rays(2, 40, 470) +
+    `<linearGradient id="glow" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.5" stop-color="${c}" stop-opacity="0.25"/><stop offset="0.85" stop-color="${c}" stop-opacity="0.8"/><stop offset="1" stop-color="${c}" stop-opacity="0.95"/></linearGradient>` +
+    `<linearGradient id="fadeEnds" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.3" stop-color="#fff"/><stop offset="0.7" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+    `<mask id="ends" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeEnds)"/></mask>` +
+    `<filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="22"/></filter>` +
     `</defs>` +
-    band(1, 0, 340, 55, 0) + band(2, 40, 460, 45, 220)
+    one(1, curtain(-150, 520, 1050, 200, 120, 300)) +
+    one(2, curtain(650, 140, 1750, 420, 110, 260)) +
+    one(3, curtain(300, 330, 1350, 300, -90, 200))
 
   return { css, body }
 }
