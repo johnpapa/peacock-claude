@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.4.0, 2026-12-20
+
 ### Added
 
 - **`backdrop` place:** a scene behind the conversation in the project's color: `waves`, `bubbles`, `aurora` or `firefly`, each moving slowly, in light and dark mode. Off to begin with: `/peacock backdrop <scene> [soft|medium|bold]`, soft by default, and `/peacock backdrop strength <level>`. Each project keeps its own. Desktop and mobile apps only. ([#18](https://github.com/johnpapa/peacock-claude/issues/18))
