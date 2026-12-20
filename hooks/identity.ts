@@ -28,6 +28,12 @@ const hash = (text: string): number => {
   return h >>> 0
 }
 
+/** Whether a list holds a name itself. Every object also answers to built-in names such as "constructor", which are not in any list. */
+export const own = (list: object, name: string): boolean => Object.prototype.hasOwnProperty.call(list, name)
+
+/** A project's name made safe to put in a reply, which is drawn as markdown: a folder name can't turn into a link, bold or code. */
+export const inReply = (name: string): string => name.replace(/[\\`*[\]<~]/g, '\\$&').replace(/(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, '\\_')
+
 export const nameOf = (root: string): string =>
   root.split(/[\\/]/).filter(Boolean).pop() ?? root
 
@@ -49,7 +55,7 @@ export const parseColor = (text: string): string | undefined => {
     return word
   }
 
-  return COLORS[word]
+  return own(COLORS, word) ? COLORS[word] : undefined
 }
 
 /** One visible character, or two code units for an emoji; undefined otherwise. */
@@ -154,7 +160,7 @@ export type Place = keyof typeof PLACES
 
 export const DEFAULT_PLACES: Place[] = ['accent', 'band']
 
-export const isPlace = (word: string): word is Place => word in PLACES
+export const isPlace = (word: string): word is Place => own(PLACES, word)
 
 /** How many single-letter edits turn one word into the other. */
 const editsBetween = (a: string, b: string): number => {

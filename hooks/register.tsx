@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Look, Row, Status } from '../types'
-import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, isPlace, nameOf, nearest, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 
@@ -95,7 +95,11 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
   const auto = autoLook(root)
 
-  return { name: nameOf(root), root, color: saved.color ?? auto.color, glyph: saved.glyph ?? auto.glyph }
+  // A saved value is used only when it is a color or an icon: anything else falls back to the automatic one.
+  const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
+  const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
+
+  return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph }
 }
 
 // Which places show the color: the person's choice, the same in every project.
@@ -368,16 +372,18 @@ export const register: Register = on => {
     const value = rest.join(' ')
     const current = (await read($, look)) ?? (await resolveLook($))
     const key = `look:${current.root}`
+    // The folder's name as it is written in a reply.
+    const project = inReply(current.name)
     const saved = ((await $.store.get(key)) ?? {}) as Saved
 
     if (verb === '') {
       const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
       if (await isOff($)) {
-        return { text: `Peacock is paused in every project. /peacock resume brings back ${current.glyph} ${current.name}, color ${current.color}.\n\n${HELP}` }
+        return { text: `Peacock is paused in every project. /peacock resume brings back ${current.glyph} ${project}, color ${current.color}.\n\n${HELP}` }
       }
       const drawn = where?.isDrawn === false ? ` The color is not drawn here: ${where.reason ?? 'no app that draws it is attached'}.` : ''
 
-      return { text: `${current.glyph} ${current.name}: color ${current.color}.${drawn}\n\n${HELP}` }
+      return { text: `${current.glyph} ${project}: color ${current.color}.${drawn}\n\n${HELP}` }
     }
 
     if (verb === 'status') {
@@ -413,7 +419,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : `Peacock is back: ${current.glyph} ${current.name}, color ${current.color}.`)
+      return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
     }
 
     if (verb === 'clear' && value !== '' && value !== 'all') {
@@ -438,7 +444,7 @@ export const register: Register = on => {
 
     if (verb === 'clear') {
       if (saved.color === undefined && saved.glyph === undefined) {
-        return { text: `There is nothing to clear: you have set nothing for ${current.name}.` }
+        return { text: `There is nothing to clear: you have set nothing for ${project}.` }
       }
       if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Peacock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
         return { text: 'Nothing was cleared.' }
@@ -446,7 +452,7 @@ export const register: Register = on => {
       await $.store.delete(key)
       const fresh = await apply($)
 
-      return done($, `Everything you set for ${current.name} is forgotten, and Peacock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.`)
+      return done($, `Everything you set for ${project} is forgotten, and Peacock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.`)
     }
 
     if (verb === 'color') {
@@ -460,7 +466,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return done($, `${current.name} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
+      return done($, `${project} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
     }
 
     if (verb === 'show' || verb === 'hide') {
@@ -494,7 +500,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return done($, `Surprise: ${current.name} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.`)
+      return done($, `Surprise: ${project} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.`)
     }
 
     if (verb === 'favorites' || verb === 'favorite') {
@@ -512,7 +518,8 @@ export const register: Register = on => {
         if (name === '') {
           return { text: `Give a name, such as /peacock favorite ${first} client work` }
         }
-        const { [name]: removed, ...others } = favorites
+        const removed = own(favorites, name) ? favorites[name] : undefined
+        const others = Object.fromEntries(Object.entries(favorites).filter(([saved]) => saved !== name))
         if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
           return { text: 'Nothing was deleted.' }
         }
@@ -521,7 +528,7 @@ export const register: Register = on => {
         return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
       }
       const name = rest.join(' ').toLowerCase()
-      const color = favorites[name]
+      const color = own(favorites, name) ? parseColor(favorites[name] ?? '') : undefined
 
       if (color === undefined) {
         return { text: `No favorite named "${name}". ${names.length === 0 ? 'Save one with /peacock favorite save <name>.' : `You have: ${names.join(', ')}.`}` }
@@ -529,7 +536,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, color })
       await apply($)
 
-      return done($, `${current.name} now uses "${name}" (${color}).`)
+      return done($, `${project} now uses "${name}" (${color}).`)
     }
 
     if (verb === 'icon' && value.trim().toLowerCase() === 'reset') {
@@ -543,7 +550,7 @@ export const register: Register = on => {
       }
       const fresh = await apply($)
 
-      return done($, `${fresh.name} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
+      return done($, `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
     }
 
     if (verb === 'icon') {
@@ -555,7 +562,7 @@ export const register: Register = on => {
       await $.store.set(key, { ...saved, glyph })
       await apply($)
 
-      return done($, `${current.name} now shows ${glyph}.`)
+      return done($, `${project} now shows ${glyph}.`)
     }
 
     const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
