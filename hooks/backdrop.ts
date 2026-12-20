@@ -87,22 +87,40 @@ function bubbles(c: string, gain: number): { css: string; body: string } {
 }
 
 function aurora(c: string, gain: number): { css: string; body: string } {
-  // Soft bands made of gradients, not a blur filter, so moving them stays light work for the app.
-  // Each band drifts, sways and brightens and dims at its own pace.
+  // Ribbons of light hanging from the top, as an aurora does: brightest at the lower edge, fading upward, with faint
+  // rays in them. Each ribbon ripples sideways and leans, and its rays drift. Gradients and clips, no blur filter.
   const o = pair(0.3, gain)
   const css =
-    `.a{opacity:${o.light}}@media (prefers-color-scheme: dark){.a{opacity:${o.dark}}}` +
-    `.a1{animation:drift1 14s ease-in-out infinite alternate}.a2{animation:drift2 18s ease-in-out infinite alternate}.a3{animation:drift3 16s ease-in-out infinite alternate}` +
-    `.g1{animation:glow 6s ease-in-out infinite alternate}.g2{animation:glow 8s ease-in-out infinite alternate-reverse}.g3{animation:glow 7s ease-in-out infinite alternate}` +
-    `@keyframes drift1{from{transform:translate(-320px,-30px)}to{transform:translate(320px,50px)}}` +
-    `@keyframes drift2{from{transform:translate(300px,40px)}to{transform:translate(-340px,-30px)}}` +
-    `@keyframes drift3{from{transform:translate(-260px,30px)}to{transform:translate(280px,-40px)}}` +
-    `@keyframes glow{from{opacity:0.2}to{opacity:1}}`
-  const band = (n: number, cx: number, cy: number, rx: number, ry: number): string =>
-    `<g class="a a${n}"><ellipse class="g${n}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#au)"/></g>`
+    `.r{opacity:${o.light}}@media (prefers-color-scheme: dark){.r{opacity:${o.dark}}}` +
+    `.r1{animation:sway1 16s ease-in-out infinite alternate}.r2{animation:sway2 21s ease-in-out infinite alternate}` +
+    `.y1{animation:rays 11s linear infinite}.y2{animation:rays 15s linear infinite reverse}` +
+    `.f1{animation:fade 7s ease-in-out infinite alternate}.f2{animation:fade 9s ease-in-out infinite alternate-reverse}` +
+    `@keyframes sway1{from{transform:translateX(-120px) skewX(6deg)}to{transform:translateX(120px) skewX(-6deg)}}` +
+    `@keyframes sway2{from{transform:translateX(140px) skewX(-5deg)}to{transform:translateX(-140px) skewX(5deg)}}` +
+    `@keyframes rays{from{transform:translateX(0)}to{transform:translateX(-200px)}}` +
+    `@keyframes fade{from{opacity:0.5}to{opacity:1}}`
+  // A ribbon: a wavy lower edge, and a top edge far above, reaching well past both sides so its ends never show.
+  const ribbon = (top: number, bottom: number, amp: number, shift: number): string => {
+    const xs = Array.from({ length: 8 }, (_, k) => -800 + k * 440 + shift)
+    const lower = xs.slice(1).map((x, k) => `S ${x - 220} ${bottom + (k % 2 === 0 ? amp : -amp)}, ${x} ${bottom}`).join(' ')
+
+    return `M ${xs[0]} ${bottom} ${lower} L ${xs.at(-1)} ${top} L ${xs[0]} ${top} Z`
+  }
+  const band = (n: number, top: number, bottom: number, amp: number, shift: number): string =>
+    `<clipPath id="rc${n}"><path d="${ribbon(top, bottom, amp, shift)}"/></clipPath>` +
+    `<g class="r r${n}"><g class="f${n}"><path d="${ribbon(top, bottom, amp, shift)}" fill="url(#glow)"/>` +
+    `<g clip-path="url(#rc${n})"><rect class="y${n}" x="-1000" y="${top}" width="3600" height="${bottom - top + amp}" fill="url(#rays${n})"/></g></g></g>`
+  const rays = (n: number, top: number, height: number): string =>
+    `<pattern id="rays${n}" x="0" y="${top}" width="200" height="${height}" patternUnits="userSpaceOnUse">` +
+    [[0, 5, 0.5], [37, 3, 0.35], [81, 8, 0.45], [129, 3, 0.3], [163, 6, 0.4]].map(([x, w, a]) => `<rect x="${x}" width="${w}" height="${height}" fill="url(#ray)" opacity="${a}"/>`).join('') +
+    `</pattern>`
   const body =
-    `<defs><radialGradient id="au"><stop offset="0" stop-color="${c}"/><stop offset="0.45" stop-color="${c}" stop-opacity="0.55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>` +
-    band(1, 600, 200, 760, 120) + band(2, 1050, 330, 700, 100) + band(3, 800, 480, 820, 90)
+    `<defs>` +
+    `<linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.6" stop-color="${c}" stop-opacity="0.3"/><stop offset="0.88" stop-color="${c}" stop-opacity="0.85"/><stop offset="1" stop-color="${c}" stop-opacity="0.35"/></linearGradient>` +
+    `<linearGradient id="ray" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.85" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.2"/></linearGradient>` +
+    rays(1, 0, 400) + rays(2, 40, 470) +
+    `</defs>` +
+    band(1, 0, 340, 55, 0) + band(2, 40, 460, 45, 220)
 
   return { css, body }
 }
