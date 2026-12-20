@@ -6,7 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
-- Limits: the terminal draws the band and the project's color, and a few smaller touches, not only the band.
+- Limits: the terminal and VS Code draw the same set, the band and the project's color in headings, the dot and the icon, not only the band.
 - The backdrop shows in the desktop app only; the mobile app draws none of Peacock for Claude yet. ([#8](https://github.com/johnpapa/peacock-claude/issues/8))
 
 ## v0.4.0, 2026-12-20
