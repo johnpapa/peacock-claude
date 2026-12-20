@@ -203,6 +203,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
+| `agents` | The rows for subagents and teammates: each starts with the icon in the color of the project it works in, so an agent working in another project with its own color shows that one. The row's words stay the app's | Off |
 
 Your choice of places is the same in every project.
 

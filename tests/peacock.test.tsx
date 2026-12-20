@@ -105,6 +105,10 @@ const engine = (on: TestOn) => {
   return store
 }
 
+// Whether a drawing has any Text in the given color.
+const drawsIn = async (ui: { findAll: (query: { type: string }) => Promise<{ props: Record<string, unknown> }[]> }, color: string | undefined): Promise<boolean> =>
+  (await ui.findAll({ type: 'Text' })).some(found => found.props.color === color)
+
 test('the band names the project and says when it needs you', async ($, on) => {
   // Automatic colors are on here: this is about a project that has a look without one being set.
   engine(on).set('auto', true)
@@ -522,6 +526,28 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   await $.command.run(typed('green'))
   expect((await $.command.run(typed('show border'))).text).toMatch(/Turned on border/)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
+})
+
+test('agents starts each agent row with the icon of the project it works in, and is off until shown', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/api', { color: COLORS.purple })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const ROW = (cwd: string) => ({ plugin: 'peacock', component: 'AgentRow', surface: 'desktop', props: { id: 'a1', description: 'Search the code', type: 'Explore', status: 'running', kind: 'local_agent', taskStatus: 'running', label: '', startTime: 0, cwd, tokenCount: 0, rowIds: ['a1'], isHidden: false } }) as never
+  let ui = await $.ui.mount(ROW('/work/notes-web'))
+  expect(await drawsIn(ui, COLORS.green)).toBe(false)
+  await ui.unmount()
+
+  expect((await $.command.run(typed('show agents'))).text).toMatch(/Turned on agents/)
+  ui = await $.ui.mount(ROW('/work/notes-web/src'))
+  expect(await drawsIn(ui, COLORS.green)).toBe(true)
+  await ui.unmount()
+
+  // An agent working in another project that has its own color shows that one.
+  ui = await $.ui.mount(ROW('/work/api/server'))
+  expect(await drawsIn(ui, COLORS.purple)).toBe(true)
+  expect(await drawsIn(ui, COLORS.green)).toBe(false)
+  await ui.unmount()
 })
 
 test('favorites are listed one per line', async ($, on) => {

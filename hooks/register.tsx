@@ -109,6 +109,34 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(wanted ? {} : { isPlain: true as const }) }
 }
 
+// The look of the project an agent works in: the deepest folder with a color set that holds the agent's folder,
+// or the session's own look when the agent works inside this project. Undefined when neither has a color.
+async function agentLook($: EngineInterface, cwd: string, current: Look): Promise<{ color: string; glyph: string } | undefined> {
+  const inside = (root: string): boolean => cwd === root || cwd.startsWith(root.endsWith('/') ? root : `${root}/`)
+  let best: { root: string; color: string; glyph: string } | undefined
+
+  for (const key of await $.store.keys()) {
+    const root = key.startsWith('look:') ? key.slice('look:'.length) : undefined
+
+    if (root === undefined || !inside(root) || (best !== undefined && best.root.length >= root.length)) {
+      continue
+    }
+    const saved = ((await $.store.get(key)) ?? {}) as Saved
+    const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
+
+    if (color !== undefined) {
+      const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
+      best = { root, color, glyph: glyph ?? autoLook(root).glyph }
+    }
+  }
+
+  if (best !== undefined && best.root !== current.root) {
+    return best
+  }
+
+  return current.isPlain ? undefined : current
+}
+
 // Which places show the color: the person's choice, the same in every project.
 async function savedPlaces($: EngineInterface): Promise<Place[]> {
   const saved = await $.store.get('places')
@@ -701,6 +729,31 @@ export const register: Register = on => {
         <Text dimColor size="caption">
           {current.color}
         </Text>
+      </Box>
+    )
+  })
+
+  // Each subagent's row starts with the icon of the project it works in: the session's own, or another project's
+  // when the agent works in a folder that has its own color. The row's words stay the app's.
+  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+    const current = await read($, look)
+
+    if (current === null || !(await readPlaces($)).includes('agents')) {
+      return next(e)
+    }
+    const theirs = await agentLook($, e.props.cwd, current)
+
+    if (theirs === undefined) {
+      return next(e)
+    }
+    const { Box, Text } = $.ui.resolve(e)
+    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
+    const icon = [...(takesColor(theirs.glyph) ? [] : [<Text color={theirs.color}>●</Text>]), <Text color={theirs.color}>{theirs.glyph}</Text>]
+
+    return (
+      <Box gap="sm">
+        {icon}
+        {await next(e)}
       </Box>
     )
   })
