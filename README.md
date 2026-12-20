@@ -1,25 +1,15 @@
 # Peacock
 
-Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
+Tell your Claude sessions apart. Peacock is a [mod](https://code.claude.com/docs/en/plugins/mods/overview) for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
+
+<p align="center">
+  <img src="docs/screenshots/hero-dark.png" alt="Five Claude sessions in dark mode, each with its own Peacock color and icon: cyan, red, green, amber and purple" width="49%">
+  <img src="docs/screenshots/hero-light.png" alt="The same five sessions in light mode" width="49%">
+</p>
 
 > **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
 >
 > Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
-
-## What it looks like
-
-<!-- Screenshot goes here. Save it as docs/screenshot.png, then replace the line below with:
-![A Claude session with Peacock on](docs/screenshot.png)
--->
-> _Screenshot coming soon._
-
-A project has no color until you set one, such as `/peacock color red`. Then three things take it:
-
-- **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
-- **The slash command** in the chat (`/peacock`).
-- **The app's accent**: switches, links and highlighted buttons.
-
-The page, the message bubbles and the text stay as they were, unless you turn those [places](#places) on.
 
 ## What it does
 
@@ -45,6 +35,20 @@ claude plugin install peacock --marketplace johnpapa/peacock-claude
 
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `johnpapa/peacock-claude`, then Add plugin.
 
+While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock has no hook on tool calls: it draws its band and panels, answers its own `/peacock` command, and notes when a session starts, ends or changes status. The code is in [`hooks/register.tsx`](hooks/register.tsx).
+
+## First steps
+
+Nothing changes when you install Peacock: a project has no color until you give it one. In any session, pick one of these:
+
+| To | Type |
+| --- | --- |
+| Set this project's color by name | `/peacock blue` |
+| Choose from a list of every color | `/peacock pick` |
+| Give every project a color and icon without asking | `/peacock auto on` |
+
+Then `/peacock` lists everything else.
+
 ## Update
 
 Peacock does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
@@ -65,6 +69,16 @@ An update arrives only when Peacock's version number goes up, so if the command 
 claude plugin list
 ```
 
+## Uninstall
+
+From a shell:
+
+```bash
+claude plugin uninstall peacock@peacock-claude
+```
+
+Claude then looks as it did before. To also delete the colors and favorites Peacock saved, run `/peacock clear all` before you uninstall.
+
 ## Commands
 
 Every command starts with `/peacock`. `/preen` is a shorter name for the same command, so `/preen blue` and `/peacock blue` do the same thing.
@@ -73,29 +87,52 @@ A command that changes something says what it did and then shows the status, the
 
 | Command | What it does |
 | --- | --- |
+| **See what is set** | |
 | `/peacock` | Shows this project's icon and color, then every command |
 | `/peacock help` | Lists every command |
-| `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock is paused, and which places are on |
+| `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock is paused, and which places are on. [See it](#status) |
+| **Color** | |
 | `/peacock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/peacock color blue`, `/peacock color #b5179e` |
 | `/peacock <name or #hex>` | The same, shorter: `/peacock blue` |
-| `/peacock pick` | Opens a list of every color, and your favorites, to click instead of type |
+| `/peacock pick` | Opens a list of every color, and your favorites, to click instead of type. [See it](#colors) |
 | `/peacock surprise` | Picks a random color, different from the current one. Run it again for another |
 | `/peacock auto on` | Gives every project a color and icon without asking, worked out from its folder path. Off to begin with |
 | `/peacock auto off` | Only the projects you set have a color |
+| **Favorites** | |
 | `/peacock favorite save <name>` | Saves the current color under a name, for use in any project |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
 | `/peacock favorites` | Lists your saved colors |
+| **Places** | |
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
-| `/peacock icon ★` | Sets the icon to one character. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
+| **Icon** | |
+| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
-| `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off |
+| **Board** | |
+| `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
+| **Turn off and undo** | |
 | `/peacock pause` | No Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
 | `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock has saved, in every project, and leaves Peacock paused. Asks first |
+
+### Status
+
+`/peacock status` shows what is set for the project: its color, its icon, and which places are on.
+
+<p align="center">
+  <img src="docs/screenshots/dark-status.png" alt="The reply to /peacock status, listing the color, the icon and which places are on" width="640">
+</p>
+
+### The board
+
+`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold.
+
+<p align="center">
+  <img src="docs/screenshots/dark-board.png" alt="The Peacock board in the side panel, listing sessions under Peacock on and Peacock off" width="640">
+</p>
 
 ## When a change shows
 
@@ -118,6 +155,14 @@ Peacock asks "are you sure?" before anything is deleted: `/peacock clear`, `/pea
 ## Colors
 
 Peacock has twelve colors built in. Type the name, or give any six-digit hex such as `/peacock #b5179e`.
+
+Or run `/peacock pick` and click one in the side panel:
+
+<p align="center">
+  <img src="docs/screenshots/dark-pick.png" alt="The Peacock color list in the side panel, with cyan ticked" width="640">
+</p>
+
+These are the twelve colors you can choose from, with the command to type for each and its exact value:
 
 | | Color | Type | Value |
 | --- | --- | --- | --- |
@@ -153,6 +198,20 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 
 Your choice of places is the same in every project.
 
+To begin with, only `accent` and `band` are on, so three things take the color:
+
+- **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
+- **The slash command** in the chat (`/peacock`).
+- **The app's accent**: switches, links and highlighted buttons.
+
+The page, the message bubbles and the text stay as they were, unless you turn those places on.
+
+Here is one session with every place on except `page`, in dark mode and light mode. The color shows on the message, the heading and the tool row too:
+
+| Dark | Light |
+| --- | --- |
+| ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
+
 ## Exact colors
 
 Peacock shows the color you chose, not a shade of it. The icon above the message box and the accent's fill (switches, buttons) are always the exact value. Accent text (links, slash commands) is the exact value too wherever it can still be read. Claude Code drops a whole look whose text falls under 3:1 against the page, so for a color too light or too dark for that, such as a pale yellow on a light page, the text alone takes the nearest readable shade.
@@ -182,6 +241,11 @@ claude --plugin-dir .
 ```
 
 The logic is in `hooks/register.tsx`, and the automatic colors and icons are in `hooks/identity.ts`. `hooks/make-colors.js` is copied from Claude Code's mod kit; leave it as it is and copy it again when Claude Code updates.
+
+## Feedback and what's new
+
+- **A bug or an idea:** open an [issue](https://github.com/johnpapa/peacock-claude/issues).
+- **What changed in each version:** see [Releases](https://github.com/johnpapa/peacock-claude/releases).
 
 ## Privacy
 
