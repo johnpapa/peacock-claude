@@ -79,27 +79,59 @@ Every command starts with `/peacock`. `/preen` is a shorter name for the same co
 
 A command that changes something says what it did and then shows the status, the same block `/peacock status` gives.
 
+**See what is set**
+
 | Command | What it does |
 | --- | --- |
 | `/peacock` | Shows this project's icon and color, then every command |
 | `/peacock help` | Lists every command |
 | `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock is paused, and which places are on. [See it](#status) |
+
+**Color**
+
+| Command | What it does |
+| --- | --- |
 | `/peacock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/peacock color blue`, `/peacock color #b5179e` |
 | `/peacock <name or #hex>` | The same, shorter: `/peacock blue` |
 | `/peacock pick` | Opens a list of every color, and your favorites, to click instead of type. [See it](#colors) |
 | `/peacock surprise` | Picks a random color, different from the current one. Run it again for another |
 | `/peacock auto on` | Gives every project a color and icon without asking, worked out from its folder path. Off to begin with |
 | `/peacock auto off` | Only the projects you set have a color |
+
+**Favorites**
+
+| Command | What it does |
+| --- | --- |
 | `/peacock favorite save <name>` | Saves the current color under a name, for use in any project |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
 | `/peacock favorites` | Lists your saved colors |
+
+**Places**
+
+| Command | What it does |
+| --- | --- |
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
+
+**Icon**
+
+| Command | What it does |
+| --- | --- |
 | `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
+
+**Board**
+
+| Command | What it does |
+| --- | --- |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
+
+**Turn off and undo**
+
+| Command | What it does |
+| --- | --- |
 | `/peacock pause` | No Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
 | `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
