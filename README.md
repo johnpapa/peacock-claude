@@ -13,7 +13,7 @@ Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives eve
 -->
 > _Screenshot coming soon._
 
-With a color set, such as `/peacock color red`, three things take it:
+A project has no color until you set one, such as `/peacock color red`. Then three things take it:
 
 - **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
 - **The slash command** in the chat (`/peacock`).
@@ -24,7 +24,8 @@ The page, the message bubbles and the text stay as they were, unless you turn th
 ## What it does
 
 - **A band above the prompt** with the project's icon, its name, and whether the session is working, idle, or needs you (and what for).
-- **An accent color per project**, worked out from the folder path, so every session in the same project matches with nothing to set up. Surfaces and text stay the app's own.
+- **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
+- **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
 - **A board** (`/peacock board`) listing every open session that runs Peacock, with the ones waiting on you first.
 - **Your own choices**, remembered per project across sessions.
 
@@ -75,6 +76,8 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock <name or #hex>` | The same, shorter: `/peacock blue` |
 | `/peacock pick` | Opens a list of every color, and your favorites, to click instead of type |
 | `/peacock surprise` | Picks a random color, different from the current one. Run it again for another |
+| `/peacock auto on` | Gives every project a color and icon without asking, worked out from its folder path. Off to begin with |
+| `/peacock auto off` | Only the projects you set have a color |
 | `/peacock favorite save <name>` | Saves the current color under a name, for use in any project |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
@@ -83,11 +86,11 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
 | `/peacock icon ★` | Sets the icon to one character. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
-| `/peacock icon reset` | Goes back to the automatic icon and keeps the color |
+| `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | `/peacock board` | Opens the board of sessions |
 | `/peacock pause` | No Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
-| `/peacock clear` | Forgets everything you set for this project: its color and its icon. Peacock picks a color and icon for it again. Asks first |
+| `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock has saved, in every project, and leaves Peacock paused. Asks first |
 
 ## When a change shows
@@ -127,7 +130,7 @@ Peacock has twelve colors built in. Type the name, or give any six-digit hex suc
 | ![scarlet](docs/swatches/scarlet.svg) | Scarlet | `/peacock scarlet` | `#ff3d00` |
 | ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#a08f05` |
 
-A project with no color chosen gets one of these automatically, worked out from its folder path. Each one is chosen to stand out in both light mode and dark mode: at least 3:1 contrast against the app's light and dark backgrounds, the accessibility guideline for icons and controls. A test keeps it that way.
+With `/peacock auto on`, a project with no color chosen gets one of these automatically, worked out from its folder path. Each one is chosen to stand out in both light mode and dark mode: at least 3:1 contrast against the app's light and dark backgrounds, the accessibility guideline for icons and controls. A test keeps it that way.
 
 ## Places
 
