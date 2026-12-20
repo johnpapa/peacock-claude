@@ -35,6 +35,20 @@ claude plugin install peacock --marketplace johnpapa/peacock-claude
 
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `johnpapa/peacock-claude`, then Add plugin.
 
+While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock has no hook on tool calls: it draws its band and panels, answers its own `/peacock` command, and notes when a session starts, ends or changes status. The code is in [`hooks/register.tsx`](hooks/register.tsx).
+
+## First steps
+
+Nothing changes when you install Peacock: a project has no color until you give it one. In any session, pick one of these:
+
+| To | Type |
+| --- | --- |
+| Set this project's color by name | `/peacock blue` |
+| Choose from a list of every color | `/peacock pick` |
+| Give every project a color and icon without asking | `/peacock auto on` |
+
+Then `/peacock` lists everything else.
+
 ## Update
 
 Peacock does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
@@ -54,6 +68,16 @@ An update arrives only when Peacock's version number goes up, so if the command 
 ```bash
 claude plugin list
 ```
+
+## Uninstall
+
+From a shell:
+
+```bash
+claude plugin uninstall peacock@peacock-claude
+```
+
+Claude then looks as it did before. To also delete the colors and favorites Peacock saved, run `/peacock clear all` before you uninstall.
 
 ## Commands
 
@@ -217,6 +241,11 @@ claude --plugin-dir .
 ```
 
 The logic is in `hooks/register.tsx`, and the automatic colors and icons are in `hooks/identity.ts`. `hooks/make-colors.js` is copied from Claude Code's mod kit; leave it as it is and copy it again when Claude Code updates.
+
+## Feedback and what's new
+
+- **A bug or an idea:** open an [issue](https://github.com/johnpapa/peacock-claude/issues).
+- **What changed in each version:** see [Releases](https://github.com/johnpapa/peacock-claude/releases).
 
 ## Privacy
 
