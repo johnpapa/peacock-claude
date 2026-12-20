@@ -255,6 +255,16 @@ The logic is in `hooks/register.tsx`, and the automatic colors and icons are in 
 - **A bug or an idea:** open an [issue](https://github.com/johnpapa/peacock-claude/issues).
 - **What changed in each version:** see [Releases](https://github.com/johnpapa/peacock-claude/releases).
 
+## What Peacock runs
+
+Peacock is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing and sends nothing anywhere. It does these things, and nothing else:
+
+- **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
+- **One command of its own, run for you.** After you pick a color from `/peacock pick`, it runs `/peacock status` once, so you see the result as if you had typed it.
+- **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
+- **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
+- **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
+
 ## Privacy
 
 Peacock sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
