@@ -1,6 +1,6 @@
 # Peacock
 
-Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
+Tell your Claude sessions apart. Peacock is a [mod](https://code.claude.com/docs/en/plugins/mods/overview) for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
 
 <p align="center">
   <img src="docs/screenshots/hero-dark.png" alt="Five Claude sessions in dark mode, each with its own Peacock color and icon: cyan, red, green, amber and purple" width="49%">
