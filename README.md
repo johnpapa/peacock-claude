@@ -149,6 +149,8 @@ Or run `/peacock pick` and click one in the side panel:
   <img src="docs/screenshots/dark-pick.png" alt="The Peacock color list in the side panel, with cyan ticked" width="640">
 </p>
 
+These are the twelve colors you can choose from, with the command to type for each and its exact value:
+
 | | Color | Type | Value |
 | --- | --- | --- | --- |
 | ![red](docs/swatches/red.svg) | Red | `/peacock red` | `#c93b33` |
