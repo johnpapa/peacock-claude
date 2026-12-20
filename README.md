@@ -1,3 +1,5 @@
+<img src=".claude-plugin/icon.png" alt="Peacock for Claude icon: a fan of colored feathers" width="96" align="right">
+
 # Peacock
 
 Tell your Claude sessions apart. Peacock is a [mod](https://code.claude.com/docs/en/plugins/mods/overview) for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
