@@ -6,6 +6,19 @@ Tell your Claude sessions apart. Peacock is a [mod](https://code.claude.com/docs
 | --- | --- |
 | ![Five Claude sessions in dark mode, each with its own Peacock color and icon: cyan, red, green, amber and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
 
+## Why Peacock
+
+Run a few Claude Code sessions at once and they all look the same. You flip between windows trying to remember which one is the API, which is the docs site, and which one stopped ten minutes ago to ask you something.
+
+Peacock fixes that with color. Each project gets its own color and icon, and the band above the prompt says whether that session is working, idle or waiting on you. So you glance over, see the red session needs an answer while the green one is still busy, and go straight to the right one. The board does the same for every open session in one list.
+
+The idea is proven. Peacock for VS Code does this for editor windows and has more than 4.5 million installs, because developers want to tell their workspaces apart at a glance. Claude Code users are asking for the same thing:
+
+- [Color-code sessions by project in the desktop app sidebar](https://github.com/anthropics/claude-code/issues/96710)
+- [Tab color to tell concurrent sessions apart](https://github.com/anthropics/claude-code/issues/90987)
+- [Per-session color for pop-out windows](https://github.com/anthropics/claude-code/issues/109302)
+- [Keep a session's color across sessions](https://github.com/anthropics/claude-code/issues/66642)
+
 > **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
 >
 > Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
