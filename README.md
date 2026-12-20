@@ -3,11 +3,8 @@
 Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png">
-    <img src="docs/screenshots/hero-dark.png" alt="Five Claude sessions, each with its own Peacock color and icon: cyan, red, green, amber and purple" width="820">
-  </picture>
+  <img src="docs/screenshots/hero-dark.png" alt="Five Claude sessions in dark mode, each with its own Peacock color and icon: cyan, red, green, amber and purple" width="49%">
+  <img src="docs/screenshots/hero-light.png" alt="The same five sessions in light mode" width="49%">
 </p>
 
 > **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
