@@ -237,12 +237,19 @@ It is off to begin with. Pick a scene to turn it on:
 | --- | --- |
 | `waves` | Slow layers of waves rising from the bottom |
 | `bubbles` | A few bubbles floating up at the open sides |
-| `aurora` | Soft bands of light drifting across the top |
+| `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | Three fireflies with glowing tails, the boldest |
 
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
 A backdrop replaces any theme's own backdrop for the session, the same way Peacock's colors replace a theme's colors.
+
+**`page` or `backdrop`?** Both sit behind the conversation, and they work together:
+
+- `page` is a light tint of the app's own background color: still, and in the project's color only faintly.
+- `backdrop` is a scene drawn over that background, with shapes and motion, in the desktop and mobile apps only.
+
+With both on, the backdrop covers the page's tint behind the conversation. Pick `page` for a calm hint of the color, and `backdrop` when you want the project to be obvious at a glance.
 
 ## Exact colors
 
