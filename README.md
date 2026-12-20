@@ -47,7 +47,11 @@ In the desktop app: click + next to the prompt box, then Plugins, Add marketplac
 
 ## Update
 
-Peacock does not update by itself. To get the latest version, from a shell:
+Peacock does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
+
+```bash
+claude plugin marketplace update peacock-claude
+```
 
 ```bash
 claude plugin update peacock@peacock-claude
