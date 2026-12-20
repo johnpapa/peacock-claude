@@ -14,6 +14,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - `AGENTS.md`: the rules for changing Peacock for Claude (workflow, changelog, releases, product rules), with `.claude/CLAUDE.md` pointing to it.
 - README Limits: messages sent through a voice call keep the app's own look.
+- README Limits: a backdrop shows clearly only beside the frosted sidebar and conversation, which matters most for `firefly`, `bubbles`, `cat` and `dog`.
 
 ## Earlier releases
 
