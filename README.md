@@ -26,7 +26,7 @@ The page, the message bubbles and the text stay as they were, unless you turn th
 - **A band above the prompt** with the project's icon, its name, and whether the session is working, idle, or needs you (and what for).
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
-- **A board** (`/peacock board`) listing every open session that runs Peacock, with the ones waiting on you first.
+- **A board** (`/peacock board`) listing every open session that runs Peacock, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
 - **Your own choices**, remembered per project across sessions.
 
 ## Install
@@ -91,7 +91,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
 | `/peacock icon ★` | Sets the icon to one character. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
-| `/peacock board` | Opens the board of sessions |
+| `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off |
 | `/peacock pause` | No Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
 | `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
