@@ -705,6 +705,35 @@ export const register: Register = on => {
     )
   })
 
+  // The working line: the project's icon in its color, then the words. On the desktop and in VS Code the words take the color
+  // too. The terminal keeps its own line after the icon, so its timer and token count stay.
+  on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
+    const current = await read($, look)
+
+    if (current === null || current.isPlain || !(await readPlaces($)).includes('spinner')) {
+      return next(e)
+    }
+    const { Box, Text } = $.ui.resolve(e)
+    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
+    const icon = [...(takesColor(current.glyph) ? [] : [<Text color={current.color}>●</Text>]), <Text color={current.color}>{current.glyph}</Text>]
+
+    if (e.surface === 'terminal') {
+      return (
+        <Box gap="sm">
+          {icon}
+          {await next(e)}
+        </Box>
+      )
+    }
+
+    return (
+      <Box gap="sm">
+        {icon}
+        <Text color={current.color}>{`${e.props.message ?? e.props.word}${e.props.suffix}`}</Text>
+      </Box>
+    )
+  })
+
   // Every color as a button, so nobody types a name: the built-in ones, then the person's favorites.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)

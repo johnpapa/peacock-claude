@@ -203,6 +203,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
+| `spinner` | The working line while Claude works: the project's icon, and the words in its color. The terminal keeps its own line after the icon, so its timer stays | Off |
 
 Your choice of places is the same in every project.
 

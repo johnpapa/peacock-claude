@@ -524,6 +524,25 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
 })
 
+test('spinner draws the working line with the icon and the color, and is off until shown', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const SPIN = { plugin: 'peacock', component: 'Spinner', props: { word: 'Running npm test', message: null, suffix: '…', mode: 'tool-use' } } as const
+  let ui = await $.ui.mount({ ...SPIN, surface: 'desktop' } as never)
+  expect(await ui.find({ type: 'Text', text: /Running npm test/, props: { color: COLORS.green } } as never)).toBeUndefined()
+  await ui.unmount()
+
+  expect((await $.command.run(typed('show spinner'))).text).toMatch(/Turned on spinner/)
+  ui = await $.ui.mount({ ...SPIN, surface: 'desktop' } as never)
+  expect(await ui.find({ type: 'Text', text: /^Running npm test…$/, props: { color: COLORS.green } } as never)).toBeDefined()
+  await ui.unmount()
+
+  ui = await $.ui.mount({ ...SPIN, surface: 'terminal' } as never)
+  expect(await ui.find({ type: 'Text', props: { color: COLORS.green } } as never)).toBeDefined()
+  await ui.unmount()
+})
+
 test('favorites are listed one per line', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
