@@ -106,7 +106,8 @@ const engine = (on: TestOn) => {
 }
 
 test('the band names the project and says when it needs you', async ($, on) => {
-  engine(on)
+  // Automatic colors are on here: this is about a project that has a look without one being set.
+  engine(on).set('auto', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
@@ -180,6 +181,8 @@ test('surprise picks a new color, and a favorite carries it to another project',
 
 test('show and hide choose where the color goes', async ($, on) => {
   const store = engine(on)
+  // Automatic colors are on here: this is about a project that has a look without one being set.
+  store.set('auto', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const inputs = (): { light: Record<string, string> } => (painted.at(-1) as { colors: { inputs: { light: Record<string, string> } } }).colors.inputs
 
@@ -214,7 +217,8 @@ test('show and hide choose where the color goes', async ($, on) => {
 })
 
 test('help lists every command, and /peacock alone shows it under the look', async ($, on) => {
-  engine(on)
+  // Automatic colors are on here: this is about a project that has a look without one being set.
+  engine(on).set('auto', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
   const help = await $.command.run(typed('help'))
@@ -308,6 +312,8 @@ test('every built-in color stands out in light mode and in dark mode', () => {
 
 test('pause is for every project, clear is for this one, and clear all asks first', async ($, on) => {
   const store = engine(on)
+  // Automatic colors are on here: this is about a project that has a look without one being set.
+  store.set('auto', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
   await $.command.run(typed('favorite save work'))
@@ -665,7 +671,8 @@ test('a saved value that is not a color or an icon is passed over', async ($, on
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
   const said = await $.command.run(typed('status'))
-  expect(said.text).toMatch(/Color: [a-z]+ \(#[0-9a-f]{6}\)/)
+  expect(said.text).toMatch(/Color: none set for this project/)
+  expect(said.text).toMatch(/Icon: none set/)
 })
 
 test('a folder name is written in a reply as plain words', () => {
@@ -675,4 +682,72 @@ test('a folder name is written in a reply as plain words', () => {
   expect(inReply('**loud**')).toBe('\\*\\*loud\\*\\*')
   expect(inReply('_lean_')).toBe('\\_lean\\_')
   expect(inReply('`code`')).toBe('\\`code\\`')
+})
+
+test('a project has no color until one is set', async ($, on) => {
+  const store = engine(on)
+  painted.length = 0
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // Nothing is drawn: no band, and the app keeps its own colors.
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  await band.unmount()
+  expect(painted.at(-1)).toBeNull()
+
+  expect((await $.command.run(typed(''))).text).toMatch(/notes-web has no color yet/)
+  expect((await $.command.run(typed('status'))).text).toMatch(/Color: none set for this project/)
+  expect((await $.command.run(typed('favorite save work'))).text).toMatch(/has no color to save yet/)
+  expect(store.has('favorites')).toBe(false)
+
+  // The board still lists the session, plainly.
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^·$/ })).toBeDefined()
+  await board.unmount()
+
+  // Setting a color is what gives the project its look.
+  const said = await $.command.run(typed('blue'))
+  expect(said.text).toMatch(/notes-web is now blue/)
+  expect(said.text).toMatch(/Color: blue \(#2f6fd0\)/)
+  const shown = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await shown.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  await shown.unmount()
+  expect(painted.at(-1)).not.toBeNull()
+
+  // And clearing it takes the look away again.
+  await $.command.run(typed('clear'))
+  expect((await $.command.run(typed('status'))).text).toMatch(/Color: none set for this project/)
+  expect(painted.at(-1)).toBeNull()
+})
+
+test('/peacock auto gives every project a look without asking, and is off to begin with', async ($, on) => {
+  const store = engine(on)
+  painted.length = 0
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  expect((await $.command.run(typed('auto'))).text).toMatch(/Automatic colors are off/)
+  expect((await $.command.run(typed('auto maybe'))).text).toMatch(/doesn't know "auto maybe"/)
+  expect(store.has('auto')).toBe(false)
+
+  const turnedOn = await $.command.run(typed('auto on'))
+  expect(turnedOn.text).toMatch(/Automatic colors are on/)
+  expect(turnedOn.text).toMatch(/Color: [a-z]+ \(#[0-9a-f]{6}\)/)
+  expect(turnedOn.text).toMatch(/Automatic colors: on for every project/)
+  expect(store.get('auto')).toBe(true)
+  expect(painted.at(-1)).not.toBeNull()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  await band.unmount()
+
+  const turnedOff = await $.command.run(typed('auto off'))
+  expect(turnedOff.text).toMatch(/Color: none set for this project/)
+  expect(turnedOff.text).not.toMatch(/Automatic colors: on/)
+  expect(painted.at(-1)).toBeNull()
+
+  // A color the person set stays when automatic colors are off.
+  await $.command.run(typed('teal'))
+  expect((await $.command.run(typed('auto off'))).text).toMatch(/Color: teal/)
+  expect(painted.at(-1)).not.toBeNull()
 })

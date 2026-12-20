@@ -4,7 +4,14 @@ export type Status = {
 }
 
 /** How one project looks: every session in the same folder shares it. */
-export type Look = { name: string; root: string; color: string; glyph: string }
+export type Look = {
+  name: string
+  root: string
+  color: string
+  glyph: string
+  /** Set when the person has chosen no color or icon for the project and automatic looks are off: nothing is drawn for it. */
+  isPlain?: true
+}
 
 /** One session's line on the board, kept in the store so other sessions read it. */
 export type Row = Look & Status & { id: string; at: number }

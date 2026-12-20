@@ -9,7 +9,7 @@ import { makeColors } from './make-colors.js'
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
-const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
+const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
@@ -28,6 +28,7 @@ const NEXT: Record<string, string> = {
   pick: 'choose a color from a list',
   surprise: 'a random color',
   icon: 'set the icon',
+  auto: 'a color for every project, without asking',
   show: 'turn a place on, or list the places',
   hide: 'turn a place off',
   favorites: 'list your saved colors',
@@ -43,10 +44,12 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
+    ['/peacock auto on', 'give every project a color and icon without asking, worked out from its folder. Off to begin with: a project has no color until you set one'],
+    ['/peacock auto off', 'only the projects you set have a color'],
   ]],
   ['Icon', [
     ['/peacock icon <character>', 'set the icon, such as /peacock icon ★'],
-    ['/peacock icon reset', 'go back to the automatic icon and keep the color'],
+    ['/peacock icon reset', 'drop the icon you chose and keep the color'],
   ]],
   ['Where the color shows', [
     ['/peacock show', 'list the places and which are on'],
@@ -69,7 +72,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Undo', [
     ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
     ['/peacock resume', 'bring the colors back'],
-    ['/peacock clear', 'forget everything you set for this project: its color and its icon. Peacock picks a color and icon for it again'],
+    ['/peacock clear', 'forget everything you set for this project: its color and its icon. The project has no color again, or its automatic one if /peacock auto is on'],
     ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
 ]
@@ -99,7 +102,11 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
   const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
 
-  return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph }
+  // A project has a look once the person sets a color or an icon for it, or when they turned automatic looks on.
+  // Until then it is plain: no color is drawn for it anywhere.
+  const wanted = color !== undefined || glyph !== undefined || (await isAuto($))
+
+  return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(wanted ? {} : { isPlain: true as const }) }
 }
 
 // Which places show the color: the person's choice, the same in every project.
@@ -118,6 +125,11 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   }
 }
 
+// Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
+async function isAuto($: EngineInterface): Promise<boolean> {
+  return (await $.store.get('auto')) === true
+}
+
 // Whether the person has paused Peacock, which is for every project. Saved under 'off'.
 async function isOff($: EngineInterface): Promise<boolean> {
   return (await $.store.get('off')) === true
@@ -131,7 +143,8 @@ async function readPlaces($: EngineInterface): Promise<Place[]> {
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
   try {
-    const places = await readPlaces($)
+    // A plain project is drawn nowhere: the app keeps its own colors.
+    const places = current.isPlain ? [] : await readPlaces($)
     const c = current.color
     const inApp = places.some(place => place !== 'band')
 
@@ -257,7 +270,7 @@ async function beat($: EngineInterface): Promise<void> {
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, await readPlaces($)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -291,8 +304,10 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
   const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
   const lines = [
-    `- Color: ${named === undefined ? current.color : `${named} (${current.color})`}`,
-    `- Icon: ${current.glyph}`,
+    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}`,
+    `- Icon: ${current.isPlain ? 'none set' : current.glyph}`,
+    // Said only when it is on: off is how Peacock starts.
+    ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
     ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
     ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
@@ -313,8 +328,8 @@ export const register: Register = on => {
     await $.command.register({
       name: 'peacock',
       aliases: ['preen'],
-      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, favorite, show, hide, icon, board, pause, resume, clear',
-      argumentHint: '[help | status | color | pick | surprise | favorite | show | hide | icon | board | pause | resume | clear]',
+      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, icon, board, pause, resume, clear',
+      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | icon | board | pause | resume | clear]',
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
@@ -358,7 +373,9 @@ export const register: Register = on => {
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
-          : words[0] === 'show' || words[0] === 'hide'
+          : words[0] === 'auto'
+            ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
+            : words[0] === 'show' || words[0] === 'hide'
             ? starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] }))
             : []
 
@@ -379,7 +396,10 @@ export const register: Register = on => {
     if (verb === '') {
       const where = (await $.store.get('where')) as { isDrawn?: boolean; reason?: string } | undefined
       if (await isOff($)) {
-        return { text: `Peacock is paused in every project. /peacock resume brings back ${current.glyph} ${project}, color ${current.color}.\n\n${HELP}` }
+        return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${current.glyph} ${project}, color ${current.color}.`}\n\n${HELP}` }
+      }
+      if (current.isPlain) {
+        return { text: `${project} has no color yet. Set one with /peacock <name>, /peacock pick or /peacock surprise. To give every project a color without asking, use /peacock auto on.\n\n${HELP}` }
       }
       const drawn = where?.isDrawn === false ? ` The color is not drawn here: ${where.reason ?? 'no app that draws it is attached'}.` : ''
 
@@ -411,6 +431,22 @@ export const register: Register = on => {
       return { text: `That command is now /peacock ${verb === 'off' ? 'pause' : 'resume'}.` }
     }
 
+    if (verb === 'auto') {
+      const word = value.trim().toLowerCase()
+
+      if (word === '') {
+        return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, worked out from its folder. /peacock auto off turns them off.' : 'Automatic colors are off: a project has a color only once you set one. /peacock auto on gives every project a color and icon.' }
+      }
+      if (word !== 'on' && word !== 'off') {
+        return { text: `Peacock doesn't know "auto ${value.trim()}". Use /peacock auto on or /peacock auto off.` }
+      }
+      await $.store.set('auto', word === 'on')
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return done($, word === 'on' ? 'Automatic colors are on: every project now has a color and icon, worked out from its folder. The ones you set keep yours.' : 'Automatic colors are off: only the projects you set have a color.')
+    }
+
     if (verb === 'pause' || verb === 'resume') {
       if (value !== '') {
         return { text: `Peacock doesn't know "${verb} ${value}". /peacock ${verb} is the whole command, and it covers every project.` }
@@ -419,7 +455,7 @@ export const register: Register = on => {
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
+      return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : current.isPlain ? `Peacock is back. ${project} has no color set yet.` : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
     }
 
     if (verb === 'clear' && value !== '' && value !== 'all') {
@@ -452,7 +488,7 @@ export const register: Register = on => {
       await $.store.delete(key)
       const fresh = await apply($)
 
-      return done($, `Everything you set for ${project} is forgotten, and Peacock picks for it again: ${fresh.glyph} ${fresh.color}. Your places and favorites are shared by every project, so they are kept.`)
+      return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${fresh.glyph} ${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
     }
 
     if (verb === 'color') {
@@ -518,6 +554,9 @@ export const register: Register = on => {
         if (name === '') {
           return { text: `Give a name, such as /peacock favorite ${first} client work` }
         }
+        if (first === 'save' && current.isPlain) {
+          return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
+        }
         const removed = own(favorites, name) ? favorites[name] : undefined
         const others = Object.fromEntries(Object.entries(favorites).filter(([saved]) => saved !== name))
         if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
@@ -550,7 +589,7 @@ export const register: Register = on => {
       }
       const fresh = await apply($)
 
-      return done($, `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
+      return done($, fresh.isPlain ? `${inReply(fresh.name)} has no icon or color set now.` : `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
     }
 
     if (verb === 'icon') {
@@ -619,7 +658,7 @@ export const register: Register = on => {
               <Box key={`status-${label}`} flexDirection="row" gap={1}>
                 <Text>•</Text>
                 {label === 'Color' && <Text>Color:</Text>}
-                {label === 'Color' && <Text color={shade}>●</Text>}
+                {label === 'Color' && shade !== undefined && <Text color={shade}>●</Text>}
                 {label === 'Color' && <Text>{value}</Text>}
                 {label === 'Icon' && <Text>Icon:</Text>}
                 {label === 'Icon' && <Text color={shade}>{value}</Text>}
@@ -637,7 +676,7 @@ export const register: Register = on => {
 
     const places = await readPlaces($)
 
-    if (current === null || e.props.hasSurvey || !places.includes('band')) {
+    if (current === null || current.isPlain || e.props.hasSurvey || !places.includes('band')) {
       return next(e)
     }
     const now = await read($, status)
@@ -686,7 +725,7 @@ export const register: Register = on => {
         {colors.map(([name, color]) => (
           <Button key={`pick-${title}-${name}`} onPress={() => choose(name, color)}>
             <Text color={color}>●</Text> {name}
-            {current?.color === color ? ' ✓' : ''}
+            {current !== null && !current.isPlain && current.color === color ? ' ✓' : ''}
           </Button>
         ))}
       </Box>
@@ -710,8 +749,9 @@ export const register: Register = on => {
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {list.map(row => (
           <Box gap="sm">
-            {!takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-            <Text color={row.color}>{row.glyph}</Text>
+            {/* A project with no color set is listed plainly, with a small dot where its icon would be. */}
+            {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
+            {row.isPlain ? <Text dimColor>·</Text> : <Text color={row.color}>{row.glyph}</Text>}
             <Text bold={row.id === sessionId}>{row.name}</Text>
             <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
               {statusText(row)}
