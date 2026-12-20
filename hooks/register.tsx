@@ -297,9 +297,6 @@ async function beat($: EngineInterface): Promise<void> {
   await update($, rows, () => seen)
 }
 
-// The columns the app last gave beside the prompt, for /peacock status: 0 means no room there right now.
-let besideRoom: number | undefined
-
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
@@ -352,8 +349,6 @@ async function statusBlock($: EngineInterface): Promise<string> {
 
       return `- Backdrop: ${chosen.scene}, ${chosen.strength} (desktop and mobile apps only)`
     })()] : []),
-    // Said only when beside is on: whether the app has room for it.
-    ...(lit.includes('beside') ? [`- Beside: ${besideRoom === undefined ? 'not asked for yet: shown in the desktop app\'s Code tab and the terminal\'s fullscreen layout' : besideRoom === 0 ? 'no room beside the prompt right now' : `${besideRoom} columns of room`}`] : []),
   ]
 
   return `${STATUS_TITLE}\n\n${lines.join('\n')}`
@@ -811,7 +806,6 @@ export const register: Register = on => {
     if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {
       return next(e)
     }
-    besideRoom = e.props.maxColumns
     const { Box, Text } = $.ui.resolve(e)
     // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
     const icon = [...(takesColor(current.glyph) ? [] : [<Text color={current.color}>●</Text>]), <Text color={current.color}>{current.glyph}</Text>]
