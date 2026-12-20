@@ -125,6 +125,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
 | `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora` or `firefly`. [See them](#backdrop) |
 | `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
+| `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
 | **Icon** | |
 | `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |

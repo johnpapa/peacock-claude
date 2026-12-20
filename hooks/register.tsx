@@ -62,7 +62,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Places', Object.entries(PLACES).map(([place, what]): [string, string] => [place, what])],
   ['Backdrop', [
     ['/peacock backdrop', 'the scene and strength this project uses, and the choices'],
-    ['/peacock backdrop <scene>', `pick the scene and turn the backdrop on: ${Object.keys(SCENES).join(', ')}`],
+    ['/peacock backdrop <scene> [level]', `pick the scene and turn the backdrop on: ${Object.keys(SCENES).join(', ')}. Add a strength to set both, such as /peacock backdrop aurora bold`],
     ['/peacock backdrop strength <level>', `how strong it draws: ${Object.keys(STRENGTHS).join(', ')}. Soft to begin with`],
     ['/peacock hide backdrop', 'turn it off; it is off to begin with'],
   ]],
@@ -414,7 +414,7 @@ export const register: Register = on => {
             ? starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] }))
             : words[0] === 'backdrop' && words.length === 2
             ? [...starts(Object.keys(SCENES)).map(scene => ({ text: scene, description: SCENES[scene as Scene] })), ...starts(['strength', 'off']).map(word => ({ text: word, description: word === 'strength' ? 'soft, medium or bold' : 'no backdrop' }))]
-            : words[0] === 'backdrop' && words[1] === 'strength' && words.length === 3
+            : words[0] === 'backdrop' && (words[1] === 'strength' || isScene(words[1] ?? '')) && words.length === 3
             ? starts(Object.keys(STRENGTHS)).map(level => ({ text: level, description: STRENGTHS[level as Strength] }))
             : []
 
@@ -601,17 +601,19 @@ export const register: Register = on => {
 
         return done($, places.includes('backdrop') ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. It is off: /peacock backdrop ${chosen.scene} turns it on.`)
       }
-      if (!isScene(first) || second !== '') {
+      // The scene, and a strength after it if given: /peacock backdrop aurora bold.
+      if (!isScene(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
         const meant = nearest(first, [...Object.keys(SCENES), 'strength', 'off'])
 
-        return { text: `Peacock doesn't know the backdrop "${rest.join(' ')}".${meant === undefined ? '' : ` Did you mean /peacock backdrop ${meant}?`} ${choices}` }
+        return { text: `Peacock doesn't know the backdrop "${rest.join(' ')}".${meant === undefined || isScene(first) ? '' : ` Did you mean /peacock backdrop ${meant}?`} ${choices}` }
       }
-      await $.store.set(key, { ...saved, scene: first })
+      const strength = isStrength(second) ? second : chosen.strength
+      await $.store.set(key, { ...saved, scene: first, strength })
       await $.store.set('places', places.includes('backdrop') ? places : [...places, 'backdrop'])
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, `${project} now has the ${first} backdrop, ${chosen.strength}. It shows in the desktop and mobile apps.`)
+      return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop and mobile apps.`)
     }
 
     if (verb === 'surprise') {
