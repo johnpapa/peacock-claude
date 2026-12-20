@@ -1,0 +1,19 @@
+# Security
+
+## Reporting a problem
+
+Please report a security problem privately, not in a public issue.
+
+1. Open the [Security tab](https://github.com/johnpapa/peacock-claude/security) of this repository.
+2. Choose **Report a vulnerability**.
+3. Say what you found, how to reproduce it, and which version of Peacock and Claude Code you used.
+
+Only the maintainer sees the report. You'll get a reply there, and credit in the fix if you want it.
+
+## Which version gets fixes
+
+The latest version on the `main` branch. Update Peacock before reporting, in case the problem is already fixed.
+
+## What Peacock can and can't do
+
+Peacock reads the project's folder path and the session's status, saves its own settings on your machine, and draws colors. It does not read or write your files, run programs, use the network, or act on Claude's tool calls. It has no dependencies. See [Privacy](README.md#privacy) for what it saves.

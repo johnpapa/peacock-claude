@@ -176,6 +176,17 @@ claude --plugin-dir .
 
 The logic is in `hooks/register.tsx`, and the automatic colors and icons are in `hooks/identity.ts`. `hooks/make-colors.js` is copied from Claude Code's mod kit; leave it as it is and copy it again when Claude Code updates.
 
+## Privacy
+
+Peacock sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
+
+- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, and whether Peacock is paused.
+- **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
+
+`/peacock clear all` deletes everything Peacock has saved.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE), except two files that belong to Anthropic and are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
