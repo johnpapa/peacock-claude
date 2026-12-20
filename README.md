@@ -243,7 +243,7 @@ It is off to begin with. Pick a scene to turn it on:
 | `cat` | A kitten sitting above the message box, swishing its tail and blinking |
 | `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
 
-![The four backdrop scenes in teal, at bold: waves, bubbles, aurora and firefly, each in light mode above and dark mode below](docs/screenshots/backdrop-scenes.png)
+![Mockups of the Claude desktop app with each of the six backdrop scenes behind it, in teal at bold, light mode on the left and dark mode on the right: waves, bubbles, aurora, firefly, a kitten sitting beside the message box, and a Cavapoo puppy lying beside it](docs/screenshots/backdrop-scenes.png)
 
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
