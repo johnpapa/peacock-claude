@@ -266,7 +266,7 @@ Peacock shows the color you chose, not a shade of it. The icon above the message
 - The colors draw in the desktop app. The terminal and editor extensions show the band, without the accent.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
-- The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit at the sides; closing the sidebar or widening the window brings them back.
+- The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit at the sides; closing the sidebar or widening the window brings them back. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.

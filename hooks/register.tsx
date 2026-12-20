@@ -5,7 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { DEFAULT_SCENE, DEFAULT_STRENGTH, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { DEFAULT_SCENE, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Scene, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -251,7 +251,8 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const styled = Object.keys(style).length > 0
     // The backdrop rides in the same call as the colors: a later call replaces the whole theme.
     const chosen = places.includes('backdrop') ? await readBackdrop($, current.root) : undefined
-    const backdrop = chosen === undefined ? {} : { backdrop: { scene: sceneName(chosen.scene, chosen.strength, c) } }
+    const glass = chosen === undefined ? undefined : GLASS[chosen.strength]
+    const backdrop = chosen === undefined ? {} : { backdrop: { scene: sceneName(chosen.scene, chosen.strength, c), ...(glass === undefined ? {} : { glass }) } }
     // A build that doesn't take a style or a backdrop throws: step down to what it takes.
     const set = await $.theme
       .set({ colors: theme, ...(styled ? { style } : {}), ...backdrop })

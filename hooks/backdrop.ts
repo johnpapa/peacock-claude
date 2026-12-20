@@ -32,6 +32,14 @@ export const isStrength = (word: string): word is Strength => Object.prototype.h
 // How much stronger each level draws the shapes than soft.
 const GAIN: Record<Strength, number> = { soft: 1, medium: 1.7, bold: 2.6 }
 
+// How lightly the app frosts its panels over the scene. Soft keeps the app's own glass, for the most readable text;
+// medium and bold frost less, so the scene shows through the sidebar and the conversation.
+export const GLASS: Record<Strength, { blur: number; opacity: number } | undefined> = {
+  soft: undefined,
+  medium: { blur: 10, opacity: 0.55 },
+  bold: { blur: 6, opacity: 0.45 },
+}
+
 // The scene's name as the theme carries it: letters, digits and dashes only, so the color goes without its #.
 export const sceneName = (scene: Scene, strength: Strength, color: string): string => `peacock-${scene}-${strength}-${color.replace('#', '').toLowerCase()}`
 
