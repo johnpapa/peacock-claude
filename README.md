@@ -2,12 +2,6 @@
 
 Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
 
-> **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
->
-> Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
-
-## What it looks like
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png">
@@ -16,25 +10,19 @@ Tell your Claude sessions apart. Peacock is a mod for Claude Code that gives eve
   </picture>
 </p>
 
+> **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
+>
+> Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
+
+## What it looks like
+
 The same session in dark mode and light mode:
 
 | Dark | Light |
 | --- | --- |
 | ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
 
-Pick a color from a list with `/peacock pick`, and see every open session with `/peacock board`:
-
-| Color list | Board |
-| --- | --- |
-| ![The Peacock color list in the side panel](docs/screenshots/dark-pick.png) | ![The Peacock board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png) |
-
-`/peacock status` shows what is set for the project:
-
-<p align="center">
-  <img src="docs/screenshots/dark-status.png" alt="The reply to /peacock status, listing the color, the icon and which places are on" width="600">
-</p>
-
-These sessions have every [place](#places) turned on except the page, so the color shows on messages, headings and tool rows too.
+The sessions in these pictures have every [place](#places) turned on except the page, so the color shows on messages, headings and tool rows too.
 
 A project has no color until you set one, such as `/peacock color red`. Then three things take it:
 
@@ -120,6 +108,22 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock has saved, in every project, and leaves Peacock paused. Asks first |
 
+### Status
+
+`/peacock status` shows what is set for the project: its color, its icon, and which places are on.
+
+<p align="center">
+  <img src="docs/screenshots/dark-status.png" alt="The reply to /peacock status, listing the color, the icon and which places are on" width="640">
+</p>
+
+### The board
+
+`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold.
+
+<p align="center">
+  <img src="docs/screenshots/dark-board.png" alt="The Peacock board in the side panel, listing sessions under Peacock on and Peacock off" width="640">
+</p>
+
 ## When a change shows
 
 In the session where you type a command, the change shows right away. Every other open session in the same project picks it up within 15 seconds, and so do other projects after `/peacock pause`, `/peacock resume` or a change of places.
@@ -141,6 +145,12 @@ Peacock asks "are you sure?" before anything is deleted: `/peacock clear`, `/pea
 ## Colors
 
 Peacock has twelve colors built in. Type the name, or give any six-digit hex such as `/peacock #b5179e`.
+
+Or run `/peacock pick` and click one in the side panel:
+
+<p align="center">
+  <img src="docs/screenshots/dark-pick.png" alt="The Peacock color list in the side panel, with cyan ticked" width="640">
+</p>
 
 | | Color | Type | Value |
 | --- | --- | --- | --- |
