@@ -210,6 +210,7 @@ A place is a part of the app where Peacock can show the project's color. `/peaco
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `backdrop` | A scene behind the conversation in the project's color, in the desktop and mobile apps. [See below](#backdrop) | Off |
+| `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal's fullscreen layout (`/tui fullscreen`) | Off |
 
 Your choice of places is the same in every project.
 
@@ -240,6 +241,8 @@ It is off to begin with. Pick a scene to turn it on:
 | `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | Three fireflies with glowing tails, the boldest |
 
+![The four backdrop scenes in teal, at bold: waves, bubbles, aurora and firefly, each in light mode above and dark mode below](docs/screenshots/backdrop-scenes.png)
+
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
 A backdrop replaces any theme's own backdrop for the session, the same way Peacock's colors replace a theme's colors.
@@ -261,6 +264,8 @@ Peacock shows the color you chose, not a shade of it. The icon above the message
 - The colors draw in the desktop app. The terminal and editor extensions show the band, without the accent.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
+- The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
+- Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
 - Peacock can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
 - A row on the board can't switch you to that session.

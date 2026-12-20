@@ -1,0 +1,22 @@
+# Changelog
+
+What changes in Peacock for Claude, newest first. Each change adds a line under **Unreleased**. A release moves those lines under its version number.
+
+## Unreleased
+
+### Added
+
+- **`backdrop` place:** a scene behind the conversation in the project's color: `waves`, `bubbles`, `aurora` or `firefly`, each moving slowly, in light and dark mode. Off to begin with: `/peacock backdrop <scene> [soft|medium|bold]`, soft by default, and `/peacock backdrop strength <level>`. Each project keeps its own. Desktop and mobile apps only. ([#18](https://github.com/johnpapa/peacock-claude/issues/18))
+- **`beside` place:** a small marker beside the message box, with the project's icon and name in its color, the name where there is room. Off to begin with: `/peacock show beside`. Shown in the desktop app's Code tab and the terminal's fullscreen layout. `/peacock status` says how much room it has. The desktop app hides it during a voice call. ([#20](https://github.com/johnpapa/peacock-claude/issues/20))
+
+### Docs
+
+- README Limits: messages sent through a voice call keep the app's own look.
+
+## Earlier releases
+
+- [v0.3.2](https://github.com/johnpapa/peacock-claude/releases/tag/v0.3.2), 2026-12-20
+- [v0.3.1](https://github.com/johnpapa/peacock-claude/releases/tag/v0.3.1), 2026-12-20
+- [v0.3.0](https://github.com/johnpapa/peacock-claude/releases/tag/v0.3.0), 2026-12-20
+
+Their notes are on the [releases page](https://github.com/johnpapa/peacock-claude/releases).

@@ -106,6 +106,10 @@ const engine = (on: TestOn) => {
   return store
 }
 
+// Whether a drawing has any Text in the given color.
+const drawsIn = async (ui: { findAll: (query: { type: string }) => Promise<{ props: Record<string, unknown> }[]> }, color: string | undefined): Promise<boolean> =>
+  (await ui.findAll({ type: 'Text' })).some(found => found.props.color === color)
+
 test('the band names the project and says when it needs you', async ($, on) => {
   // Automatic colors are on here: this is about a project that has a look without one being set.
   engine(on).set('auto', true)
@@ -569,6 +573,31 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   }
 })
 
+test('beside puts the icon and name beside the prompt where they fit, and is off until shown', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const BESIDE = (maxColumns: number) => ({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } }) as never
+  let ui = await $.ui.mount(BESIDE(40))
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  await ui.unmount()
+
+  expect((await $.command.run(typed('show beside'))).text).toMatch(/Turned on beside/)
+  ui = await $.ui.mount(BESIDE(40))
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await drawsIn(ui, COLORS.green)).toBe(true)
+  // The name is in the color too, not dimmed.
+  const name = (await ui.findAll({ type: 'Text' })).find(t => t.text === 'notes-web')
+  expect(name?.props.color).toBe(COLORS.green)
+  await ui.unmount()
+
+  // Too narrow for the name: the icon alone.
+  ui = await $.ui.mount(BESIDE(5))
+  expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  expect(await drawsIn(ui, COLORS.green)).toBe(true)
+  await ui.unmount()
+})
+
 test('favorites are listed one per line', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -650,7 +679,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   // A word begun: the commands and colors that start that way.
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'scarlet'])
   // After show or hide: the places.
-  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop'])
+  expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })
