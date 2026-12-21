@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.4.2, 2026-12-21
+
 ### Added
 
 - In the terminal, the `messages` place draws a bar in the project's color down the left of each message you send. No new place: turning on `messages` turns it on.
