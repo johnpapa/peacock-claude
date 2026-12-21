@@ -38,8 +38,10 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 | Where you run Claude Code | What you get |
 | --- | --- |
 | Desktop app | Everything: colors, band, board and backdrop |
-| Terminal and VS Code | Some: the band with its colored outline, and the color in headings, the color dot and the icon |
+| Terminal and VS Code | Some: the band with its colored outline, and the color in headings, the color dot and the icon. In the terminal, also a colored bar beside your messages, and the `beside` marker |
 | Mobile app | Nothing yet. Commands run, and their replies show as plain text ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
+
+![Claude Code in the terminal with a purple Peacock for Claude color: the status title, a purple bar beside your message, the band with its purple outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
 
 See [Limits](#limits) for the details.
 
@@ -216,13 +218,13 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | `accent` | Links, slash commands, switches and buttons | On |
 | `band` | The row above the message box: icon, project name, status and the color's hex value | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
-| `messages` | Your own message bubbles in the chat | Off |
+| `messages` | Your own message bubbles in the chat. In the terminal, a bar in the color down the left of each message you send | Off |
 | `border` | A border around your own message bubbles | Off |
 | `page` | The background behind the conversation, lightly tinted | Off |
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `backdrop` | A scene behind the conversation in the project's color, in the desktop app. [See below](#backdrop) | Off |
-| `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal's fullscreen layout (`/tui fullscreen`) | Off |
+| `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal | Off |
 
 Your choice of places is the same in every project.
 
@@ -284,7 +286,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 ## Limits
 
 - Colored words, such as links, headings and tool rows, take a lighter or darker shade of your color where it would be hard to read. See [How your color shows](#how-your-color-shows).
-- Everything draws in the desktop app. The terminal and VS Code draw the same smaller set: the band with its colored outline, and the project's color in headings, the color dot and the icon. The backdrop and most other places show only in the desktop app.
+- Everything draws in the desktop app. The terminal and VS Code draw a smaller set: the band with its colored outline, and the project's color in headings, the color dot and the icon. The terminal also draws the `messages` bar beside your messages, and `beside`. The backdrop and most other places show only in the desktop app.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
 - The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit at the sides; closing the sidebar or widening the window brings them back. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.

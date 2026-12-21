@@ -608,6 +608,32 @@ test('beside puts the icon and name beside the prompt where they fit, and is off
   await ui.unmount()
 })
 
+test('messages draws a bar in the color beside your messages in the terminal', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'terminal', isInteractive: true })
+  await $.command.run(typed('green'))
+  const MESSAGE = (surface: string, kind = 'composer') => ({ plugin: 'peacock', component: 'UserMessage', surface, props: { text: 'hello', origin: { kind }, isExpanded: true } }) as never
+  const bar = async (ui: Awaited<ReturnType<typeof $.ui.mount>>) => (await ui.findAll({ type: 'Box' })).some(b => b.props.backgroundColor === COLORS.green)
+
+  await $.command.run(typed('show messages'))
+  let ui = await $.ui.mount(MESSAGE('terminal'))
+  expect(await bar(ui)).toBe(true)
+  await ui.unmount()
+
+  // Not on someone else's message, and not on the desktop, which colors your bubbles its own way.
+  ui = await $.ui.mount(MESSAGE('terminal', 'task-notification'))
+  expect(await bar(ui)).toBe(false)
+  await ui.unmount()
+  ui = await $.ui.mount(MESSAGE('desktop'))
+  expect(await bar(ui)).toBe(false)
+  await ui.unmount()
+
+  await $.command.run(typed('hide messages'))
+  ui = await $.ui.mount(MESSAGE('terminal'))
+  expect(await bar(ui)).toBe(false)
+  await ui.unmount()
+})
+
 test('favorites are listed one per line', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })

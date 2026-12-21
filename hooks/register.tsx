@@ -775,6 +775,29 @@ export const register: Register = on => {
     )
   })
 
+  // In the terminal, the messages place draws a bar in the project's color down the left of each message you send.
+  // The terminal draws no theme, so this is how your messages take the color there. The message itself is the app's own.
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || (e.props.origin.kind !== 'composer' && e.props.origin.kind !== 'bridge')) {
+      return next(e)
+    }
+    const current = await read($, look)
+
+    if (current === null || current.isPlain || !(await readPlaces($)).includes('messages')) {
+      return next(e)
+    }
+    const { Box } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="row" gap={1}>
+        <Box width={1} backgroundColor={current.color} />
+        <Box flexDirection="column" flexGrow={1}>
+          {await next(e)}
+        </Box>
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const current = await read($, look)
 
