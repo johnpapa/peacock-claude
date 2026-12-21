@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- In the terminal, the `messages` place draws a bar in the project's color down the left of each message you send. No new place: turning on `messages` turns it on.
+
 ### Fixed
 
 - The **Peacock status** title is readable with a very pale or very dark color, such as `#ffff00`: it takes a shade of your color that can be read in both modes. The dot and icon stay exact.
