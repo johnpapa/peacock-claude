@@ -28,7 +28,7 @@ const hash = (text: string): number => {
   return h >>> 0
 }
 
-/** Whether a list holds a name itself. Every object also answers to built-in names such as "constructor", which are not in any list. */
+/** Whether a list holds a name itself. Every object also answers to names it inherits, which are not in any list. */
 export const own = (list: object, name: string): boolean => Object.prototype.hasOwnProperty.call(list, name)
 
 /** A project's name made safe to put in a reply, which is drawn as markdown: a folder name can't turn into a link, bold or code. */
