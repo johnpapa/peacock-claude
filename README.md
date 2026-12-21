@@ -268,13 +268,20 @@ A backdrop replaces any theme's own backdrop for the session, the same way Peaco
 
 With both on, the backdrop covers the page's tint behind the conversation. Pick `page` for a calm hint of the color, and `backdrop` when you want the project to be obvious at a glance.
 
-## Exact colors
+## How your color shows
 
-Peacock for Claude shows the color you chose, not a shade of it. The icon above the message box and the accent's fill (switches, buttons) are always the exact value. Accent text (links, slash commands) is the exact value too wherever it can still be read. Claude Code drops a whole look whose text falls under 3:1 against the page, so for a color too light or too dark for that, such as a pale yellow on a light page, the text alone takes the nearest readable shade.
+Peacock for Claude uses the color you chose, exactly, everywhere it can. The one exception is colored words that would be hard to read.
+
+**Why words can change.** Claude Code checks that every colored word stands out enough from the page behind it. If any word is too faint, Claude Code throws out the whole color scheme, and you get no color at all. So when your color is too pale or too dark for the page, such as a light yellow on a white page, Peacock for Claude makes just those words a little darker or lighter, and keeps the rest exact.
+
+- **Always exact:** the icon above the message box, and the accent's fill on switches and buttons.
+- **Exact unless too hard to read:** links and slash commands, plus headings and tool rows when `headings` and `tools` are on.
+
+Light mode and dark mode are checked apart, so a color can be exact in one and adjusted in the other.
 
 ## Limits
 
-- The app draws colored words only when they are readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` and `tools` are the two places where Peacock for Claude does not always use your exact color: where your color would not pass, they take a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Every other place uses your exact color.
+- Colored words, such as links, headings and tool rows, take a lighter or darker shade of your color where it would be hard to read. See [How your color shows](#how-your-color-shows).
 - Everything draws in the desktop app. The terminal and VS Code draw the same smaller set: the band with its colored outline, and the project's color in headings, the color dot and the icon. The backdrop and most other places show only in the desktop app.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
