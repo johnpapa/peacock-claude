@@ -270,12 +270,14 @@ With both on, the backdrop covers the page's tint behind the conversation. Pick 
 
 ## How your color shows
 
-Peacock for Claude uses the color you chose, exactly, everywhere it can. It changes it only for words that would be hard to read.
+Peacock for Claude uses the color you chose, exactly, everywhere it can. The one exception is colored words that would be hard to read.
+
+**Why words can change.** Claude Code checks that every colored word stands out enough from the page behind it. If any word is too faint, Claude Code throws out the whole color scheme, and you get no color at all. So when your color is too pale or too dark for the page, such as a light yellow on a white page, Peacock for Claude makes just those words a little darker or lighter, and keeps the rest exact.
 
 - **Always exact:** the icon above the message box, and the accent's fill on switches and buttons.
-- **Exact where it can be read:** colored words, such as links and slash commands, and headings and tool rows when `headings` and `tools` are on. Where your color is too light or too dark to read on the page, such as a pale yellow in light mode, those words take a lighter or darker shade of it. Light mode and dark mode are checked apart, so a color can be exact in one and shaded in the other.
+- **Exact unless too hard to read:** links and slash commands, plus headings and tool rows when `headings` and `tools` are on.
 
-Claude Code won't draw a look whose text falls under 3:1 against the page, which is why the words get a shade instead.
+Light mode and dark mode are checked apart, so a color can be exact in one and adjusted in the other.
 
 ## Limits
 
