@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Docs
+
+- The Backdrop section shows a real screenshot of the dog scene, next to the mockups.
+
 ## v0.4.1, 2026-12-21
 
 ### Fixed

@@ -232,6 +232,8 @@ Here is one session with every place on except `page`, in dark mode and light mo
 
 The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop app only: the terminal and VS Code have no backdrop, and the mobile app draws none of Peacock for Claude yet ([#8](https://github.com/johnpapa/peacock-claude/issues/8)).
 
+![A Claude session in dark mode with the dog backdrop in cyan at bold: a Cavapoo puppy lying beside the message box, under the reply to /peacock status](docs/screenshots/dark-backdrop-dog.png)
+
 It is off to begin with. Pick a scene to turn it on:
 
 | Scene | What it is |
