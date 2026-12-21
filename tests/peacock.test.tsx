@@ -460,6 +460,15 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   const titled = await row('show headings')
   expect((await titled.find({ type: 'Text', text: 'Peacock status' }))?.props.color).toBe(COLORS.green)
   await titled.unmount()
+  // A color too pale to read on the light page gets a darker shade of it in the title; its dot stays exact.
+  await $.command.run(typed('color #ffff00'))
+  const pale = await row('status')
+  const paleTitle = (await pale.find({ type: 'Text', text: 'Peacock status' }))?.props.color
+  expect(paleTitle).toBeDefined()
+  expect(paleTitle).not.toBe('#ffff00')
+  expect((await pale.find({ type: 'Text', text: '●' }))?.props.color).toBe('#ffff00')
+  await pale.unmount()
+  await $.command.run(typed('green'))
   await $.command.run(typed('hide headings'))
   expect((await status.find({ type: 'Text', text: '★' }))?.props.color).toBe(COLORS.green)
   expect(await status.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()

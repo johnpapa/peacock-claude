@@ -180,7 +180,9 @@ Peacock for Claude asks "are you sure?" before anything is deleted: `/peacock cl
 
 ## Colors
 
-Peacock for Claude has twelve colors built in. Type the name, or give any six-digit hex such as `/peacock #b5179e`.
+Peacock for Claude has twelve colors built in. Each one is easy to see in both light mode and dark mode. Type its name, such as `/peacock teal`.
+
+You can also type any six-digit hex color, such as `/peacock #b5179e`, and you get that exact color. Some colors are hard to see in one mode, such as bright yellow on the white page in light mode. Peacock for Claude still uses your color, but darkens or lightens colored words so they can be read. See [How your color shows](#how-your-color-shows).
 
 Or run `/peacock pick` and click one in the side panel:
 
@@ -203,7 +205,7 @@ These are the twelve colors you can choose from, with the command to type for ea
 | ![scarlet](docs/swatches/scarlet.svg) | Scarlet | `/peacock scarlet` | `#ff3d00` |
 | ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#a08f05` |
 
-With `/peacock auto on`, a project with no color chosen gets one of these automatically, worked out from its folder path. Each one is chosen to stand out in both light mode and dark mode: at least 3:1 contrast against the app's light and dark backgrounds, the accessibility guideline for icons and controls. A test keeps it that way.
+With `/peacock auto on`, a project with no color chosen gets one of these automatically, worked out from its folder path. A test checks that every built-in color stays easy to see in both modes.
 
 ## Places
 
@@ -275,7 +277,7 @@ Peacock for Claude uses the color you chose, exactly, everywhere it can. The one
 **Why words can change.** Claude Code checks that every colored word stands out enough from the page behind it. If any word is too faint, Claude Code throws out the whole color scheme, and you get no color at all. So when your color is too pale or too dark for the page, such as a light yellow on a white page, Peacock for Claude makes just those words a little darker or lighter, and keeps the rest exact.
 
 - **Always exact:** the icon above the message box, and the accent's fill on switches and buttons.
-- **Exact unless too hard to read:** links and slash commands, plus headings and tool rows when `headings` and `tools` are on.
+- **Exact unless too hard to read:** links and slash commands, plus headings, tool rows and the **Peacock status** title when `headings` and `tools` are on.
 
 Light mode and dark mode are checked apart, so a color can be exact in one and adjusted in the other.
 

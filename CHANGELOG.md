@@ -4,8 +4,13 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- The **Peacock status** title is readable with a very pale or very dark color, such as `#ffff00`: it takes a shade of your color that can be read in both modes. The dot and icon stay exact.
+
 ### Docs
 
+- Colors says in plain words that the built-in colors are easy to see in both modes, and that a hex color is used as typed, with colored words darkened or lightened when they would be hard to read.
 - Exact colors is now How your color shows, and says plainly which places always use your exact color and which words take a shade to stay readable.
 - A Where it works section in the README, after What it does: everything in the desktop app, some of it in the terminal and VS Code, nothing yet in the mobile app.
 - The Backdrop section shows a real screenshot of the dog scene, next to the mockups.
