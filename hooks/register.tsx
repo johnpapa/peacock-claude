@@ -19,6 +19,24 @@ const HEADING_BAR = 4.6
 // Scarlet on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
 const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
 const STALE_MS = 60_000
+// The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
+const DRAWN_BAR = 3
+
+// The color for a line the mod draws itself: the color as chosen when it reads on both pages, else the
+// design system's nearest shade of the same hue that does, else none (the app's own text color).
+function readableBoth(c: string): string | undefined {
+  const reads = (v: string) => contrast(v, HEADING_ON.light) >= DRAWN_BAR && contrast(v, HEADING_ON.dark) >= DRAWN_BAR
+
+  if (reads(c)) return c
+
+  try {
+    const light = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs.light as Record<string, string> | undefined
+
+    return ['role-pro-450', 'role-pro-400', 'role-pro-500'].map(key => light?.[key]).find((v): v is string => v !== undefined && reads(v))
+  } catch {
+    return undefined
+  }
+}
 
 // Every command, grouped: shown by /peacock help, by /peacock on its own, and for a word Peacock doesn't know.
 // A command's output is drawn as markdown, so each group is a bold title over a list, the command in code type.
@@ -734,8 +752,8 @@ export const register: Register = on => {
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          {/* Drawn here, in the project's color, when the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color. */}
-          <Text bold color={titled ? shade : undefined}>Peacock status</Text>
+          {/* Drawn here, in the project's color, when the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
+          <Text bold color={titled && shade !== undefined ? readableBoth(shade) : undefined}>Peacock status</Text>
           {rows.map(row => {
             const [label = '', ...rest] = row.split(': ')
             const value = rest.join(': ')
