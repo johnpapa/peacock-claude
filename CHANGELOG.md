@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- The **Peacock status** title is readable with a very pale or very dark color, such as `#ffff00`: it takes a shade of your color that can be read in both modes. The dot and icon stay exact.
+
 ### Docs
 
 - Colors says in plain words that the built-in colors are easy to see in both modes, and that a hex color is used as typed, with colored words darkened or lightened when they would be hard to read.

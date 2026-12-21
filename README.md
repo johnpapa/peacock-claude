@@ -277,7 +277,7 @@ Peacock for Claude uses the color you chose, exactly, everywhere it can. The one
 **Why words can change.** Claude Code checks that every colored word stands out enough from the page behind it. If any word is too faint, Claude Code throws out the whole color scheme, and you get no color at all. So when your color is too pale or too dark for the page, such as a light yellow on a white page, Peacock for Claude makes just those words a little darker or lighter, and keeps the rest exact.
 
 - **Always exact:** the icon above the message box, and the accent's fill on switches and buttons.
-- **Exact unless too hard to read:** links and slash commands, plus headings and tool rows when `headings` and `tools` are on.
+- **Exact unless too hard to read:** links and slash commands, plus headings, tool rows and the **Peacock status** title when `headings` and `tools` are on.
 
 Light mode and dark mode are checked apart, so a color can be exact in one and adjusted in the other.
 
