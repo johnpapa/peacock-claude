@@ -8,6 +8,16 @@ Tell your Claude sessions apart. Peacock for Claude is a [mod](https://code.clau
 | --- | --- |
 | ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, amber and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
 
+## Where it works
+
+| Where you run Claude Code | What you get |
+| --- | --- |
+| Desktop app | Everything: colors, band, board and backdrop |
+| Terminal and VS Code | Some: the band with its colored outline, and the color in headings, the color dot and the icon |
+| Mobile app | Nothing yet. Commands run, and their replies show as plain text ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
+
+See [Limits](#limits) for the details.
+
 ## Why Peacock for Claude
 
 Run a few Claude Code sessions at once and they all look the same. You flip between windows trying to remember which one is the API, which is the docs site, and which one stopped ten minutes ago to ask you something.

@@ -6,6 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
+- A Where it works section near the top of the README: everything in the desktop app, some of it in the terminal and VS Code, nothing yet in the mobile app.
 - The Backdrop section shows a real screenshot of the dog scene, next to the mockups.
 
 ## v0.4.1, 2026-12-21
