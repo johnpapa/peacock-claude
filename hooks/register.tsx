@@ -144,9 +144,6 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   }
 }
 
-// Whether this session's look is drawn, and why not when it isn't. Kept for this session alone:
-// saved where every session reads it, one session with no app attached made the others say they were not drawn.
-let drawnHere: { isDrawn?: boolean; reason?: string } | undefined
 
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
 async function isAuto($: EngineInterface): Promise<boolean> {
@@ -173,7 +170,6 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
 
     if (!inApp) {
       await $.theme.clear()
-      drawnHere = { isDrawn: true, reason: '' }
 
       return
     }
@@ -254,15 +250,12 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const glass = chosen === undefined ? undefined : GLASS[chosen.strength]
     const backdrop = chosen === undefined ? {} : { backdrop: { scene: sceneName(chosen.scene, chosen.strength, c), ...(glass === undefined ? {} : { glass }) } }
     // A build that doesn't take a style or a backdrop throws: step down to what it takes.
-    const set = await $.theme
+    await $.theme
       .set({ colors: theme, ...(styled ? { style } : {}), ...backdrop })
       .catch(() => $.theme.set({ colors: theme, ...backdrop }))
       .catch(() => $.theme.set({ colors: theme }))
-    // Where the look draws, kept so /peacock can say why nothing shows.
-    drawnHere = { isDrawn: set.isDrawn, reason: set.isDrawn ? '' : set.reason }
   } catch (error) {
     $.ui.log(`peacock: color not set: ${String(error)}`)
-    drawnHere = { isDrawn: false, reason: String(error) }
   }
 }
 
@@ -332,7 +325,6 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const lit = await savedPlaces($)
   const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
-  const where = drawnHere
   const lines = [
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}`,
     `- Icon: ${current.isPlain ? 'none set' : current.glyph}`,
@@ -340,7 +332,6 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
     ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
-    ...(where?.isDrawn === false ? [`- Not drawn here: ${where.reason ?? 'no app that draws it is attached'}`] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
     `- Places off: ${dark.length === 0 ? 'none' : dark.join(', ')}`,
     // Said only when the backdrop is on.
@@ -434,16 +425,13 @@ export const register: Register = on => {
     const saved = ((await $.store.get(key)) ?? {}) as Saved
 
     if (verb === '') {
-      const where = drawnHere
       if (await isOff($)) {
         return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${current.glyph} ${project}, color ${current.color}.`}\n\n${HELP}` }
       }
       if (current.isPlain) {
         return { text: `${project} has no color yet. Set one with /peacock <name>, /peacock pick or /peacock surprise. To give every project a color without asking, use /peacock auto on.\n\n${HELP}` }
       }
-      const drawn = where?.isDrawn === false ? ` The color is not drawn here: ${where.reason ?? 'no app that draws it is attached'}.` : ''
-
-      return { text: `${current.glyph} ${project}: color ${current.color}.${drawn}\n\n${HELP}` }
+      return { text: `${current.glyph} ${project}: color ${current.color}.\n\n${HELP}` }
     }
 
     if (verb === 'status') {

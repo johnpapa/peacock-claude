@@ -1,18 +1,18 @@
 <img src=".claude-plugin/icon.png" alt="Peacock for Claude icon: a fan of colored feathers" width="96" align="right">
 
-# Peacock
+# Peacock for Claude
 
-Tell your Claude sessions apart. Peacock is a [mod](https://code.claude.com/docs/en/plugins/mods/overview) for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
+Tell your Claude sessions apart. Peacock for Claude is a [mod](https://code.claude.com/docs/en/plugins/mods/overview) for Claude Code that gives every project a color, an icon and a name you can spot at a glance, and shows what each session is doing.
 
 | Dark | Light |
 | --- | --- |
-| ![Five Claude sessions in dark mode, each with its own Peacock color and icon: cyan, red, green, amber and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
+| ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, amber and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
 
-## Why Peacock
+## Why Peacock for Claude
 
 Run a few Claude Code sessions at once and they all look the same. You flip between windows trying to remember which one is the API, which is the docs site, and which one stopped ten minutes ago to ask you something.
 
-Peacock fixes that with color. Each project gets its own color and icon, and the band above the prompt says whether that session is working, idle or waiting on you. So you glance over, see the red session needs an answer while the green one is still busy, and go straight to the right one. The board does the same for every open session in one list.
+Peacock for Claude fixes that with color. Each project gets its own color and icon, and the band above the prompt says whether that session is working, idle or waiting on you. So you glance over, see the red session needs an answer while the green one is still busy, and go straight to the right one. The board does the same for every open session in one list.
 
 The idea is proven. Peacock for VS Code does this for editor windows and has more than 4.5 million installs, because developers want to tell their workspaces apart at a glance. Claude Code users are asking for the same thing:
 
@@ -23,14 +23,14 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 
 > **Peacock for Claude is not Peacock for VS Code.** They are separate products by the same author, John Papa, built on the same idea: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. Neither needs the other.
 >
-> Peacock is an independent project. It is not affiliated with or endorsed by Anthropic.
+> Peacock for Claude is an independent project. It is not affiliated with or endorsed by Anthropic.
 
 ## What it does
 
 - **A band above the prompt** with the project's icon, its name, and whether the session is working, idle, or needs you (and what for).
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
-- **A board** (`/peacock board`) listing every open session that runs Peacock, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
+- **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
 - **Your own choices**, remembered per project across sessions.
 
 ## Install
@@ -49,11 +49,11 @@ claude plugin install peacock --marketplace johnpapa/peacock-claude
 
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `johnpapa/peacock-claude`, then Add plugin.
 
-While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock has no hook on tool calls: it draws its band and panels, answers its own `/peacock` command, and notes when a session starts, ends or changes status. The code is in [`hooks/register.tsx`](hooks/register.tsx).
+While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock for Claude has no hook on tool calls: it draws its band and panels, answers its own `/peacock` command, and notes when a session starts, ends or changes status. The code is in [`hooks/register.tsx`](hooks/register.tsx).
 
 ## First steps
 
-Nothing changes when you install Peacock: a project has no color until you give it one. In any session, pick one of these:
+Nothing changes when you install Peacock for Claude: a project has no color until you give it one. In any session, pick one of these:
 
 | To | Type |
 | --- | --- |
@@ -65,7 +65,7 @@ Then `/peacock` lists everything else.
 
 ## Update
 
-Peacock does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
+Peacock for Claude does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
 
 ```bash
 claude plugin marketplace update peacock-claude
@@ -77,7 +77,7 @@ claude plugin update peacock@peacock-claude
 
 Then restart Claude Code, or run `/reload-plugins` in a session that is already open.
 
-An update arrives only when Peacock's version number goes up, so if the command says Peacock is already at the latest version, there is nothing new to get. To see which version you have:
+An update arrives only when Peacock for Claude's version number goes up, so if the command says Peacock for Claude is already at the latest version, there is nothing new to get. To see which version you have:
 
 ```bash
 claude plugin list
@@ -91,7 +91,7 @@ From a shell:
 claude plugin uninstall peacock@peacock-claude
 ```
 
-Claude then looks as it did before. To also delete the colors and favorites Peacock saved, run `/peacock clear all` before you uninstall.
+Claude then looks as it did before. To also delete the colors and favorites Peacock for Claude saved, run `/peacock clear all` before you uninstall.
 
 ## Commands
 
@@ -104,7 +104,7 @@ A command that changes something says what it did and then shows the status, the
 | **See what is set** | |
 | `/peacock` | Shows this project's icon and color, then every command |
 | `/peacock help` | Lists every command |
-| `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock is paused, and which places are on. [See it](#status) |
+| `/peacock status` | Shows what is set right now: this project's color and icon, whether Peacock for Claude is paused, and which places are on. [See it](#status) |
 | **Color** | |
 | `/peacock color <name or #hex>` | Sets the color to a [built-in color](#colors) by name, or to any six-digit hex: `/peacock color blue`, `/peacock color #b5179e` |
 | `/peacock <name or #hex>` | The same, shorter: `/peacock blue` |
@@ -133,10 +133,10 @@ A command that changes something says what it did and then shows the status, the
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
 | **Turn off and undo** | |
-| `/peacock pause` | No Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept |
+| `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
 | `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
-| `/peacock clear all` | Deletes everything Peacock has saved, in every project, and leaves Peacock paused. Asks first |
+| `/peacock clear all` | Deletes everything Peacock for Claude has saved, in every project, and leaves Peacock for Claude paused. Asks first |
 
 ### Status
 
@@ -148,7 +148,7 @@ A command that changes something says what it did and then shows the status, the
 
 `/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold.
 
-![The Peacock board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png)
+![The Peacock for Claude board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png)
 
 ## When a change shows
 
@@ -161,20 +161,20 @@ Three ways back:
 | You want | Type | What is kept |
 | --- | --- | --- |
 | Claude's own look in every project | `/peacock pause` | Everything. `/peacock resume` brings it back |
-| This project back to the color and icon Peacock picks | `/peacock clear` | Your places and favorites, and every other project |
-| A clean slate, as if Peacock had never been used | `/peacock clear all` | Nothing |
+| This project back to the color and icon Peacock for Claude picks | `/peacock clear` | Your places and favorites, and every other project |
+| A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Nothing |
 
-`/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock running.
+`/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock for Claude running.
 
-Peacock asks "are you sure?" before anything is deleted: `/peacock clear`, `/peacock clear all` and `/peacock favorite remove <name>`.
+Peacock for Claude asks "are you sure?" before anything is deleted: `/peacock clear`, `/peacock clear all` and `/peacock favorite remove <name>`.
 
 ## Colors
 
-Peacock has twelve colors built in. Type the name, or give any six-digit hex such as `/peacock #b5179e`.
+Peacock for Claude has twelve colors built in. Type the name, or give any six-digit hex such as `/peacock #b5179e`.
 
 Or run `/peacock pick` and click one in the side panel:
 
-![The Peacock color list in the side panel, with cyan ticked](docs/screenshots/dark-pick.png)
+![The Peacock for Claude color list in the side panel, with cyan ticked](docs/screenshots/dark-pick.png)
 
 These are the twelve colors you can choose from, with the command to type for each and its exact value:
 
@@ -197,7 +197,7 @@ With `/peacock auto on`, a project with no color chosen gets one of these automa
 
 ## Places
 
-A place is a part of the app where Peacock can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`.
+A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`.
 
 | Place | What gets the color | Default |
 | --- | --- | --- |
@@ -226,7 +226,7 @@ Here is one session with every place on except `page`, in dark mode and light mo
 
 | Dark | Light |
 | --- | --- |
-| ![A Claude session in dark mode with a cyan Peacock color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
+| ![A Claude session in dark mode with a cyan Peacock for Claude color](docs/screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](docs/screenshots/light-hyrox-predictor.png) |
 
 ### Backdrop
 
@@ -247,7 +247,7 @@ It is off to begin with. Pick a scene to turn it on:
 
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
-A backdrop replaces any theme's own backdrop for the session, the same way Peacock's colors replace a theme's colors.
+A backdrop replaces any theme's own backdrop for the session, the same way Peacock for Claude's colors replace a theme's colors.
 
 **`page` or `backdrop`?** Both sit behind the conversation, and they work together:
 
@@ -258,19 +258,19 @@ With both on, the backdrop covers the page's tint behind the conversation. Pick 
 
 ## Exact colors
 
-Peacock shows the color you chose, not a shade of it. The icon above the message box and the accent's fill (switches, buttons) are always the exact value. Accent text (links, slash commands) is the exact value too wherever it can still be read. Claude Code drops a whole look whose text falls under 3:1 against the page, so for a color too light or too dark for that, such as a pale yellow on a light page, the text alone takes the nearest readable shade.
+Peacock for Claude shows the color you chose, not a shade of it. The icon above the message box and the accent's fill (switches, buttons) are always the exact value. Accent text (links, slash commands) is the exact value too wherever it can still be read. Claude Code drops a whole look whose text falls under 3:1 against the page, so for a color too light or too dark for that, such as a pale yellow on a light page, the text alone takes the nearest readable shade.
 
 ## Limits
 
-- The app draws colored words only when they are readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` and `tools` are the two places where Peacock does not always use your exact color: where your color would not pass, they take a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Every other place uses your exact color.
+- The app draws colored words only when they are readable enough on the page, in light mode and in dark mode separately, and that bar is high. So `headings` and `tools` are the two places where Peacock for Claude does not always use your exact color: where your color would not pass, they take a lighter or darker shade of it. Scarlet headings are a darker scarlet in light mode, for example, while blue ones are your blue. Every other place uses your exact color.
 - Everything draws in the desktop app. The terminal and VS Code draw the same smaller set: the band with its colored outline, and the project's color in headings, the color dot and the icon. The backdrop and most other places show only in the desktop app.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
 - Permission prompts keep the app's own look.
 - The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit at the sides; closing the sidebar or widening the window brings them back. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
-- The board lists only sessions that have Peacock loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
-- Peacock can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
+- The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
+- Peacock for Claude can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
 - A row on the board can't switch you to that session.
 
 ## Develop
@@ -294,9 +294,9 @@ The logic is in `hooks/register.tsx`, and the automatic colors and icons are in 
 - **A bug or an idea:** open an [issue](https://github.com/johnpapa/peacock-claude/issues).
 - **What changed in each version:** see [Releases](https://github.com/johnpapa/peacock-claude/releases).
 
-## What Peacock runs
+## What Peacock for Claude runs
 
-Peacock is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing and sends nothing anywhere. It does these things, and nothing else:
+Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing and sends nothing anywhere. It does these things, and nothing else:
 
 - **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
 - **One command of its own, run for you.** After you pick a color from `/peacock pick`, it runs `/peacock status` once, so you see the result as if you had typed it.
@@ -306,12 +306,12 @@ Peacock is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It 
 
 ## Privacy
 
-Peacock sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
+Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
 
-- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, and whether Peacock is paused.
+- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, and whether Peacock for Claude is paused.
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
-`/peacock clear all` deletes everything Peacock has saved.
+`/peacock clear all` deletes everything Peacock for Claude has saved.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 

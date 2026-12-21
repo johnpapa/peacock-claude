@@ -4,8 +4,13 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- `/peacock status` no longer says "Not drawn here" in the terminal and VS Code, where the colors do draw.
+
 ### Docs
 
+- The README calls the mod Peacock for Claude throughout, keeping the app's own labels such as **Peacock on**.
 - Two README pictures saved again with the same pixels, so the plugin directory's scan no longer reads their compressed bytes as a download-and-run command.
 - Limits: the terminal and VS Code draw the same set, the band and the project's color in headings, the dot and the icon, not only the band.
 - The backdrop shows in the desktop app only; the mobile app draws none of Peacock for Claude yet. ([#8](https://github.com/johnpapa/peacock-claude/issues/8))
