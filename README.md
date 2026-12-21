@@ -41,6 +41,8 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 | Terminal and VS Code | Some: the band with its colored outline, and the color in headings, the color dot and the icon. In the terminal, also a colored bar beside your messages, and the `beside` marker |
 | Mobile app | Nothing yet. Commands run, and their replies show as plain text ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 
+![Claude Code in the terminal with a purple Peacock for Claude color: the status title, a purple bar beside your message, the band with its purple outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
+
 See [Limits](#limits) for the details.
 
 ## Install

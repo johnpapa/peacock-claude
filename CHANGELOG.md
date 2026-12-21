@@ -14,6 +14,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
+- Where it works shows a screenshot of Claude Code in the terminal.
 - `beside` shows in the terminal's normal layout too, not only full-screen.
 - Colors says in plain words that the built-in colors are easy to see in both modes, and that a hex color is used as typed, with colored words darkened or lightened when they would be hard to read.
 - Exact colors is now How your color shows, and says plainly which places always use your exact color and which words take a shade to stay readable.
