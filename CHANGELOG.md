@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.4.1, 2026-12-21
+
 ### Fixed
 
 - `/peacock status` no longer says "Not drawn here" in the terminal and VS Code, where the colors do draw.
