@@ -8,16 +8,6 @@ Tell your Claude sessions apart. Peacock for Claude is a [mod](https://code.clau
 | --- | --- |
 | ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, amber and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
 
-## Where it works
-
-| Where you run Claude Code | What you get |
-| --- | --- |
-| Desktop app | Everything: colors, band, board and backdrop |
-| Terminal and VS Code | Some: the band with its colored outline, and the color in headings, the color dot and the icon |
-| Mobile app | Nothing yet. Commands run, and their replies show as plain text ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
-
-See [Limits](#limits) for the details.
-
 ## Why Peacock for Claude
 
 Run a few Claude Code sessions at once and they all look the same. You flip between windows trying to remember which one is the API, which is the docs site, and which one stopped ten minutes ago to ask you something.
@@ -42,6 +32,16 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
 - **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
 - **Your own choices**, remembered per project across sessions.
+
+## Where it works
+
+| Where you run Claude Code | What you get |
+| --- | --- |
+| Desktop app | Everything: colors, band, board and backdrop |
+| Terminal and VS Code | Some: the band with its colored outline, and the color in headings, the color dot and the icon |
+| Mobile app | Nothing yet. Commands run, and their replies show as plain text ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
+
+See [Limits](#limits) for the details.
 
 ## Install
 
