@@ -4,6 +4,12 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Docs
+
+- Install says which Claude Code version Peacock for Claude needs, 2.1.333 or later, and how to update.
+- Install says that searching the plugin directory won't find Peacock for Claude yet, so add it from this repository. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
+- A Troubleshooting section in the README, for when `/peacock` is not recognized.
+
 ## v0.4.2, 2026-12-21
 
 ### Added
