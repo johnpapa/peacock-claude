@@ -16,4 +16,4 @@ The latest version on the `main` branch. Update Peacock before reporting, in cas
 
 ## What Peacock can and can't do
 
-Peacock reads the project's folder path and the session's status, saves its own settings on your machine, and draws colors. It does not read or write your files, run programs, use the network, or act on Claude's tool calls. It has no dependencies. See [Privacy](README.md#privacy) for what it saves.
+Peacock reads the project's folder path and the session's status, saves its own settings on your machine, and draws colors. It does not read or write your files, run programs, use the network, or act on Claude's tool calls, other than calls to its own `peacock` tool. It has no dependencies. See [Privacy](README.md#privacy) for what it saves.

@@ -35,8 +35,9 @@ const tick = async (): Promise<void> => {
 // Every pane the mod closed.
 const closed: string[] = []
 
-// Every tool the mod listed for Claude, by the name it gave.
-const tools: string[] = []
+// Every tool the mod listed for Claude, newest last, and whether this session refuses tools from mods.
+const tools: { name: string; description: string }[] = []
+let refusesTools = false
 
 // Each hook here stands for the engine beneath the mod.
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
@@ -106,7 +107,10 @@ const engine = (on: TestOn) => {
   })
   on('store.keys', () => ({ value: [...store.keys()] }))
   on('tool.register', (_, e) => {
-    tools.push((e as { name: string }).name)
+    if (refusesTools) {
+      throw new Error('this session takes no tools')
+    }
+    tools.push(e as never)
 
     return { value: { tool: `mcp__peacock__${(e as { name: string }).name}` } }
   })
@@ -902,49 +906,126 @@ test('the board groups sessions: Peacock on, then Peacock off', async ($, on) =>
   await paused.unmount()
 })
 
-test('/peacock ask lets Claude run Peacock, and is off to begin with', async ($, on) => {
+// What Claude's tool answers, as text, for the words after /peacock.
+type Caller = { tool: { call: (e: never) => Promise<unknown> } }
+const claudeRuns = async ($: Caller, args: string): Promise<string> => JSON.stringify(await $.tool.call({ tool: 'mcp__peacock__peacock', args } as never))
+
+test('Claude can run Peacock for Claude from plain words, and it is on to begin with', async ($, on) => {
   const store = engine(on)
   tools.length = 0
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
-  // Off to begin with: no tool for Claude, and the status says nothing about it.
-  expect(tools).toEqual([])
-  expect((await $.command.run(typed('ask'))).text).toMatch(/can't run Peacock/)
-  expect((await $.command.run(typed('status'))).text).not.toMatch(/Claude can run Peacock/)
-
-  const said = await $.command.run(typed('ask on'))
-  expect(said.text).toMatch(/Claude can now run Peacock/)
-  expect(said.text).toMatch(/Claude can run Peacock: on/)
-  expect(store.get('ask')).toBe(true)
-  expect(tools).toEqual(['peacock'])
+  // On to begin with, with nothing saved and nothing said in the status.
+  expect(tools.map(tool => tool.name)).toEqual(['peacock'])
+  expect(tools[0]!.description).toContain('backdrop <scene>')
+  expect(tools[0]!.description).not.toMatch(/clear all|peacock ask/)
+  expect(store.has('ask')).toBe(false)
+  expect((await $.command.run(typed('ask'))).text).toMatch(/plain words is on/)
+  expect((await $.command.run(typed('status'))).text).not.toMatch(/Ask Claude/)
 
   // Claude asks for a color and an icon, as the person would type them.
-  const colored = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'color teal' } as never)
-  expect(String((colored as { result: unknown }).result)).toMatch(/notes-web is now teal/)
-  await $.tool.call({ tool: 'mcp__peacock__peacock', args: '/peacock icon 🚀' } as never)
+  expect(await claudeRuns($, 'color teal')).toMatch(/notes-web is now teal/)
+  await claudeRuns($, '/peacock icon 🚀')
   expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', glyph: '🚀' })
 
   // Kept for the person: Claude can't wipe everything or turn its own access on or off.
   store.set('favorites', { work: '#2f6fd0' })
-  const wipe = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'clear all' } as never)
-  expect(JSON.stringify(wipe)).toMatch(/Only the person can run \/peacock clear all/)
+  expect(await claudeRuns($, 'clear all')).toMatch(/Only the person can run/)
   expect(store.get('favorites')).toEqual({ work: '#2f6fd0' })
-  const self = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'ask off' } as never)
-  expect(JSON.stringify(self)).toMatch(/Only the person can run \/peacock ask/)
-  expect(store.get('ask')).toBe(true)
-
-  // Off again: the tool refuses, and the choices made through it are kept.
-  await $.command.run(typed('ask off'))
-  expect(store.get('ask')).toBe(false)
-  const refused = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'color blue' } as never)
-  expect(JSON.stringify(refused)).toMatch(/peacock ask on/)
-  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', glyph: '🚀' })
+  expect(await claudeRuns($, 'ask off')).toMatch(/Only the person can run/)
+  expect(store.has('ask')).toBe(false)
 })
 
-test('Claude\'s tool is listed at start when ask was turned on before', async ($, on) => {
-  engine(on).set('ask', true)
+test('asking in plain words while ask is off offers to turn it on', async ($, on) => {
+  const store = engine(on)
   tools.length = 0
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
-  expect(tools).toEqual(['peacock'])
+  // Off: the tool stays, in one short line, and the status says so.
+  const said = await $.command.run(typed('ask off'))
+  expect(said.text).toMatch(/Claude can no longer run Peacock for Claude/)
+  expect(said.text).toMatch(/- Ask Claude: off/)
+  expect(tools).toHaveLength(2)
+  expect(tools[1]!.description).not.toContain('\n')
+  expect(tools[1]!.description.length).toBeLessThan(300)
+
+  try {
+    // Claude can't turn it on by itself, and that asks nothing.
+    asks.length = 0
+    expect(await claudeRuns($, 'ask on')).toMatch(/Only the person can run/)
+    expect(asks).toEqual([])
+
+    // No: nothing changes, and it stays off.
+    saysYes = false
+    expect(await claudeRuns($, 'color teal')).toMatch(/Nothing was changed/)
+    expect(asks).toHaveLength(1)
+    expect(store.get('ask')).toBe(false)
+    expect(store.has('look:/work/notes-web')).toBe(false)
+  } finally {
+    saysYes = true
+  }
+
+  // Yes: two changes asked for together get one question, and both are made.
+  asks.length = 0
+  const [color] = await Promise.all([claudeRuns($, 'color teal'), claudeRuns($, 'backdrop firefly')])
+  expect(asks).toHaveLength(1)
+  expect(color).toMatch(/notes-web is now teal/)
+  expect(store.get('ask')).toBe(true)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', scene: 'firefly', strength: 'soft' })
+  expect(tools.at(-1)!.description).toContain('backdrop <scene>')
+
+  // On now, so the next one just runs.
+  await claudeRuns($, 'color blue')
+  expect(asks).toHaveLength(1)
+})
+
+test('ask turned off before stays off at start, and through clear all', async ($, on) => {
+  const store = engine(on)
+  store.set('ask', false)
+  tools.length = 0
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect(tools).toHaveLength(1)
+  expect(tools[0]!.description).toContain('It is off')
+
+  await $.command.run(typed('clear all'))
+  expect(store.get('ask')).toBe(false)
+})
+
+test('a session that takes no tools from mods still gets its colors', async ($, on) => {
+  engine(on).set('look:/work/notes-web', { color: '#0a7c74' })
+  painted.length = 0
+  refusesTools = true
+  try {
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+    expect(painted.at(-1)).not.toBeNull()
+    expect(painted).not.toHaveLength(0)
+    expect((await $.command.run(typed('blue'))).text).toMatch(/notes-web is now blue/)
+  } finally {
+    refusesTools = false
+  }
+})
+
+test('saving over a favorite asks first, typed or from Claude', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+  asks.length = 0
+  await $.command.run(typed('favorite save work'))
+  // The same color again replaces nothing, so it asks nothing.
+  await $.command.run(typed('favorite save work'))
+  expect(asks).toEqual([])
+  await $.command.run(typed('blue'))
+
+  try {
+    saysYes = false
+    expect((await $.command.run(typed('favorite save work'))).text).toMatch(/Nothing was saved. "work" is still #0a7c74/)
+    expect(await claudeRuns($, 'favorite save work')).toMatch(/Nothing was saved/)
+    expect(asks).toHaveLength(2)
+    expect(store.get('favorites')).toEqual({ work: '#0a7c74' })
+  } finally {
+    saysYes = true
+  }
+
+  expect(await claudeRuns($, 'favorite save work')).toMatch(/Saved/)
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue })
 })

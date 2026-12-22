@@ -55,7 +55,7 @@ const NEXT: Record<string, string> = {
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
   board: 'every open session',
-  ask: 'let Claude run Peacock when you ask in plain words',
+  ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
   clear: "forget this project's color and icon",
@@ -92,9 +92,9 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock favorite remove <name>', 'delete a saved color'],
   ]],
   ['Ask Claude', [
-    ['/peacock ask on', 'let Claude run Peacock for you when you ask in plain words, such as "make this teal with a rocket icon". Off to begin with'],
-    ['/peacock ask off', 'Claude can no longer change Peacock'],
-    ['/peacock ask', 'whether Claude can run Peacock'],
+    ['/peacock ask on', 'let Claude run these for you when you ask in plain words, such as "make this teal with a rocket icon". On to begin with'],
+    ['/peacock ask off', 'Claude has to ask you to turn it back on first'],
+    ['/peacock ask', 'whether it is on'],
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
@@ -179,49 +179,38 @@ async function isOff($: EngineInterface): Promise<boolean> {
   return (await $.store.get('off')) === true
 }
 
-// Whether Claude may run Peacock for the person, from a request in plain words. Off unless they turn it on. Saved under 'ask'.
+// Whether Claude may run Peacock for Claude when asked in plain words. On unless the person turns it off. Saved under 'ask'.
 async function isAsk($: EngineInterface): Promise<boolean> {
-  return (await $.store.get('ask')) === true
+  return (await $.store.get('ask')) !== false
 }
 
-// The tool Claude calls to run Peacock: listed only while /peacock ask is on.
-const TOOL = 'mcp__peacock__peacock'
-const TOOL_DESCRIPTION = `Run Peacock for Claude for the person: the same as them typing /peacock followed by args. Use it when they ask in plain words to change this project's color, icon, backdrop or where the color shows, to save or use a favorite color, or to see the status or the board. The answer is what the command said, with the status after a change: tell the person what changed.
+// What Claude reads about its tool. It rides on every request, so it is the commands and their choices only, and one line while ask is off.
+const TOOL_ON = `Runs one Peacock for Claude command when the person asks in plain words to change or see this project's color, icon or backdrop, their favorites or the board. Several changes: one call each, in order. Then tell them what changed.
 
-Translate the request into the words after /peacock and pass them as args, one command per call. Several changes: one call each, in order.
+Commands: ${GROUPS.filter(([title]) => title !== 'Places' && title !== 'Ask Claude').flatMap(([, rows]) => rows.map(([command]) => command)).filter(command => command !== '/peacock clear all').join('; ')}
+Colors: ${Object.keys(COLORS).join(', ')}
+Places: ${Object.keys(PLACES).join(', ')}
+Scenes: ${Object.keys(SCENES).join(', ')}
+Levels: ${Object.keys(STRENGTHS).join(', ')}`
+const TOOL_OFF = 'Changes this project\'s Peacock for Claude color, icon or backdrop when the person asks in plain words. It is off: a call asks them to turn it on, then runs. Make one call and wait for its answer.'
 
-- color <name or #hex>: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e
-- surprise: a random color. pick: a list of colors to click
-- icon <one or two characters>, such as icon ★ or icon 🚀. icon reset drops it
-- show <place...> / hide <place...>: ${Object.keys(PLACES).join(', ')}
-- backdrop <scene> [strength]: scenes ${Object.keys(SCENES).join(', ')}; strengths ${Object.keys(STRENGTHS).join(', ')}. backdrop strength <level>. hide backdrop turns it off
-- favorites; favorite <name>; favorite save <name>; favorite remove <name>
-- auto on / auto off; pause / resume; status; board; help
-- clear: forget this project's color and icon. Peacock asks the person first
+// Which description this session lists. Listing the tool again under the same name replaces it.
+let listed: string | undefined
 
-Not through this tool: clear all, and ask on or off. Those are for the person to type.`
+async function listTool($: EngineInterface): Promise<void> {
+  const description = (await isAsk($)) ? TOOL_ON : TOOL_OFF
 
-// The registered tool, while it is listed in this session.
-let offered: { dispose: () => Promise<void> } | undefined
-
-// List the tool when /peacock ask is on, and take it away when it is off. Safe to call again with the same answer.
-async function offerTool($: EngineInterface, wanted: boolean): Promise<void> {
-  if (wanted && offered === undefined) {
-    offered = await $.tool.register({
-      name: 'peacock',
-      description: TOOL_DESCRIPTION,
-      isDeferred: false,
-      inputSchema: {
-        type: 'object',
-        properties: { args: { type: 'string', description: 'The words after /peacock, such as "backdrop aurora bold" or "color teal"' } },
-        required: ['args'],
-      },
-    })
-  } else if (!wanted && offered !== undefined) {
-    const going = offered
-    offered = undefined
-    await going.dispose().catch(() => undefined)
+  if (description === listed) {
+    return
   }
+  listed = description
+  // Some sessions take no tools from mods: the colors and the typed commands work without it.
+  await $.tool.register({
+    name: 'peacock',
+    description,
+    isDeferred: false,
+    inputSchema: { type: 'object', properties: { args: { type: 'string', description: 'The words after /peacock, such as "color teal" or "backdrop aurora bold"' } }, required: ['args'] },
+  }).catch(() => undefined)
 }
 
 // The places in use now: none while Peacock is paused, which leaves the app looking as it did before Peacock.
@@ -376,7 +365,7 @@ async function apply($: EngineInterface): Promise<Look> {
 
 // Every beat: pick up a color, icon, place or on/off change made in another session, then check in.
 async function sync($: EngineInterface): Promise<void> {
-  await offerTool($, await isAsk($))
+  await listTool($)
   if ((await signature($, await resolveLook($))) !== drawn) {
     await apply($)
     await $.ui.invalidate('ui.render')
@@ -400,8 +389,8 @@ async function statusBlock($: EngineInterface): Promise<string> {
     `- Icon: ${current.isPlain ? 'none set' : current.glyph}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
-    // Said only when it is on: off is how Peacock starts.
-    ...((await isAsk($)) ? ['- Claude can run Peacock: on; /peacock ask off turns it off'] : []),
+    // Said only when it is off: on is how it starts.
+    ...((await isAsk($)) ? [] : ['- Ask Claude: off; /peacock ask on turns it on']),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
     ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
@@ -420,7 +409,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => ({ text: `${did}\n\n${await statusBlock($)}` })
 
-// Everything /peacock does, by the words after it: the command runs it, and so does Claude's tool while /peacock ask is on.
+// Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
   // A bare color works too: /peacock blue is /peacock color blue.
@@ -486,16 +475,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if (verb === 'ask') {
     const word = value.trim().toLowerCase()
 
-    if (word === '') {
-      return { text: (await isAsk($)) ? 'Claude can run Peacock: ask in plain words, such as "make this teal with a rocket icon". /peacock ask off turns it off.' : 'Claude can\'t run Peacock: type the commands yourself. /peacock ask on lets Claude run them when you ask in plain words.' }
-    }
-    if (word !== 'on' && word !== 'off') {
-      return { text: `Peacock doesn't know "ask ${value.trim()}". Use /peacock ask on or /peacock ask off.` }
-    }
-    await $.store.set('ask', word === 'on')
-    await offerTool($, word === 'on')
+    if (word === 'on' || word === 'off') {
+      await $.store.set('ask', word === 'on')
+      await listTool($)
 
-    return done($, word === 'on' ? 'Claude can now run Peacock for you. Ask in plain words, such as "make this teal with a rocket icon" or "switch the backdrop to aurora, bold". /peacock ask off turns it off.' : 'Claude can no longer run Peacock. Your colors and choices are kept.')
+      return done($, word === 'on' ? 'Claude can now run Peacock for Claude when you ask in plain words, such as "make this teal with a rocket icon".' : 'Claude can no longer run Peacock for Claude. If you ask it for a change, you get the choice to turn this back on.')
+    }
+
+    return { text: word === '' ? `Asking Claude in plain words is ${(await isAsk($)) ? 'on. /peacock ask off turns it off.' : 'off. /peacock ask on turns it on.'}` : `Peacock for Claude doesn't know "ask ${value.trim()}". Use /peacock ask on or /peacock ask off.` }
   }
 
   if (verb === 'pause' || verb === 'resume') {
@@ -518,7 +505,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: 'Nothing was cleared.' }
     }
     for (const one of await $.store.keys()) {
-      if (!one.startsWith('session:')) {
+      // Whether Claude may run commands stays as the person set it.
+      if (!one.startsWith('session:') && one !== 'ask') {
         await $.store.delete(one)
       }
     }
@@ -659,6 +647,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
         return { text: 'Nothing was deleted.' }
       }
+      if (first === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
+        return { text: `Nothing was saved. "${name}" is still ${removed}.` }
+      }
       await $.store.set('favorites', first === 'save' ? { ...favorites, [name]: current.color } : others)
 
       return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
@@ -722,8 +713,8 @@ export const register: Register = on => {
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
-    await offerTool($, await isAsk($))
     await apply($)
+    await listTool($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
     return next(e)
@@ -764,7 +755,7 @@ export const register: Register = on => {
         : words.length === 1
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
           : words[0] === 'ask' && words.length === 2
-            ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs Peacock when you ask' : 'only you run Peacock' }))
+            ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
@@ -780,21 +771,30 @@ export const register: Register = on => {
 
   on('command.run', { command: 'peacock' }, ($, e) => runPeacock($, e.args))
 
-  // Claude's tool: the same as the person typing /peacock, but never the commands kept for the person.
-  on('tool.run', { tool: TOOL }, async ($, e) => {
-    if (!(await isAsk($))) {
-      return { deny: 'Claude can\'t run Peacock here: the person turns it on with /peacock ask on.' }
-    }
+  // Claude's calls run one at a time: two changes made at once would each save over the other.
+  let last: Promise<unknown> = Promise.resolve()
+
+  on('tool.run', { tool: 'mcp__peacock__peacock' }, async ($, e) => {
     const args = String((e as { args?: unknown }).args ?? '').trim().replace(/^\/?(peacock|preen)\b\s*/i, '')
-    const [first = '', second = ''] = args.toLowerCase().split(/\s+/)
 
-    if (first === 'ask' || (first === 'clear' && second === 'all')) {
-      return { deny: `Only the person can run /peacock ${first === 'ask' ? 'ask' : 'clear all'}: ask them to type it.` }
+    if (/^(ask|clear\s+all)\b/i.test(args)) {
+      return { deny: 'Only the person can run /peacock ask and /peacock clear all: ask them to type it.' }
     }
-    const { text } = await runPeacock($, args)
+    const turn = last.then(async () => {
+      if (!(await isAsk($))) {
+        if (!(await sure($, 'Let Claude run Peacock for Claude when you ask in plain words? You have this turned off. Yes turns it on in every project and makes the change you asked for.', 'Turn it on'))) {
+          return { deny: 'Nothing was changed: the person has this off and did not turn it on. Don\'t try again unless they ask. They can type /peacock ask on.' }
+        }
+        await $.store.set('ask', true)
+        await listTool($)
+      }
 
-    return { result: text }
-  }).catch(() => ({ deny: 'Peacock could not run that command.' }))
+      return { result: (await runPeacock($, args)).text }
+    })
+    last = turn.catch(() => undefined)
+
+    return turn
+  }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
 
   // The backdrop's scene, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
