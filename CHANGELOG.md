@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.5.0, 2026-12-22
+
 ### Added
 
 - Name Peacock in a request, such as "make Peacock teal with a rocket icon", and Claude runs the command. `/peacock ask off` turns it off. Thanks to [@softchris](https://github.com/softchris). ([#61](https://github.com/johnpapa/peacock-claude/pull/61))
