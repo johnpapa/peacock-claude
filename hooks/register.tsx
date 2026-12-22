@@ -204,9 +204,8 @@ async function listTool($: EngineInterface): Promise<void> {
     return
   }
   listed = description
-  // Not awaited: the app answers only once the session has the tool, which would hold up the start or the command.
   // Some sessions take no tools from mods: the colors and the typed commands work without it.
-  void $.tool.register({
+  await $.tool.register({
     name: 'peacock',
     description,
     isDeferred: false,
@@ -366,7 +365,6 @@ async function apply($: EngineInterface): Promise<Look> {
 
 // Every beat: pick up a color, icon, place or on/off change made in another session, then check in.
 async function sync($: EngineInterface): Promise<void> {
-  await listTool($)
   if ((await signature($, await resolveLook($))) !== drawn) {
     await apply($)
     await $.ui.invalidate('ui.render')
@@ -478,7 +476,6 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
     if (word === 'on' || word === 'off') {
       await $.store.set('ask', word === 'on')
-      await listTool($)
 
       return done($, word === 'on' ? 'Claude can now run Peacock for Claude when you name it, such as "make Peacock teal with a rocket icon".' : 'Claude can no longer run Peacock for Claude. If you ask it for a change, you get the choice to turn this back on.')
     }
@@ -715,7 +712,6 @@ export const register: Register = on => {
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
     await apply($)
-    await listTool($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
     return next(e)
@@ -770,6 +766,14 @@ export const register: Register = on => {
     return { suggestions: [...theirs.suggestions, ...mine] }
   })
 
+  // Claude's tool is listed as each message is sent, in time for that message, so it follows /peacock ask.
+  // Not at session start: with a tool listed there, the desktop app's spinner kept going when the first thing sent was a command.
+  on('prompt.submit', async ($, e, next) => {
+    await listTool($)
+
+    return next(e)
+  })
+
   on('command.run', { command: 'peacock' }, ($, e) => runPeacock($, e.args))
 
   // Claude's calls run one at a time: two changes made at once would each save over the other.
@@ -787,7 +791,6 @@ export const register: Register = on => {
           return { deny: 'Nothing was changed: the person has this off and did not turn it on. Don\'t try again unless they ask. They can type /peacock ask on.' }
         }
         await $.store.set('ask', true)
-        await listTool($)
       }
 
       return { result: (await runPeacock($, args)).text }
