@@ -6,11 +6,11 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
-- Ask in plain words, such as "make this teal with a rocket icon", and Claude runs Peacock for Claude for you. It lists a `peacock` tool that does what typing `/peacock` does, except `clear all` and `ask`, which stay yours to type. On to begin with; `/peacock ask off` turns it off. If you ask while it's off, you get the choice to turn it on. Thanks to [@softchris](https://github.com/softchris). ([#61](https://github.com/johnpapa/peacock-claude/pull/61))
+- Name Peacock in a request, such as "make Peacock teal with a rocket icon", and Claude runs the command. `/peacock ask off` turns it off. Thanks to [@softchris](https://github.com/softchris). ([#61](https://github.com/johnpapa/peacock-claude/pull/61))
 
 ### Changed
 
-- `/peacock favorite save <name>` asks before it replaces a favorite that has another color. ([#61](https://github.com/johnpapa/peacock-claude/pull/61))
+- `/peacock favorite save <name>` asks before it replaces a favorite. ([#62](https://github.com/johnpapa/peacock-claude/pull/62))
 
 ### Docs
 

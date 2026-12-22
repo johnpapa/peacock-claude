@@ -919,6 +919,8 @@ test('Claude can run Peacock for Claude from plain words, and it is on to begin 
   expect(tools.map(tool => tool.name)).toEqual(['peacock'])
   expect(tools[0]!.description).toContain('backdrop <scene>')
   expect(tools[0]!.description).not.toMatch(/clear all|peacock ask/)
+  // It is for requests about Peacock for Claude only.
+  expect(tools[0]!.description).toContain('only when they name Peacock')
   expect(store.has('ask')).toBe(false)
   expect((await $.command.run(typed('ask'))).text).toMatch(/plain words is on/)
   expect((await $.command.run(typed('status'))).text).not.toMatch(/Ask Claude/)
@@ -947,6 +949,7 @@ test('asking in plain words while ask is off offers to turn it on', async ($, on
   expect(said.text).toMatch(/- Ask Claude: off/)
   expect(tools).toHaveLength(2)
   expect(tools[1]!.description).not.toContain('\n')
+  expect(tools[1]!.description).toContain('only when the person names Peacock')
   expect(tools[1]!.description.length).toBeLessThan(300)
 
   try {

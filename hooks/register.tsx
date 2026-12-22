@@ -92,7 +92,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock favorite remove <name>', 'delete a saved color'],
   ]],
   ['Ask Claude', [
-    ['/peacock ask on', 'let Claude run these for you when you ask in plain words, such as "make this teal with a rocket icon". On to begin with'],
+    ['/peacock ask on', 'let Claude run these for you when you name Peacock, such as "make Peacock teal with a rocket icon". On to begin with'],
     ['/peacock ask off', 'Claude has to ask you to turn it back on first'],
     ['/peacock ask', 'whether it is on'],
   ]],
@@ -185,14 +185,14 @@ async function isAsk($: EngineInterface): Promise<boolean> {
 }
 
 // What Claude reads about its tool. It rides on every request, so it is the commands and their choices only, and one line while ask is off.
-const TOOL_ON = `Runs one Peacock for Claude command when the person asks in plain words to change or see this project's color, icon or backdrop, their favorites or the board. Several changes: one call each, in order. Then tell them what changed.
+const TOOL_ON = `Runs one Peacock for Claude command for the person: this project's color, icon and backdrop, their favorites and the board. Use it only when they name Peacock, or are following up on a Peacock for Claude change. "Make this teal" or "show my sessions" alone can mean their own code or something else, so don't use it for those. Several changes: one call each, in order. Then tell them what changed.
 
 Commands: ${GROUPS.filter(([title]) => title !== 'Places' && title !== 'Ask Claude').flatMap(([, rows]) => rows.map(([command]) => command)).filter(command => command !== '/peacock clear all').join('; ')}
 Colors: ${Object.keys(COLORS).join(', ')}
 Places: ${Object.keys(PLACES).join(', ')}
 Scenes: ${Object.keys(SCENES).join(', ')}
 Levels: ${Object.keys(STRENGTHS).join(', ')}`
-const TOOL_OFF = 'Changes this project\'s Peacock for Claude color, icon or backdrop when the person asks in plain words. It is off: a call asks them to turn it on, then runs. Make one call and wait for its answer.'
+const TOOL_OFF = 'Changes this project\'s Peacock for Claude color, icon or backdrop. Use it only when the person names Peacock. It is off: a call asks them to turn it on, then runs. Make one call and wait for its answer.'
 
 // Which description this session lists. Listing the tool again under the same name replaces it.
 let listed: string | undefined
@@ -479,7 +479,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       await $.store.set('ask', word === 'on')
       await listTool($)
 
-      return done($, word === 'on' ? 'Claude can now run Peacock for Claude when you ask in plain words, such as "make this teal with a rocket icon".' : 'Claude can no longer run Peacock for Claude. If you ask it for a change, you get the choice to turn this back on.')
+      return done($, word === 'on' ? 'Claude can now run Peacock for Claude when you name it, such as "make Peacock teal with a rocket icon".' : 'Claude can no longer run Peacock for Claude. If you ask it for a change, you get the choice to turn this back on.')
     }
 
     return { text: word === '' ? `Asking Claude in plain words is ${(await isAsk($)) ? 'on. /peacock ask off turns it off.' : 'off. /peacock ask on turns it on.'}` : `Peacock for Claude doesn't know "ask ${value.trim()}". Use /peacock ask on or /peacock ask off.` }

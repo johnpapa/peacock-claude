@@ -31,7 +31,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
 - **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
-- **Ask in plain words**: say "make this teal with a rocket icon" and Claude runs the `/peacock` commands for you. On to begin with; `/peacock ask off` turns it off. [See how](#ask-claude)
+- **Ask in plain words**: say "make Peacock teal with a rocket icon" and Claude runs the `/peacock` commands for you. On to begin with; `/peacock ask off` turns it off. [See how](#ask-claude)
 - **Your own choices**, remembered per project across sessions.
 
 ## Where it works
@@ -193,28 +193,17 @@ A command that changes something says what it did and then shows the status, the
 
 ### Ask Claude
 
-You don't have to remember the commands. Ask Claude in plain words. Claude works out the `/peacock` command, runs it, and tells you what changed, with the status after it.
-
-It's on to begin with. Claude has a tool named `peacock` that does what typing `/peacock` does, so the result is the same as if you had typed it.
-
-To turn it off in every project, type `/peacock ask off`. If you then ask for a change in plain words, Peacock for Claude asks whether to turn it back on. Say yes, and it turns on and makes the change. Say no, and nothing changes.
+Name Peacock in your request, and Claude runs the command for you:
 
 | You say | Claude runs |
 | --- | --- |
-| "make this project teal" | `/peacock color teal` |
-| "use the rocket as the icon" | `/peacock icon 🚀` |
-| "color my messages and put a border around them" | `/peacock show messages border` |
-| "make the backdrop aurora, bold" | `/peacock backdrop aurora bold` |
-| "use my client work color here" | `/peacock favorite client work` |
-| "turn the colors off for a bit" | `/peacock pause` |
+| "make Peacock teal with a rocket icon" | `/peacock color teal`, then `/peacock icon 🚀` |
+| "use the aurora backdrop in Peacock" | `/peacock backdrop aurora` |
+| "what is set in Peacock right now?" | `/peacock status` |
 
-One request can run more than one command. "Make it purple with a ★ and the cat backdrop" runs `/peacock color purple`, `/peacock icon ★` and `/peacock backdrop cat`, one after another.
+Claude is told to leave requests that don't name Peacock alone: "make this teal" could mean your own code.
 
-Some things stay yours to type:
-
-- **`/peacock clear all`** deletes everything Peacock for Claude saved, in every project. Claude won't run it.
-- **`/peacock ask on` and `/peacock ask off`**: Claude can't turn its own access on or off. Only you can.
-- **`/peacock clear`, `/peacock favorite remove` and replacing a favorite** still ask you first, the same as when you type them.
+It's on to begin with. After `/peacock ask off`, a request like these asks whether to turn it back on. Only you can run `/peacock ask` and `/peacock clear all`.
 
 ## When a change shows
 
