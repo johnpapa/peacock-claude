@@ -31,6 +31,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
 - **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
+- **Ask in plain words**: say "make Peacock teal with a rocket icon" and Claude runs the `/peacock` commands for you. On to begin with; `/peacock ask off` turns it off. [See how](#ask-claude)
 - **Your own choices**, remembered per project across sessions.
 
 ## Where it works
@@ -149,7 +150,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock auto on` | Gives every project a color and icon without asking, worked out from its folder path. Off to begin with |
 | `/peacock auto off` | Only the projects you set have a color |
 | **Favorites** | |
-| `/peacock favorite save <name>` | Saves the current color under a name, for use in any project |
+| `/peacock favorite save <name>` | Saves the current color under a name, for use in any project. Asks before replacing a saved color |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
 | `/peacock favorites` | Lists your saved colors |
@@ -168,6 +169,10 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
+| **Ask Claude** | |
+| `/peacock ask on` | Lets Claude run Peacock for Claude for you when you ask in plain words. On to begin with. [See how](#ask-claude) |
+| `/peacock ask off` | Claude can't run Peacock for Claude unless you say yes to turning it back on. Your colors and choices are kept |
+| `/peacock ask` | Says whether Claude can run Peacock for Claude |
 | **Turn off and undo** | |
 | `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
@@ -186,6 +191,20 @@ A command that changes something says what it did and then shows the status, the
 
 ![The Peacock for Claude board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png)
 
+### Ask Claude
+
+Name Peacock in your request, and Claude runs the command for you:
+
+| You say | Claude runs |
+| --- | --- |
+| "make Peacock teal with a rocket icon" | `/peacock color teal`, then `/peacock icon 🚀` |
+| "use the aurora backdrop in Peacock" | `/peacock backdrop aurora` |
+| "what is set in Peacock right now?" | `/peacock status` |
+
+Claude is told to leave requests that don't name Peacock alone: "make this teal" could mean your own code.
+
+It's on to begin with. After `/peacock ask off`, a request like these asks whether to turn it back on. Only you can run `/peacock ask` and `/peacock clear all`.
+
 ## When a change shows
 
 In the session where you type a command, the change shows right away. Every other open session in the same project picks it up within 15 seconds, and so do other projects after `/peacock pause`, `/peacock resume` or a change of places.
@@ -198,11 +217,11 @@ Three ways back:
 | --- | --- | --- |
 | Claude's own look in every project | `/peacock pause` | Everything. `/peacock resume` brings it back |
 | This project back to the color and icon Peacock for Claude picks | `/peacock clear` | Your places and favorites, and every other project |
-| A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Nothing |
+| A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Only whether you turned [asking Claude](#ask-claude) off |
 
 `/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock for Claude running.
 
-Peacock for Claude asks "are you sure?" before anything is deleted: `/peacock clear`, `/peacock clear all` and `/peacock favorite remove <name>`.
+Peacock for Claude asks "are you sure?" before anything is deleted or replaced: `/peacock clear`, `/peacock clear all`, `/peacock favorite remove <name>`, and `/peacock favorite save <name>` when that name already has another color.
 
 ## Colors
 
@@ -347,6 +366,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 - **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
 - **One command of its own, run for you.** After you pick a color from `/peacock pick`, it runs `/peacock status` once, so you see the result as if you had typed it.
+- **A tool for Claude.** It lists a tool named `peacock` that runs the same code as the `/peacock` command, except `clear all` and `ask`. After `/peacock ask off`, the tool stays listed with a one-line description, and does nothing until you say yes to turning it back on.
 - **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
@@ -355,10 +375,10 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
 
-- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, and whether Peacock for Claude is paused.
+- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
-`/peacock clear all` deletes everything Peacock for Claude has saved.
+`/peacock clear all` deletes all of this except whether Claude can run it.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
