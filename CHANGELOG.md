@@ -4,9 +4,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- Name Peacock in a request, such as "make Peacock teal with a rocket icon", and Claude runs the command. `/peacock ask off` turns it off. Thanks to [@softchris](https://github.com/softchris). ([#61](https://github.com/johnpapa/peacock-claude/pull/61))
+
 ### Changed
 
-- `/peacock status` shows the color and the icon on one line, so it takes less space.
+- `/peacock favorite save <name>` asks before it replaces a favorite. ([#62](https://github.com/johnpapa/peacock-claude/pull/62))
+- `/peacock status` shows the color and the icon on one line, so it takes less space. ([#63](https://github.com/johnpapa/peacock-claude/pull/63))
 
 ### Docs
 

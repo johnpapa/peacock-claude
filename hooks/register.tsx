@@ -11,7 +11,7 @@ import type { Scene, Strength } from './backdrop'
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
-const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'favorites', 'favorite', 'board', 'pause', 'resume', 'clear']
+const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
@@ -55,6 +55,7 @@ const NEXT: Record<string, string> = {
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
   board: 'every open session',
+  ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
   clear: "forget this project's color and icon",
@@ -89,6 +90,11 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock favorite save <name>', 'save the current color under a name'],
     ['/peacock favorite <name>', 'use a saved color in this project'],
     ['/peacock favorite remove <name>', 'delete a saved color'],
+  ]],
+  ['Ask Claude', [
+    ['/peacock ask on', 'let Claude run these for you when you name Peacock, such as "make Peacock teal with a rocket icon". On to begin with'],
+    ['/peacock ask off', 'Claude has to ask you to turn it back on first'],
+    ['/peacock ask', 'whether it is on'],
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
@@ -171,6 +177,40 @@ async function isAuto($: EngineInterface): Promise<boolean> {
 // Whether the person has paused Peacock, which is for every project. Saved under 'off'.
 async function isOff($: EngineInterface): Promise<boolean> {
   return (await $.store.get('off')) === true
+}
+
+// Whether Claude may run Peacock for Claude when asked in plain words. On unless the person turns it off. Saved under 'ask'.
+async function isAsk($: EngineInterface): Promise<boolean> {
+  return (await $.store.get('ask')) !== false
+}
+
+// What Claude reads about its tool. It rides on every request, so it is the commands and their choices only, and one line while ask is off.
+const TOOL_ON = `Runs one Peacock for Claude command for the person: this project's color, icon and backdrop, their favorites and the board. Use it only when they name Peacock, or are following up on a Peacock for Claude change. "Make this teal" or "show my sessions" alone can mean their own code or something else, so don't use it for those. Several changes: one call each, in order. Then tell them what changed.
+
+Commands: ${GROUPS.filter(([title]) => title !== 'Places' && title !== 'Ask Claude').flatMap(([, rows]) => rows.map(([command]) => command)).filter(command => command !== '/peacock clear all').join('; ')}
+Colors: ${Object.keys(COLORS).join(', ')}
+Places: ${Object.keys(PLACES).join(', ')}
+Scenes: ${Object.keys(SCENES).join(', ')}
+Levels: ${Object.keys(STRENGTHS).join(', ')}`
+const TOOL_OFF = 'Changes this project\'s Peacock for Claude color, icon or backdrop. Use it only when the person names Peacock. It is off: a call asks them to turn it on, then runs. Make one call and wait for its answer.'
+
+// Which description this session lists. Listing the tool again under the same name replaces it.
+let listed: string | undefined
+
+async function listTool($: EngineInterface): Promise<void> {
+  const description = (await isAsk($)) ? TOOL_ON : TOOL_OFF
+
+  if (description === listed) {
+    return
+  }
+  listed = description
+  // Some sessions take no tools from mods: the colors and the typed commands work without it.
+  await $.tool.register({
+    name: 'peacock',
+    description,
+    isDeferred: false,
+    inputSchema: { type: 'object', properties: { args: { type: 'string', description: 'The words after /peacock, such as "color teal" or "backdrop aurora bold"' } }, required: ['args'] },
+  }).catch(() => undefined)
 }
 
 // The places in use now: none while Peacock is paused, which leaves the app looking as it did before Peacock.
@@ -349,6 +389,8 @@ async function statusBlock($: EngineInterface): Promise<string> {
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain ? 'none set' : current.glyph}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
+    // Said only when it is off: on is how it starts.
+    ...((await isAsk($)) ? [] : ['- Ask Claude: off; /peacock ask on turns it on']),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
     ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
@@ -367,6 +409,297 @@ async function statusBlock($: EngineInterface): Promise<string> {
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => ({ text: `${did}\n\n${await statusBlock($)}` })
 
+// Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
+async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
+  const words = args.trim().split(/\s+/)
+  // A bare color works too: /peacock blue is /peacock color blue.
+  const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
+  const value = rest.join(' ')
+  const current = (await read($, look)) ?? (await resolveLook($))
+  const key = `look:${current.root}`
+  // The folder's name as it is written in a reply.
+  const project = inReply(current.name)
+  const saved = ((await $.store.get(key)) ?? {}) as Saved
+
+  if (verb === '') {
+    if (await isOff($)) {
+      return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${current.glyph} ${project}, color ${current.color}.`}\n\n${HELP}` }
+    }
+    if (current.isPlain) {
+      return { text: `${project} has no color yet. Set one with /peacock <name>, /peacock pick or /peacock surprise. To give every project a color without asking, use /peacock auto on.\n\n${HELP}` }
+    }
+    return { text: `${current.glyph} ${project}: color ${current.color}.\n\n${HELP}` }
+  }
+
+  if (verb === 'status') {
+    return { text: await statusBlock($) }
+  }
+
+  if (verb === 'help') {
+    return { text: HELP }
+  }
+
+  if (verb === 'board') {
+    await beat($)
+    const opened = await $.ui.open({ id: BOARD, title: 'Peacock', focus: true })
+
+    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
+  }
+
+  if (verb === 'pick') {
+    const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
+
+    return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
+  }
+
+  if (verb === 'off' || verb === 'on') {
+    return { text: `That command is now /peacock ${verb === 'off' ? 'pause' : 'resume'}.` }
+  }
+
+  if (verb === 'auto') {
+    const word = value.trim().toLowerCase()
+
+    if (word === '') {
+      return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, worked out from its folder. /peacock auto off turns them off.' : 'Automatic colors are off: a project has a color only once you set one. /peacock auto on gives every project a color and icon.' }
+    }
+    if (word !== 'on' && word !== 'off') {
+      return { text: `Peacock doesn't know "auto ${value.trim()}". Use /peacock auto on or /peacock auto off.` }
+    }
+    await $.store.set('auto', word === 'on')
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return done($, word === 'on' ? 'Automatic colors are on: every project now has a color and icon, worked out from its folder. The ones you set keep yours.' : 'Automatic colors are off: only the projects you set have a color.')
+  }
+
+  if (verb === 'ask') {
+    const word = value.trim().toLowerCase()
+
+    if (word === 'on' || word === 'off') {
+      await $.store.set('ask', word === 'on')
+
+      return done($, word === 'on' ? 'Claude can now run Peacock for Claude when you name it, such as "make Peacock teal with a rocket icon".' : 'Claude can no longer run Peacock for Claude. If you ask it for a change, you get the choice to turn this back on.')
+    }
+
+    return { text: word === '' ? `Asking Claude in plain words is ${(await isAsk($)) ? 'on. /peacock ask off turns it off.' : 'off. /peacock ask on turns it on.'}` : `Peacock for Claude doesn't know "ask ${value.trim()}". Use /peacock ask on or /peacock ask off.` }
+  }
+
+  if (verb === 'pause' || verb === 'resume') {
+    if (value !== '') {
+      return { text: `Peacock doesn't know "${verb} ${value}". /peacock ${verb} is the whole command, and it covers every project.` }
+    }
+    await $.store.set('off', verb === 'pause')
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : current.isPlain ? `Peacock is back. ${project} has no color set yet.` : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
+  }
+
+  if (verb === 'clear' && value !== '' && value !== 'all') {
+    return { text: `Peacock doesn't know "clear ${value}". Use /peacock clear for this project, or /peacock clear all for every project.` }
+  }
+
+  if (verb === 'clear' && value === 'all') {
+    if (!(await sure($, 'Clear everything Peacock has saved, in every project? That is every color and icon you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
+      return { text: 'Nothing was cleared.' }
+    }
+    for (const one of await $.store.keys()) {
+      // Whether Claude may run commands stays as the person set it.
+      if (!one.startsWith('session:') && one !== 'ask') {
+        await $.store.delete(one)
+      }
+    }
+    await $.store.set('off', true)
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return done($, 'Everything Peacock saved is cleared: every project\'s color and icon, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
+  }
+
+  if (verb === 'clear') {
+    if (saved.color === undefined && saved.glyph === undefined) {
+      return { text: `There is nothing to clear: you have set nothing for ${project}.` }
+    }
+    if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Peacock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
+      return { text: 'Nothing was cleared.' }
+    }
+    await $.store.delete(key)
+    const fresh = await apply($)
+
+    return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${fresh.glyph} ${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
+  }
+
+  if (verb === 'color') {
+    const color = parseColor(value)
+
+    if (color === undefined) {
+      const meant = nearest(value, Object.keys(COLORS))
+
+      return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick lists them all to click.` }
+    }
+    await $.store.set(key, { ...saved, color })
+    await apply($)
+
+    return done($, `${project} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
+  }
+
+  if (verb === 'show' || verb === 'hide') {
+    if (await isOff($)) {
+      return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
+    }
+    const places = await savedPlaces($)
+    const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
+
+    if (rest.length === 0) {
+      return { text: `Where this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.` }
+    }
+    const unknown = rest.filter(word => !isPlace(word.toLowerCase()))
+
+    if (unknown.length > 0) {
+      const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
+
+      return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}.` }
+    }
+    const named = rest.map(word => word.toLowerCase()).filter(isPlace)
+    const next = (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? places.includes(place) || named.includes(place) : places.includes(place) && !named.includes(place)))
+    await $.store.set('places', next)
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.`)
+  }
+
+  if (verb === 'backdrop') {
+    const [first = '', second = '', ...extra] = rest.map(word => word.toLowerCase())
+    const places = await savedPlaces($)
+    const chosen = await readBackdrop($, current.root)
+    const choices = `Scenes: ${Object.keys(SCENES).map(scene => `\`${scene}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
+
+    if (first === '') {
+      const state = places.includes('backdrop') ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.` : `The backdrop is off. /peacock backdrop ${chosen.scene} turns it on.`
+
+      return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
+    }
+    if (await isOff($)) {
+      return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
+    }
+    if (first === 'off') {
+      await $.store.set('places', places.filter(place => place !== 'backdrop'))
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return done($, 'Turned off the backdrop.')
+    }
+    if (first === 'strength') {
+      if (!isStrength(second) || extra.length > 0) {
+        return { text: `Peacock doesn't know the strength "${[second, ...extra].join(' ')}". Use ${Object.keys(STRENGTHS).join(', ')}, such as /peacock backdrop strength medium.` }
+      }
+      await $.store.set(key, { ...saved, strength: second })
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      return done($, places.includes('backdrop') ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. It is off: /peacock backdrop ${chosen.scene} turns it on.`)
+    }
+    // The scene, and a strength after it if given: /peacock backdrop aurora bold.
+    if (!isScene(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
+      const meant = nearest(first, [...Object.keys(SCENES), 'strength', 'off'])
+
+      return { text: `Peacock doesn't know the backdrop "${rest.join(' ')}".${meant === undefined || isScene(first) ? '' : ` Did you mean /peacock backdrop ${meant}?`} ${choices}` }
+    }
+    const strength = isStrength(second) ? second : chosen.strength
+    await $.store.set(key, { ...saved, scene: first, strength })
+    await $.store.set('places', places.includes('backdrop') ? places : [...places, 'backdrop'])
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
+  }
+
+  if (verb === 'surprise') {
+    const color = surpriseColor(current.color)
+    await $.store.set(key, { ...saved, color })
+    await apply($)
+
+    return done($, `Surprise: ${project} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.`)
+  }
+
+  if (verb === 'favorites' || verb === 'favorite') {
+    const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+    const [first = '', ...more] = rest
+    const names = Object.keys(favorites)
+
+    if (verb === 'favorites' || first === '') {
+      return { text: names.length === 0 ? 'No favorites yet. Save this color with /peacock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /peacock favorite <name>.` }
+    }
+
+    if (first === 'save' || first === 'remove') {
+      const name = more.join(' ').toLowerCase()
+
+      if (name === '') {
+        return { text: `Give a name, such as /peacock favorite ${first} client work` }
+      }
+      if (first === 'save' && current.isPlain) {
+        return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
+      }
+      const removed = own(favorites, name) ? favorites[name] : undefined
+      const others = Object.fromEntries(Object.entries(favorites).filter(([saved]) => saved !== name))
+      if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
+        return { text: 'Nothing was deleted.' }
+      }
+      if (first === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
+        return { text: `Nothing was saved. "${name}" is still ${removed}.` }
+      }
+      await $.store.set('favorites', first === 'save' ? { ...favorites, [name]: current.color } : others)
+
+      return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
+    }
+    const name = rest.join(' ').toLowerCase()
+    const color = own(favorites, name) ? parseColor(favorites[name] ?? '') : undefined
+
+    if (color === undefined) {
+      return { text: `No favorite named "${name}". ${names.length === 0 ? 'Save one with /peacock favorite save <name>.' : `You have: ${names.join(', ')}.`}` }
+    }
+    await $.store.set(key, { ...saved, color })
+    await apply($)
+
+    return done($, `${project} now uses "${name}" (${color}).`)
+  }
+
+  if (verb === 'icon' && value.trim().toLowerCase() === 'reset') {
+    // Only the icon goes back: the color the person chose stays.
+    const { glyph: _dropped, ...kept } = saved
+
+    if (Object.keys(kept).length === 0) {
+      await $.store.delete(key)
+    } else {
+      await $.store.set(key, kept)
+    }
+    const fresh = await apply($)
+
+    return done($, fresh.isPlain ? `${inReply(fresh.name)} has no icon or color set now.` : `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
+  }
+
+  if (verb === 'icon') {
+    const glyph = parseGlyph(value)
+
+    if (glyph === undefined) {
+      return { text: 'Give one character, such as /peacock icon ★' }
+    }
+    await $.store.set(key, { ...saved, glyph })
+    await apply($)
+
+    return done($, `${project} now shows ${glyph}.`)
+  }
+
+  const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
+
+  if (meant !== undefined) {
+    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${[meant, ...rest].join(' ')}? /peacock help lists every command.` }
+  }
+
+  return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
@@ -374,8 +707,8 @@ export const register: Register = on => {
     await $.command.register({
       name: 'peacock',
       aliases: ['preen'],
-      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, backdrop, icon, board, pause, resume, clear',
-      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | backdrop | icon | board | pause | resume | clear]',
+      description: 'Color and icon for this project (/preen for short). Next word: help, status, color, pick, surprise, auto, favorite, show, hide, backdrop, icon, board, ask, pause, resume, clear',
+      argumentHint: '[help | status | color | pick | surprise | auto | favorite | show | hide | backdrop | icon | board | ask | pause | resume | clear]',
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
@@ -419,6 +752,8 @@ export const register: Register = on => {
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
+          : words[0] === 'ask' && words.length === 2
+            ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
@@ -432,279 +767,39 @@ export const register: Register = on => {
     return { suggestions: [...theirs.suggestions, ...mine] }
   })
 
-  on('command.run', { command: 'peacock' }, async ($, e) => {
-    const words = e.args.trim().split(/\s+/)
-    // A bare color works too: /peacock blue is /peacock color blue.
-    const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
-    const value = rest.join(' ')
-    const current = (await read($, look)) ?? (await resolveLook($))
-    const key = `look:${current.root}`
-    // The folder's name as it is written in a reply.
-    const project = inReply(current.name)
-    const saved = ((await $.store.get(key)) ?? {}) as Saved
+  // Claude's tool is listed as each message is sent, in time for that message, so it follows /peacock ask.
+  // Not at session start: with a tool listed there, the desktop app's spinner kept going when the first thing sent was a command.
+  on('prompt.submit', async ($, e, next) => {
+    await listTool($)
 
-    if (verb === '') {
-      if (await isOff($)) {
-        return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${current.glyph} ${project}, color ${current.color}.`}\n\n${HELP}` }
-      }
-      if (current.isPlain) {
-        return { text: `${project} has no color yet. Set one with /peacock <name>, /peacock pick or /peacock surprise. To give every project a color without asking, use /peacock auto on.\n\n${HELP}` }
-      }
-      return { text: `${current.glyph} ${project}: color ${current.color}.\n\n${HELP}` }
-    }
-
-    if (verb === 'status') {
-      return { text: await statusBlock($) }
-    }
-
-    if (verb === 'help') {
-      return { text: HELP }
-    }
-
-    if (verb === 'board') {
-      await beat($)
-      const opened = await $.ui.open({ id: BOARD, title: 'Peacock', focus: true })
-
-      return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
-    }
-
-    if (verb === 'pick') {
-      const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
-
-      return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
-    }
-
-    if (verb === 'off' || verb === 'on') {
-      return { text: `That command is now /peacock ${verb === 'off' ? 'pause' : 'resume'}.` }
-    }
-
-    if (verb === 'auto') {
-      const word = value.trim().toLowerCase()
-
-      if (word === '') {
-        return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, worked out from its folder. /peacock auto off turns them off.' : 'Automatic colors are off: a project has a color only once you set one. /peacock auto on gives every project a color and icon.' }
-      }
-      if (word !== 'on' && word !== 'off') {
-        return { text: `Peacock doesn't know "auto ${value.trim()}". Use /peacock auto on or /peacock auto off.` }
-      }
-      await $.store.set('auto', word === 'on')
-      await apply($)
-      await $.ui.invalidate('ui.render')
-
-      return done($, word === 'on' ? 'Automatic colors are on: every project now has a color and icon, worked out from its folder. The ones you set keep yours.' : 'Automatic colors are off: only the projects you set have a color.')
-    }
-
-    if (verb === 'pause' || verb === 'resume') {
-      if (value !== '') {
-        return { text: `Peacock doesn't know "${verb} ${value}". /peacock ${verb} is the whole command, and it covers every project.` }
-      }
-      await $.store.set('off', verb === 'pause')
-      await apply($)
-      await $.ui.invalidate('ui.render')
-
-      return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : current.isPlain ? `Peacock is back. ${project} has no color set yet.` : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
-    }
-
-    if (verb === 'clear' && value !== '' && value !== 'all') {
-      return { text: `Peacock doesn't know "clear ${value}". Use /peacock clear for this project, or /peacock clear all for every project.` }
-    }
-
-    if (verb === 'clear' && value === 'all') {
-      if (!(await sure($, 'Clear everything Peacock has saved, in every project? That is every color and icon you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
-        return { text: 'Nothing was cleared.' }
-      }
-      for (const one of await $.store.keys()) {
-        if (!one.startsWith('session:')) {
-          await $.store.delete(one)
-        }
-      }
-      await $.store.set('off', true)
-      await apply($)
-      await $.ui.invalidate('ui.render')
-
-      return done($, 'Everything Peacock saved is cleared: every project\'s color and icon, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
-    }
-
-    if (verb === 'clear') {
-      if (saved.color === undefined && saved.glyph === undefined) {
-        return { text: `There is nothing to clear: you have set nothing for ${project}.` }
-      }
-      if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Peacock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
-        return { text: 'Nothing was cleared.' }
-      }
-      await $.store.delete(key)
-      const fresh = await apply($)
-
-      return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${fresh.glyph} ${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
-    }
-
-    if (verb === 'color') {
-      const color = parseColor(value)
-
-      if (color === undefined) {
-        const meant = nearest(value, Object.keys(COLORS))
-
-        return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick lists them all to click.` }
-      }
-      await $.store.set(key, { ...saved, color })
-      await apply($)
-
-      return done($, `${project} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
-    }
-
-    if (verb === 'show' || verb === 'hide') {
-      if (await isOff($)) {
-        return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
-      }
-      const places = await savedPlaces($)
-      const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
-
-      if (rest.length === 0) {
-        return { text: `Where this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.` }
-      }
-      const unknown = rest.filter(word => !isPlace(word.toLowerCase()))
-
-      if (unknown.length > 0) {
-        const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
-
-        return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}.` }
-      }
-      const named = rest.map(word => word.toLowerCase()).filter(isPlace)
-      const next = (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? places.includes(place) || named.includes(place) : places.includes(place) && !named.includes(place)))
-      await $.store.set('places', next)
-      await apply($)
-      await $.ui.invalidate('ui.render')
-
-      return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.`)
-    }
-
-    if (verb === 'backdrop') {
-      const [first = '', second = '', ...extra] = rest.map(word => word.toLowerCase())
-      const places = await savedPlaces($)
-      const chosen = await readBackdrop($, current.root)
-      const choices = `Scenes: ${Object.keys(SCENES).map(scene => `\`${scene}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
-
-      if (first === '') {
-        const state = places.includes('backdrop') ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.` : `The backdrop is off. /peacock backdrop ${chosen.scene} turns it on.`
-
-        return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
-      }
-      if (await isOff($)) {
-        return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
-      }
-      if (first === 'off') {
-        await $.store.set('places', places.filter(place => place !== 'backdrop'))
-        await apply($)
-        await $.ui.invalidate('ui.render')
-
-        return done($, 'Turned off the backdrop.')
-      }
-      if (first === 'strength') {
-        if (!isStrength(second) || extra.length > 0) {
-          return { text: `Peacock doesn't know the strength "${[second, ...extra].join(' ')}". Use ${Object.keys(STRENGTHS).join(', ')}, such as /peacock backdrop strength medium.` }
-        }
-        await $.store.set(key, { ...saved, strength: second })
-        await apply($)
-        await $.ui.invalidate('ui.render')
-
-        return done($, places.includes('backdrop') ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. It is off: /peacock backdrop ${chosen.scene} turns it on.`)
-      }
-      // The scene, and a strength after it if given: /peacock backdrop aurora bold.
-      if (!isScene(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
-        const meant = nearest(first, [...Object.keys(SCENES), 'strength', 'off'])
-
-        return { text: `Peacock doesn't know the backdrop "${rest.join(' ')}".${meant === undefined || isScene(first) ? '' : ` Did you mean /peacock backdrop ${meant}?`} ${choices}` }
-      }
-      const strength = isStrength(second) ? second : chosen.strength
-      await $.store.set(key, { ...saved, scene: first, strength })
-      await $.store.set('places', places.includes('backdrop') ? places : [...places, 'backdrop'])
-      await apply($)
-      await $.ui.invalidate('ui.render')
-
-      return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
-    }
-
-    if (verb === 'surprise') {
-      const color = surpriseColor(current.color)
-      await $.store.set(key, { ...saved, color })
-      await apply($)
-
-      return done($, `Surprise: ${project} is now ${color}. Run /peacock surprise again for another, or /peacock favorite save <name> to keep it.`)
-    }
-
-    if (verb === 'favorites' || verb === 'favorite') {
-      const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
-      const [first = '', ...more] = rest
-      const names = Object.keys(favorites)
-
-      if (verb === 'favorites' || first === '') {
-        return { text: names.length === 0 ? 'No favorites yet. Save this color with /peacock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /peacock favorite <name>.` }
-      }
-
-      if (first === 'save' || first === 'remove') {
-        const name = more.join(' ').toLowerCase()
-
-        if (name === '') {
-          return { text: `Give a name, such as /peacock favorite ${first} client work` }
-        }
-        if (first === 'save' && current.isPlain) {
-          return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
-        }
-        const removed = own(favorites, name) ? favorites[name] : undefined
-        const others = Object.fromEntries(Object.entries(favorites).filter(([saved]) => saved !== name))
-        if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
-          return { text: 'Nothing was deleted.' }
-        }
-        await $.store.set('favorites', first === 'save' ? { ...favorites, [name]: current.color } : others)
-
-        return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
-      }
-      const name = rest.join(' ').toLowerCase()
-      const color = own(favorites, name) ? parseColor(favorites[name] ?? '') : undefined
-
-      if (color === undefined) {
-        return { text: `No favorite named "${name}". ${names.length === 0 ? 'Save one with /peacock favorite save <name>.' : `You have: ${names.join(', ')}.`}` }
-      }
-      await $.store.set(key, { ...saved, color })
-      await apply($)
-
-      return done($, `${project} now uses "${name}" (${color}).`)
-    }
-
-    if (verb === 'icon' && value.trim().toLowerCase() === 'reset') {
-      // Only the icon goes back: the color the person chose stays.
-      const { glyph: _dropped, ...kept } = saved
-
-      if (Object.keys(kept).length === 0) {
-        await $.store.delete(key)
-      } else {
-        await $.store.set(key, kept)
-      }
-      const fresh = await apply($)
-
-      return done($, fresh.isPlain ? `${inReply(fresh.name)} has no icon or color set now.` : `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
-    }
-
-    if (verb === 'icon') {
-      const glyph = parseGlyph(value)
-
-      if (glyph === undefined) {
-        return { text: 'Give one character, such as /peacock icon ★' }
-      }
-      await $.store.set(key, { ...saved, glyph })
-      await apply($)
-
-      return done($, `${project} now shows ${glyph}.`)
-    }
-
-    const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
-
-    if (meant !== undefined) {
-      return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${[meant, ...rest].join(' ')}? /peacock help lists every command.` }
-    }
-
-    return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
+    return next(e)
   })
+
+  on('command.run', { command: 'peacock' }, ($, e) => runPeacock($, e.args))
+
+  // Claude's calls run one at a time: two changes made at once would each save over the other.
+  let last: Promise<unknown> = Promise.resolve()
+
+  on('tool.run', { tool: 'mcp__peacock__peacock' }, async ($, e) => {
+    const args = String((e as { args?: unknown }).args ?? '').trim().replace(/^\/?(peacock|preen)\b\s*/i, '')
+
+    if (/^(ask|clear\s+all)\b/i.test(args)) {
+      return { deny: 'Only the person can run /peacock ask and /peacock clear all: ask them to type it.' }
+    }
+    const turn = last.then(async () => {
+      if (!(await isAsk($))) {
+        if (!(await sure($, 'Let Claude run Peacock for Claude when you ask in plain words? You have this turned off. Yes turns it on in every project and makes the change you asked for.', 'Turn it on'))) {
+          return { deny: 'Nothing was changed: the person has this off and did not turn it on. Don\'t try again unless they ask. They can type /peacock ask on.' }
+        }
+        await $.store.set('ask', true)
+      }
+
+      return { result: (await runPeacock($, args)).text }
+    })
+    last = turn.catch(() => undefined)
+
+    return turn
+  }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
 
   // The backdrop's scene, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
