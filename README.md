@@ -73,7 +73,7 @@ claude plugin install peacock --marketplace johnpapa/peacock-claude
 
 In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `johnpapa/peacock-claude`, then Add plugin.
 
-While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock for Claude has no hook on tool calls: it draws its band and panels, answers its own `/peacock` command, and notes when a session starts, ends or changes status. The code is in [`hooks/register.tsx`](hooks/register.tsx).
+While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock for Claude hooks only calls to its own `peacock` tool, which Claude uses to run `/peacock` when you ask. It doesn't see, approve or change any other tool call. [What Peacock for Claude runs](#what-peacock-for-claude-runs) lists everything it does, and the code is in [`hooks/register.tsx`](hooks/register.tsx).
 
 ## First steps
 
