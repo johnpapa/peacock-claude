@@ -11,6 +11,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Changed
 
 - `/peacock favorite save <name>` asks before it replaces a favorite. ([#62](https://github.com/johnpapa/peacock-claude/pull/62))
+- `/peacock status` shows the color and the icon on one line, so it takes less space. ([#63](https://github.com/johnpapa/peacock-claude/pull/63))
 
 ### Docs
 

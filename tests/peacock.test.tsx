@@ -671,7 +671,9 @@ test('/peacock status says what is set right now', async ($, on) => {
   await $.command.run(typed('teal'))
   await $.command.run(typed('show page'))
   const text = (await $.command.run(typed('status'))).text ?? ''
-  expect(text).toContain('- Color: teal (#0a7c74)')
+  // The color and the icon share a line.
+  expect(text).toMatch(/^- Color: teal \(#0a7c74\) · Icon: \S+$/m)
+  expect(text).not.toContain('- Icon:')
   expect(text).not.toContain('Peacock:')
   expect(text).not.toContain('Project:')
   expect(text).toContain('- Places on: accent, band, page')
