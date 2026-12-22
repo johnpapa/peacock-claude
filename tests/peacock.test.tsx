@@ -38,6 +38,8 @@ const closed: string[] = []
 // Every tool the mod listed for Claude, newest last, and whether this session refuses tools from mods.
 const tools: { name: string; description: string }[] = []
 let refusesTools = false
+// Set to hold every listing open, as the app does until the session takes the tool.
+let holdsTools = false
 
 // Each hook here stands for the engine beneath the mod.
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
@@ -111,6 +113,9 @@ const engine = (on: TestOn) => {
       throw new Error('this session takes no tools')
     }
     tools.push(e as never)
+    if (holdsTools) {
+      return new Promise(() => {}) as never
+    }
 
     return { value: { tool: `mcp__peacock__${(e as { name: string }).name}` } }
   })
@@ -1005,6 +1010,21 @@ test('a session that takes no tools from mods still gets its colors', async ($, 
     expect((await $.command.run(typed('blue'))).text).toMatch(/notes-web is now blue/)
   } finally {
     refusesTools = false
+  }
+})
+
+test('nothing waits for the app to list the tool', async ($, on) => {
+  const store = engine(on)
+  tools.length = 0
+  holdsTools = true
+  try {
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+    expect((await $.command.run(typed('ask off'))).text).toMatch(/can no longer/)
+    expect(await claudeRuns($, 'color teal')).toMatch(/notes-web is now teal/)
+    expect(store.get('ask')).toBe(true)
+    expect(tools).toHaveLength(3)
+  } finally {
+    holdsTools = false
   }
 })
 

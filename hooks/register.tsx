@@ -204,8 +204,9 @@ async function listTool($: EngineInterface): Promise<void> {
     return
   }
   listed = description
+  // Not awaited: the app answers only once the session has the tool, which would hold up the start or the command.
   // Some sessions take no tools from mods: the colors and the typed commands work without it.
-  await $.tool.register({
+  void $.tool.register({
     name: 'peacock',
     description,
     isDeferred: false,
