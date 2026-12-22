@@ -335,6 +335,8 @@ async function sync($: EngineInterface): Promise<void> {
 }
 
 const STATUS_TITLE = '**Peacock status**'
+// The icon shares the color's line, after this.
+const ICON_LABEL = ' · Icon: '
 
 // What is set right now, as one block: /peacock status shows it, and so does every command that changes something.
 async function statusBlock($: EngineInterface): Promise<string> {
@@ -344,8 +346,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
   const lines = [
-    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}`,
-    `- Icon: ${current.isPlain ? 'none set' : current.glyph}`,
+    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain ? 'none set' : current.glyph}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
@@ -756,7 +757,7 @@ export const register: Register = on => {
           <Text bold color={titled && shade !== undefined ? readableBoth(shade) : undefined}>Peacock status</Text>
           {rows.map(row => {
             const [label = '', ...rest] = row.split(': ')
-            const value = rest.join(': ')
+            const [value, icon] = rest.join(': ').split(ICON_LABEL)
 
             return (
               <Box key={`status-${label}`} flexDirection="row" gap={1}>
@@ -764,9 +765,9 @@ export const register: Register = on => {
                 {label === 'Color' && <Text>Color:</Text>}
                 {label === 'Color' && shade !== undefined && <Text color={shade}>●</Text>}
                 {label === 'Color' && <Text>{value}</Text>}
-                {label === 'Icon' && <Text>Icon:</Text>}
-                {label === 'Icon' && <Text color={shade}>{value}</Text>}
-                {label !== 'Color' && label !== 'Icon' && <Text>{row}</Text>}
+                {label === 'Color' && icon !== undefined && <Text>· Icon:</Text>}
+                {label === 'Color' && icon !== undefined && <Text color={shade}>{icon}</Text>}
+                {label !== 'Color' && <Text>{row}</Text>}
               </Box>
             )
           })}

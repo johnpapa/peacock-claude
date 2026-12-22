@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- `/peacock status` shows the color and the icon on one line, so it takes less space.
+
 ### Docs
 
 - Install says which Claude Code version Peacock for Claude needs, 2.1.333 or later, and how to update.
