@@ -31,6 +31,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
 - **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
+- **Ask in plain words, if you want** (`/peacock ask on`): say "make this teal with a rocket icon" and Claude runs the `/peacock` commands for you. Off to begin with. [See how](#ask-claude)
 - **Your own choices**, remembered per project across sessions.
 
 ## Where it works
@@ -168,6 +169,10 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
+| **Ask Claude** | |
+| `/peacock ask on` | Lets Claude run Peacock for you when you ask in plain words. Off to begin with. [See how](#ask-claude) |
+| `/peacock ask off` | Claude can no longer change Peacock. Your colors and choices are kept |
+| `/peacock ask` | Says whether Claude can run Peacock |
 | **Turn off and undo** | |
 | `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
@@ -185,6 +190,38 @@ A command that changes something says what it did and then shows the status, the
 `/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold.
 
 ![The Peacock for Claude board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png)
+
+### Ask Claude
+
+You don't have to remember the commands. Type `/peacock ask on` once, and from then on you can ask Claude in plain words. Claude works out the `/peacock` command, runs it, and tells you what changed, with the status after it.
+
+It's off to begin with. While it's on, Claude has a tool named `peacock` that does exactly what typing `/peacock` does, so the result is the same as if you had typed it. It holds in every project, until `/peacock ask off`.
+
+| You say | Claude runs |
+| --- | --- |
+| "make this project teal" | `/peacock color teal` |
+| "use #b5179e" | `/peacock color #b5179e` |
+| "give me a random color" | `/peacock surprise` |
+| "use the rocket as the icon" | `/peacock icon 🚀` |
+| "drop the icon but keep the color" | `/peacock icon reset` |
+| "color my messages and put a border around them" | `/peacock show messages border` |
+| "stop coloring the band" | `/peacock hide band` |
+| "make the backdrop aurora, bold" | `/peacock backdrop aurora bold` |
+| "the backdrop is too faint" | `/peacock backdrop strength medium` |
+| "turn the backdrop off" | `/peacock hide backdrop` |
+| "save this color as client work" | `/peacock favorite save client work` |
+| "use my client work color here" | `/peacock favorite client work` |
+| "what's set right now?" | `/peacock status` |
+| "show me all my sessions" | `/peacock board` |
+| "turn Peacock off for a bit" | `/peacock pause` |
+
+One request can run more than one command. "Make it purple with a ★ and the cat backdrop" runs `/peacock color purple`, `/peacock icon ★` and `/peacock backdrop cat`, one after another.
+
+Some things stay yours to type:
+
+- **`/peacock clear all`** deletes everything Peacock for Claude saved, in every project. Claude won't run it.
+- **`/peacock ask on` and `/peacock ask off`**: Claude can't turn its own access on or off.
+- **`/peacock clear` and `/peacock favorite remove`** still ask you first, the same as when you type them.
 
 ## When a change shows
 
@@ -347,6 +384,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 - **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
 - **One command of its own, run for you.** After you pick a color from `/peacock pick`, it runs `/peacock status` once, so you see the result as if you had typed it.
+- **A tool for Claude, only if you turn it on.** After `/peacock ask on`, it lists a tool named `peacock` that runs the same code as the `/peacock` command, except `clear all` and `ask`. After `/peacock ask off`, the tool is gone.
 - **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
@@ -355,7 +393,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
 
-- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, and whether Peacock for Claude is paused.
+- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
 `/peacock clear all` deletes everything Peacock for Claude has saved.

@@ -35,6 +35,9 @@ const tick = async (): Promise<void> => {
 // Every pane the mod closed.
 const closed: string[] = []
 
+// Every tool the mod listed for Claude, by the name it gave.
+const tools: string[] = []
+
 // Each hook here stands for the engine beneath the mod.
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
 
@@ -102,6 +105,11 @@ const engine = (on: TestOn) => {
     return { value: undefined }
   })
   on('store.keys', () => ({ value: [...store.keys()] }))
+  on('tool.register', (_, e) => {
+    tools.push((e as { name: string }).name)
+
+    return { value: { tool: `mcp__peacock__${(e as { name: string }).name}` } }
+  })
 
   return store
 }
@@ -892,4 +900,51 @@ test('the board groups sessions: Peacock on, then Peacock off', async ($, on) =>
   expect(await paused.find({ type: 'Text', text: /^Peacock paused$/ })).toBeDefined()
   expect(await paused.find({ type: 'Text', text: /^Peacock on$/ })).toBeUndefined()
   await paused.unmount()
+})
+
+test('/peacock ask lets Claude run Peacock, and is off to begin with', async ($, on) => {
+  const store = engine(on)
+  tools.length = 0
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // Off to begin with: no tool for Claude, and the status says nothing about it.
+  expect(tools).toEqual([])
+  expect((await $.command.run(typed('ask'))).text).toMatch(/can't run Peacock/)
+  expect((await $.command.run(typed('status'))).text).not.toMatch(/Claude can run Peacock/)
+
+  const said = await $.command.run(typed('ask on'))
+  expect(said.text).toMatch(/Claude can now run Peacock/)
+  expect(said.text).toMatch(/Claude can run Peacock: on/)
+  expect(store.get('ask')).toBe(true)
+  expect(tools).toEqual(['peacock'])
+
+  // Claude asks for a color and an icon, as the person would type them.
+  const colored = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'color teal' } as never)
+  expect(String((colored as { result: unknown }).result)).toMatch(/notes-web is now teal/)
+  await $.tool.call({ tool: 'mcp__peacock__peacock', args: '/peacock icon 🚀' } as never)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', glyph: '🚀' })
+
+  // Kept for the person: Claude can't wipe everything or turn its own access on or off.
+  store.set('favorites', { work: '#2f6fd0' })
+  const wipe = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'clear all' } as never)
+  expect(JSON.stringify(wipe)).toMatch(/Only the person can run \/peacock clear all/)
+  expect(store.get('favorites')).toEqual({ work: '#2f6fd0' })
+  const self = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'ask off' } as never)
+  expect(JSON.stringify(self)).toMatch(/Only the person can run \/peacock ask/)
+  expect(store.get('ask')).toBe(true)
+
+  // Off again: the tool refuses, and the choices made through it are kept.
+  await $.command.run(typed('ask off'))
+  expect(store.get('ask')).toBe(false)
+  const refused = await $.tool.call({ tool: 'mcp__peacock__peacock', args: 'color blue' } as never)
+  expect(JSON.stringify(refused)).toMatch(/peacock ask on/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', glyph: '🚀' })
+})
+
+test('Claude\'s tool is listed at start when ask was turned on before', async ($, on) => {
+  engine(on).set('ask', true)
+  tools.length = 0
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  expect(tools).toEqual(['peacock'])
 })

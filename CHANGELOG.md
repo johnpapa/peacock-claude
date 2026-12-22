@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- `/peacock ask on` lets Claude run Peacock for you when you ask in plain words, such as "make this teal with a rocket icon". It lists a `peacock` tool that does what typing `/peacock` does, except `clear all` and `ask`, which stay yours to type. Off to begin with; `/peacock ask off` takes the tool away.
+
 ### Docs
 
 - Install says which Claude Code version Peacock for Claude needs, 2.1.333 or later, and how to update.
