@@ -16,7 +16,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Fixed
 
 - The `cat` and `dog` stay in view when a side panel is open. They move in beside the panel, drawn a little smaller if the gap is narrow, and move back when it closes. With no gap at all, a small one sits at the end of the band. ([#90](https://github.com/johnpapa/peacock-claude/issues/90))
-- The `cat` and `dog` no longer slide behind the chat when the window is made smaller, and the big one sits next to the message box instead of at the window's far edge. ([#95](https://github.com/johnpapa/peacock-claude/issues/95))
+- The `cat` and `dog` no longer slide behind the chat when the window is made smaller. With room beside the message box, the big one sits next to the box instead of at the window's far edge. Without room, a small one sits in the band, or by itself on top of the message box when the band is off. ([#95](https://github.com/johnpapa/peacock-claude/issues/95))
 
 ## v0.5.7, 2026-12-22
 
