@@ -599,9 +599,9 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
 test('backdrop shapes stay in view when a project thread cuts off the sides of the scene', async () => {
   // In a measured thread, x from about 204 to 1396 of the 1600-wide scene was in view; a narrow one showed about 570 to 1030.
   const at = {
-    bubbles: [...sceneSvg('bubbles', 'bold', COLORS.green!).matchAll(/<circle class="b" cx="(\d+)"[^>]* r="(\d+)"/g)].map(m => ({ x: Number(m[1]), reach: Number(m[2]) })),
+    bubbles: [...sceneSvg('bubbles', 'bold', COLORS.green!, true).matchAll(/<circle class="b" cx="(\d+)"[^>]* r="(\d+)"/g)].map(m => ({ x: Number(m[1]), reach: Number(m[2]) })),
     // A firefly's wings reach about 20 units at scale 1, and it drifts up to 24.
-    firefly: [...sceneSvg('firefly', 'bold', COLORS.green!).matchAll(/<g transform="translate\((\d+) \d+\) rotate\(-?\d+\) scale\(([\d.]+)\)"/g)].map(m => ({ x: Number(m[1]), reach: 20 * Number(m[2]) + 24 })),
+    firefly: [...sceneSvg('firefly', 'bold', COLORS.green!, true).matchAll(/<g transform="translate\((\d+) \d+\) rotate\(-?\d+\) scale\(([\d.]+)\)"/g)].map(m => ({ x: Number(m[1]), reach: 20 * Number(m[2]) + 24 })),
   }
 
   for (const shapes of Object.values(at)) {
@@ -613,9 +613,41 @@ test('backdrop shapes stay in view when a project thread cuts off the sides of t
   // The app cuts about 202 points off each side of a thread at any width, so a pet's right edge sits further in than that,
   // measured in points from the scene's right edge.
   for (const [pet, width] of [['cat', 88], ['dog', 130]] as const) {
-    const left = Number(/<svg x="100%" y="100%" overflow="visible"><g transform="translate\(-([\d.]+) /.exec(sceneSvg(pet, 'bold', COLORS.green!))?.[1])
+    const left = Number(/<svg x="100%" y="100%" overflow="visible"><g transform="translate\(-([\d.]+) /.exec(sceneSvg(pet, 'bold', COLORS.green!, true))?.[1])
     expect(left - width).toBeGreaterThan(204)
     expect(left - width).toBeLessThan(230)
+  }
+})
+
+test('in an ordinary session the backdrop shapes keep to the open sides, clear of the band', async () => {
+  // Measured in a window 1512 by 897 points with the sidebar open: the band and the message box end 195 points from the
+  // right edge, and the band starts 195 points from the bottom, higher than a pet's feet. So a pet has to sit beside them.
+  for (const [pet, width] of [['cat', 88], ['dog', 130]] as const) {
+    const left = Number(/<svg x="100%" y="100%" overflow="visible"><g transform="translate\(-([\d.]+) /.exec(sceneSvg(pet, 'bold', COLORS.green!))?.[1])
+    expect(left).toBeLessThan(195)
+    expect(left - width).toBeGreaterThan(0)
+  }
+
+  // Two of the fireflies and most bubbles sit right of the band's end (x 1394 of the 1600-wide scene) or left of the text.
+  const bugs = [...sceneSvg('firefly', 'bold', COLORS.green!).matchAll(/<g transform="translate\((\d+) \d+\) rotate/g)].map(m => Number(m[1]))
+  const spots = [...sceneSvg('bubbles', 'bold', COLORS.green!).matchAll(/<circle class="b" cx="(\d+)"/g)].map(m => Number(m[1]))
+  expect(bugs.filter(x => x > 1394).length).toBe(2)
+  expect(spots.filter(x => x > 1394 || x < 200).length).toBe(10)
+})
+
+test('the backdrop picks its layout by whether the session is a project thread', async ($, on) => {
+  engine(on)
+  let flag: string | undefined
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'CLAUDE_CODE_PROJECTS_SESSION' ? flag : undefined }))
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const scene = `peacock-cat-bold-${COLORS.green!.slice(1)}`
+
+  for (const [value, isThread] of [[undefined, false], ['0', false], ['1', true]] as const) {
+    flag = value
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } } } as never)
+    const drawn = (await ui.find({ type: 'Svg' })) as { props: { source: string } } | undefined
+    expect(drawn?.props.source).toBe(sceneSvg('cat', 'bold', COLORS.green!, isThread))
+    await ui.unmount()
   }
 })
 

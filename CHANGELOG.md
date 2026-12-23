@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- In an ordinary session, the `firefly`, `bubbles`, `cat` and `dog` backdrops are back where v0.5.0 drew them, at the open sides. v0.5.1 moved them in for project threads, and the band then covered most of the cat and dog. Now only project threads draw them further in. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
+
 ## v0.5.2, 2026-12-22
 
 ### Fixed

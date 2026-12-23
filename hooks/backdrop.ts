@@ -58,10 +58,10 @@ const num = (value: number): string => (Math.round(value * 1000) / 1000).toStrin
 // An opacity for the light and the dark mode. A light page needs a little more to show the same amount of color.
 const pair = (base: number, gain: number): { light: string; dark: string } => ({ light: num(Math.min(base * gain * 1.25, 0.9)), dark: num(Math.min(base * gain, 0.9)) })
 
-// Where a shape can sit. In a project thread the app draws the scene bigger than the thread, centers it and cuts off
-// its sides, so a shape near an edge is never seen. Measured in one thread, x from about 204 to 1396 was in view.
-// A narrower thread shows less: about 570 to 1030 in one 456 points wide. So the shapes keep inside the first range,
-// with a few in the second.
+// Where a shape can sit depends on who cuts the scene. In an ordinary session it fills the window, so the shapes keep to
+// the open sides, clear of the band and the message box. In a project thread the app draws the scene about 404 points
+// wider than the thread, centers it and cuts off its sides, so there the shapes sit further in, with a few in the middle
+// for a narrow thread. A project thread draws no band. `isThread` picks between the two.
 function waves(c: string, gain: number): { css: string; body: string } {
   // Each layer slides sideways and rises and falls a little, at its own pace, so the water rolls.
   // The path repeats every 800 units, so sliding it by one repeat loops with no jump.
@@ -85,12 +85,16 @@ function waves(c: string, gain: number): { css: string; body: string } {
   return { css: layers.map(one => one.css).join(''), body: layers.map(one => one.body).join('') }
 }
 
-function bubbles(c: string, gain: number): { css: string; body: string } {
-  // Most at the open sides of the text, and a few in the middle for a narrow thread.
-  const spots: [number, number, number, number][] = [
+function bubbles(c: string, gain: number, isThread: boolean): { css: string; body: string } {
+  // Most at the open sides of the text, a few in the middle.
+  const spots: [number, number, number, number][] = isThread ? [
     [240, 900, 14, 0], [300, 960, 9, 6], [265, 1000, 20, 12], [340, 940, 7, 19], [225, 980, 11, 25],
     [1290, 920, 16, 3], [1350, 980, 10, 9], [1260, 1000, 22, 15], [1330, 960, 8, 21], [1375, 940, 13, 27],
     [520, 1000, 9, 8], [640, 960, 11, 30], [820, 1000, 12, 17], [960, 980, 10, 4], [1120, 1000, 8, 24],
+  ] : [
+    [40, 900, 14, 0], [90, 960, 9, 6], [60, 1000, 20, 12], [130, 940, 7, 19], [30, 980, 11, 25],
+    [1500, 920, 16, 3], [1560, 980, 10, 9], [1470, 1000, 22, 15], [1540, 960, 8, 21], [1580, 940, 13, 27],
+    [520, 1000, 9, 8], [820, 1000, 12, 17], [1120, 1000, 8, 24],
   ]
   const o = pair(0.32, gain)
   const fill = pair(0.06, gain)
@@ -151,7 +155,7 @@ const bug = (x: number, y: number, scale: number, turn: number, c: string, extra
   `<path d="M0 -9 C -4 -9, -4 4, -3 6 L 3 6 C 4 4, 4 -9, 0 -9 Z" fill="#3a4442"/><circle cx="0" cy="-11" r="2.4" fill="#252c2b"/>` +
   `<ellipse cx="0" cy="10" rx="3.8" ry="5" fill="${c}"/><ellipse class="lit" cx="0" cy="11" rx="2.1" ry="3" fill="#f2fffd"/></g>`
 
-function firefly(c: string, gain: number): { css: string; body: string } {
+function firefly(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   const glow = num(Math.min(0.45 * gain, 1))
   const css =
     `.ff{animation:hover 14s ease-in-out infinite alternate}.ff2{animation-duration:19s}.ff3{animation-duration:23s}` +
@@ -163,12 +167,16 @@ function firefly(c: string, gain: number): { css: string; body: string } {
     `<defs><radialGradient id="bloom"><stop offset="0" stop-color="#eafffb" stop-opacity="0.95"/><stop offset="0.18" stop-color="${c}" stop-opacity="0.8"/><stop offset="0.5" stop-color="${c}" stop-opacity="0.22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6f5f3" stop-opacity="0.55"/><stop offset="1" stop-color="#9fd8d1" stop-opacity="0.12"/></linearGradient>` +
     `<filter id="soft"><feGaussianBlur stdDeviation="0.6"/></filter><filter id="far"><feGaussianBlur stdDeviation="2.2"/></filter></defs>` +
-    `<g class="ff">${bug(1310, 760, 2.4, -18, c, '')}</g>` +
-    `<g class="ff ff2 far" filter="url(#far)">${bug(290, 700, 1.4, 30, c, '')}</g>` +
-    `<g class="ff ff3 far" filter="url(#far)">${bug(1330, 260, 1.2, -40, c, '')}</g>` +
-    // Two in the middle, for a narrow thread.
-    `<g class="ff ff2 far" filter="url(#far)">${bug(960, 330, 1.4, 24, c, '')}</g>` +
-    `<g class="ff ff3 far" filter="url(#far)">${bug(650, 560, 1.2, -28, c, '')}</g>`
+    (isThread
+      ? `<g class="ff">${bug(1310, 760, 2.4, -18, c, '')}</g>` +
+        `<g class="ff ff2 far" filter="url(#far)">${bug(290, 700, 1.4, 30, c, '')}</g>` +
+        `<g class="ff ff3 far" filter="url(#far)">${bug(1330, 260, 1.2, -40, c, '')}</g>` +
+        // Two in the middle, for a narrow thread.
+        `<g class="ff ff2 far" filter="url(#far)">${bug(960, 330, 1.4, 24, c, '')}</g>` +
+        `<g class="ff ff3 far" filter="url(#far)">${bug(650, 560, 1.2, -28, c, '')}</g>`
+      : `<g class="ff">${bug(1440, 760, 2.4, -18, c, '')}</g>` +
+        `<g class="ff ff2 far" filter="url(#far)">${bug(260, 700, 1.4, 30, c, '')}</g>` +
+        `<g class="ff ff3 far" filter="url(#far)">${bug(1500, 260, 1.2, -40, c, '')}</g>`)
 
   return { css, body }
 }
@@ -177,16 +185,17 @@ function firefly(c: string, gain: number): { css: string; body: string } {
 // that part the ears and paws from the body cut out in the page's color. In dark mode the details turn light instead,
 // so the faces still read.
 //
-// A pet sits toward the right, just above the message box, at a fixed size and a fixed distance from the right edge,
-// both in points. A project thread cuts about 202 points off each side at any width (measured in threads 678 to 1178
-// points wide), so a pet sits a little further in than that. `view` is the box around the drawing, and `width` how
-// wide it draws.
+// A pet sits at the right, just above the message box, at a fixed size and a fixed distance from the scene's right edge,
+// both in points, so it lands in the same clear spot in any window. A project thread cuts about 202 points off each side
+// at any width (measured in threads 678 to 1178 points wide), so there it sits a little further in than that. `view` is
+// the box around the drawing, and `width` how wide it draws.
 const ABOVE = 150
-const IN = 214
-function pet(c: string, gain: number, css: string, drawing: string, view: string, width: number): { css: string; body: string; corner: true } {
+const EDGE = 20
+const THREAD_EDGE = 214
+function pet(c: string, gain: number, isThread: boolean, css: string, drawing: string, view: string, width: number): { css: string; body: string; corner: true } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
   const scale = width / vw
-  const at = `translate(${num(-IN - width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
+  const at = `translate(${num(-(isThread ? THREAD_EDGE : EDGE) - width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
   const body = `<svg x="100%" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
 
   const o = pair(0.36, gain)
@@ -211,7 +220,7 @@ const eye = (x: number, y: number, rx: number, ry: number, r: number, style = ''
   `<ellipse class="f" cx="${x + 2}" cy="${y + 3}" rx="${r}" ry="${num(r * 1.3)}"/>` +
   `<circle class="k" cx="${x - 4}" cy="${y - 6}" r="${num(r * 0.45)}"/><circle class="k" cx="${x + 6}" cy="${y + 8}" r="${num(r * 0.2)}"/></g>`
 
-function cat(c: string, gain: number): { css: string; body: string } {
+function cat(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   // A kitten sitting and facing us: tall ears, big eyes, whiskers, a bib and toes.
   // Its tail swishes.
   const css = `.swish{animation:swish 4s ease-in-out infinite alternate}@keyframes swish{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}`
@@ -233,10 +242,10 @@ function cat(c: string, gain: number): { css: string; body: string } {
     `<path class="ks" stroke-width="3" d="M160 200 L 112 192 M 160 208 L 114 214 M 240 200 L 288 192 M 240 208 L 286 214"/>` +
     `</g>`
 
-  return pet(c, gain, css, body, '90 30 290 375', 88)
+  return pet(c, gain, isThread, css, body, '90 30 290 375', 88)
 }
 
-function dog(c: string, gain: number): { css: string; body: string } {
+function dog(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   // A Cavapoo puppy lying down and facing us: long wavy ears, big eyes, a round muzzle and a
   // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in bursts.
   const css =
@@ -273,22 +282,22 @@ function dog(c: string, gain: number): { css: string; body: string } {
     `<path class="f" d="M193 300 C 193 314 207 314 207 300 Z"/>` +
     `</g></g>`
 
-  return pet(c, gain, css, body, '80 150 360 255', 130)
+  return pet(c, gain, isThread, css, body, '80 150 360 255', 130)
 }
 
-const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string; corner?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
+const BUILD: Record<Scene, (c: string, gain: number, isThread: boolean) => { css: string; body: string; corner?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
 
 const made = new Map<string, string>()
 
-// The whole SVG for a scene, built once for each scene, strength and color and then kept.
-export function sceneSvg(scene: Scene, strength: Strength, color: string): string {
-  const id = `${scene}|${strength}|${color}`
+// The whole SVG for a scene, built once for each scene, strength, color and place and then kept.
+export function sceneSvg(scene: Scene, strength: Strength, color: string, isThread = false): string {
+  const id = `${scene}|${strength}|${color}|${isThread}`
   const kept = made.get(id)
 
   if (kept !== undefined) {
     return kept
   }
-  const { css, body, corner } = BUILD[scene](color, GAIN[strength])
+  const { css, body, corner } = BUILD[scene](color, GAIN[strength], isThread)
   // The ground: a near-neutral page with a hint of the color, light or dark to match the app.
   const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
   // Most scenes fill the window and crop to it; a pet keeps its own size and places itself from the bottom.

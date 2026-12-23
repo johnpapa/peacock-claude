@@ -809,8 +809,11 @@ export const register: Register = on => {
       return next(e)
     }
     const { Svg } = $.ui.resolve(e)
+    // Claude Code sets this in the sessions of a Claude project, whose threads cut off the scene's sides. It isn't in
+    // the docs, so if it can't be read, the scene draws as in an ordinary session.
+    const isThread = (await $.env.get('CLAUDE_CODE_PROJECTS_SESSION').catch(() => undefined)) === '1'
 
-    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
+    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color, isThread)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
