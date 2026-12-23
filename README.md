@@ -131,6 +131,14 @@ If Claude Code says `/peacock` is an unknown command, or doesn't suggest it as y
 
 Still stuck? Claude Code's [mod troubleshooting page](https://code.claude.com/docs/en/plugins/mods/troubleshoot) shows how to find the reason in the debug log, or open an [issue](https://github.com/johnpapa/peacock-claude/issues).
 
+### Your colors are gone after a restart
+
+They are probably still saved. If you installed Peacock for Claude from GitHub and also added it to your Claude account, your computer can have two copies, and each saves its own choices. The desktop app can switch to the account copy when it restarts. `claude plugin list` may show only the copy from GitHub.
+
+The first time a copy starts, it brings over the choices the other copy saved, and replaces nothing you already set. If your colors are missing, keep both copies installed, update Peacock for Claude, and start a new session.
+
+After that first time, the two copies are separate: a color you set in one doesn't change the other.
+
 ## Commands
 
 Every command starts with `/peacock`. `/preen` is a shorter name for the same command, so `/preen blue` and `/peacock blue` do the same thing.
@@ -372,15 +380,16 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
+- **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
 
 ## Privacy
 
-Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
+Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
 - **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
-`/peacock clear all` deletes all of this except whether Claude can run it.
+`/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 

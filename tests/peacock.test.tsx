@@ -1122,3 +1122,69 @@ test('saving over a favorite asks first, typed or from Claude', async ($, on) =>
   expect(await claudeRuns($, 'favorite save work')).toMatch(/Saved/)
   expect(store.get('favorites')).toEqual({ work: COLORS.blue })
 })
+
+// Two installed copies: this one's store is what engine() returns, and the others are files beside it.
+const copies = (on: TestOn, files: Record<string, { mtimeMs: number; text: string }>) => {
+  const folder = '/home/ada/.claude/plugins/store'
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', (_, e) => {
+    if ((e as { path?: string }).path !== folder) {
+      throw new Error('ENOENT')
+    }
+
+    return { value: Object.entries(files).map(([name, { mtimeMs, text }]) => ({ name, kind: 'file', size: text.length, mtimeMs, isLink: false })) } as never
+  })
+  on('fs.read', (_, e) => ({ value: files[(e as { path: string }).path.slice(folder.length + 1)]!.text }) as never)
+}
+const start = { cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true } as const
+
+test('a second copy brings over the colors saved by the first, once, and replaces nothing', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/mine', { color: '#5c63d6', scene: 'cat', strength: 'bold' })
+  store.set('ask', false)
+  copies(on, {
+    'peacock_old-1.json': { mtimeMs: 1, text: JSON.stringify({ 'look:/work/notes-web': { color: '#c2372f' }, 'look:/work/older': { color: '#1f8a4c' } }) },
+    'peacock_github-2.json': {
+      mtimeMs: 2,
+      text: JSON.stringify({
+        'look:/work/notes-web': { color: '#0a7c74', scene: 'cat' },
+        'look:/work/mine': { color: '#0a7c74' },
+        places: ['accent', 'band', 'backdrop'],
+        favorites: { work: '#2f6fd0' },
+        ask: true,
+        'session:s-9': { id: 's-9', at: 999_999 },
+      }),
+    },
+    'another-plugin_x.json': { mtimeMs: 3, text: JSON.stringify({ 'look:/work/notes-web': { color: '#000000' } }) },
+  })
+  await $.session.start(start)
+
+  // The newest copy wins, an older one fills the gaps, and other plugins' files are not read.
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', scene: 'cat' })
+  expect(store.get('look:/work/older')).toEqual({ color: '#1f8a4c' })
+  expect(store.get('places')).toEqual(['accent', 'band', 'backdrop'])
+  expect(store.get('favorites')).toEqual({ work: '#2f6fd0' })
+  // What was set here stays, and the other copy's sessions are not this copy's.
+  expect(store.get('look:/work/mine')).toEqual({ color: '#5c63d6', scene: 'cat', strength: 'bold' })
+  expect(store.get('ask')).toBe(false)
+  expect(store.has('session:s-9')).toBe(false)
+
+  // A color cleared afterwards stays cleared in the next session.
+  store.delete('look:/work/notes-web')
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+})
+
+test('a damaged file from another copy stops nothing, and is tried again next time', async ($, on) => {
+  const store = engine(on)
+  const files = { 'peacock_github-2.json': { mtimeMs: 2, text: '{ "look:' } }
+  copies(on, files)
+  store.set('look:/work/notes-web', { color: '#5c63d6' })
+  await $.session.start(start)
+  expect((await $.command.run(typed('status'))).text).toContain('#5c63d6')
+  expect(store.has('brought')).toBe(false)
+
+  files['peacock_github-2.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
+})

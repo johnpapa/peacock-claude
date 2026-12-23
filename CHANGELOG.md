@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- Colors no longer seem gone when a computer has two copies of Peacock for Claude, one installed from GitHub and one from a Claude account. The first time a copy starts, it brings over the colors, places and favorites the other one saved, and replaces nothing already set. ([#77](https://github.com/johnpapa/peacock-claude/issues/77))
+
 ## v0.5.4, 2026-12-22
 
 ### Changed
