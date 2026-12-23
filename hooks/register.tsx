@@ -1147,7 +1147,9 @@ export const register: Register = on => {
       return small === undefined ? (
         next(e)
       ) : (
-        <Box backgroundColor="transparent">
+        // One row tall, so the box the app draws around it is as short as it can be. The pet is a little taller than
+        // a row and is let to reach past it, into the box's own padding.
+        <Box backgroundColor="transparent" height={1} alignItems="center" overflow="visible">
           <Box flexGrow={1} />
           {small}
         </Box>
