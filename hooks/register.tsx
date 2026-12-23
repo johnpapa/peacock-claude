@@ -5,7 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, petSvg, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, petLabel, petSvg, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -52,7 +52,7 @@ const NEXT: Record<string, string> = {
   show: 'turn a place on, or list the places',
   hide: 'turn a place off',
   backdrop: 'the scene and strength behind the chat',
-  pet: 'a cat or dog beside the message box',
+  pet: 'a pet beside the message box',
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
   board: 'every open session',
@@ -477,7 +477,7 @@ const PET_GAP = 12
 // the pet sits there, next to the box. Without, it is `away`: the backdrop draws none, and a small one sits in the
 // band, or by itself on top of the message box when the band is off. It reads only what the app last said, so
 // anything that shows a pet can ask it.
-function petSpot(scene: 'cat' | 'dog'): Spot {
+function petSpot(scene: Pet): Spot {
   if (chat.now === 0) {
     return {}
   }
@@ -522,7 +522,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
   const { scenery, guest } = await readDrawn($, current.root, lit)
-  const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${guest.pet}, ${guest.strength}`])]
+  const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
   const lines = [
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain ? 'none set' : current.glyph}`,
     // Said only when it is on: off is how Peacock starts.
@@ -707,21 +707,22 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await $.ui.invalidate('ui.render')
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat or /peacock pet dog.` : ''}`)
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
   const wasScene = verb === 'backdrop' && isPet((rest[0] ?? '').toLowerCase())
 
   if (verb === 'pet' || wasScene) {
-    const [first = '', second = '', ...extra] = rest.map(word => word.toLowerCase())
+    // "red panda" and "red-panda" work too.
+    const [first = '', second = '', ...extra] = rest.join(' ').toLowerCase().replace(/^red[ -]panda\b/, 'redpanda').split(' ')
     const places = await savedPlaces($)
     const mine = await readPet($, current.root)
     const isShowing = places.includes('pet')
     const choices = `Pets: ${Object.keys(PETS).map(pet => `\`${pet}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
 
     if (first === '') {
-      const state = mine === undefined ? `${project} has no pet yet.` : isShowing ? `The pet is on: ${mine.pet}, ${mine.strength}.` : `The pet is hidden. /peacock show pet brings back the ${mine.pet}.`
+      const state = mine === undefined ? `${project} has no pet yet.` : isShowing ? `The pet is on: ${petLabel(mine.pet)}, ${mine.strength}.` : `The pet is hidden. /peacock show pet brings back the ${petLabel(mine.pet)}.`
 
       return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock pet <pet> or /peacock pet strength <level>.` }
     }
@@ -746,7 +747,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, isShowing ? `The ${mine.pet} is now ${second}.` : `The ${mine.pet} will be ${second}. It is hidden: /peacock show pet brings it back.`)
+      return done($, isShowing ? `The ${petLabel(mine.pet)} is now ${second}.` : `The ${petLabel(mine.pet)} will be ${second}. It is hidden: /peacock show pet brings it back.`)
     }
     if (!isPet(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
       const meant = nearest(first, [...Object.keys(PETS), 'strength', 'off'])
@@ -759,7 +760,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${wasScene ? `The ${first} is a pet now, so it leaves the backdrop alone. ` : ''}${project} now has a pet ${first}, ${strength}. It shows in the desktop app.`)
+    return done($, `${wasScene ? `The ${petLabel(first)} is a pet now, so it leaves the backdrop alone. ` : ''}${project} now has a pet ${petLabel(first)}, ${strength}. It shows in the desktop app.`)
   }
 
   if (verb === 'backdrop') {
@@ -1038,7 +1039,7 @@ export const register: Register = on => {
     shown.spot = JSON.stringify(spot)
     const source = scenery !== undefined ? sceneSvg(scenery.scene, scenery.strength, color, isThread, spot, guest) : guest !== undefined ? sceneSvg(guest.pet, guest.strength, color, isThread, spot) : undefined
 
-    return source === undefined ? next(e) : <Svg source={source} alt={`${guest === undefined ? '' : `A ${guest.pet}`}${scenery === undefined ? '' : `${guest === undefined ? 'A' : ' on a'} ${scenery.scene} backdrop`} in the project's color`} isInteractive />
+    return source === undefined ? next(e) : <Svg source={source} alt={`${guest === undefined ? '' : `A ${petLabel(guest.pet)}`}${scenery === undefined ? '' : `${guest === undefined ? 'A' : ' on a'} ${scenery.scene} backdrop`} in the project's color`} isInteractive />
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
@@ -1137,10 +1138,10 @@ export const register: Register = on => {
     }
     const { Box, Text } = $.ui.resolve(e)
     const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
-    // With no room beside the message box for the cat or dog, it sits here, small, at the end of the row.
+    // With no room beside the message box for the pet, it sits here, small, at the end of the row.
     const pet = e.surface === 'desktop' && places.includes('pet') ? (await readPet($, current.root))?.pet : undefined
     const guest = pet !== undefined && petSpot(pet).isAway ? pet : undefined
-    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${guest}`} height={26} /> : undefined
+    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${petLabel(guest)}`} height={26} /> : undefined
 
     // With the band off, the small one sits by itself on top of the message box, at its right end.
     if (!places.includes('band')) {
