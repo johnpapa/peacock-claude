@@ -379,6 +379,13 @@ test('pause is for every project, clear is for this one, and clear all asks firs
 
 test('/peacock pick lists the built-in colors and the favorites to click', async ($, on) => {
   const store = engine(on)
+  // Beneath the mod: it hears a command only when the mod's own hook didn't answer it.
+  let selfRun = 0
+  on('command.run', () => {
+    selfRun += 1
+
+    return { text: '' }
+  })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const color = (): string => (store.get('look:/work/notes-web') as { color: string }).color
   await $.command.run(typed('color #7a4fd6'))
@@ -388,7 +395,10 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
   await pane.press({ key: 'pick-Colors-green' })
   expect(color()).toBe(COLORS.green)
-  expect(logs.at(-1)).toMatch(/notes-web is now green/)
+  // What changed, then the status. The mod can't answer a command it runs itself, so it must not run one here.
+  expect(logs.at(-2)).toMatch(/notes-web is now green/)
+  expect(logs.at(-1)).toMatch(/^Status: Color: green \(#[0-9a-f]{6}\) · Icon: . · Places on: accent, band · Places off: /)
+  expect(selfRun).toBe(0)
   expect(closed.at(-1)).toBe('peacock-colors')
   await pane.press({ key: 'pick-Your favorites-work' })
   expect(color()).toBe('#7a4fd6')
