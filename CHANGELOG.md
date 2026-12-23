@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- The built-in colors look like their names. Red, orange, cyan, indigo, purple, pink and olive have new shades. `amber` looked brown, so it is now `brown`, in a truer brown; typing `amber` still works and gives you brown. `scarlet` looked orange, so it is gone. A color you already saved stays exactly as it is: pick its name again to get the new shade. With `/peacock auto on`, a project with no color of its own takes the new shade by itself. ([#103](https://github.com/johnpapa/peacock-claude/issues/103))
+
 ## v0.5.8, 2026-12-22
 
 ### Added

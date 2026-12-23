@@ -241,7 +241,7 @@ Peacock for Claude asks "are you sure?" before anything is deleted or replaced: 
 
 ## Colors
 
-Peacock for Claude has twelve colors built in. Each one is easy to see in both light mode and dark mode. Type its name, such as `/peacock teal`.
+Peacock for Claude has eleven colors built in. Each one is easy to see in both light mode and dark mode. Type its name, such as `/peacock teal`.
 
 You can also type any six-digit hex color, such as `/peacock #b5179e`, and you get that exact color. Some colors are hard to see in one mode, such as bright yellow on the white page in light mode. Peacock for Claude still uses your color, but darkens or lightens colored words so they can be read. See [How your color shows](#how-your-color-shows).
 
@@ -249,22 +249,21 @@ Or run `/peacock pick` and click one in the side panel:
 
 ![The Peacock for Claude color list in the side panel, with cyan ticked](docs/screenshots/dark-pick.png)
 
-These are the twelve colors you can choose from, with the command to type for each and its exact value:
+These are the eleven colors you can choose from, with the command to type for each and its exact value:
 
 | | Color | Type | Value |
 | --- | --- | --- | --- |
-| ![red](docs/swatches/red.svg) | Red | `/peacock red` | `#c93b33` |
-| ![orange](docs/swatches/orange.svg) | Orange | `/peacock orange` | `#c9661a` |
-| ![amber](docs/swatches/amber.svg) | Amber | `/peacock amber` | `#b26a00` |
+| ![red](docs/swatches/red.svg) | Red | `/peacock red` | `#d02a38` |
+| ![orange](docs/swatches/orange.svg) | Orange | `/peacock orange` | `#e8620c` |
+| ![brown](docs/swatches/brown.svg) | Brown | `/peacock brown` | `#a0622d` |
 | ![green](docs/swatches/green.svg) | Green | `/peacock green` | `#1f8a4c` |
 | ![teal](docs/swatches/teal.svg) | Teal | `/peacock teal` | `#0a7c74` |
-| ![cyan](docs/swatches/cyan.svg) | Cyan | `/peacock cyan` | `#127c9c` |
+| ![cyan](docs/swatches/cyan.svg) | Cyan | `/peacock cyan` | `#0097b2` |
 | ![blue](docs/swatches/blue.svg) | Blue | `/peacock blue` | `#2f6fd0` |
-| ![indigo](docs/swatches/indigo.svg) | Indigo | `/peacock indigo` | `#5c63d6` |
-| ![purple](docs/swatches/purple.svg) | Purple | `/peacock purple` | `#7a4fd6` |
-| ![pink](docs/swatches/pink.svg) | Pink | `/peacock pink` | `#c2408a` |
-| ![scarlet](docs/swatches/scarlet.svg) | Scarlet | `/peacock scarlet` | `#ff3d00` |
-| ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#a08f05` |
+| ![indigo](docs/swatches/indigo.svg) | Indigo | `/peacock indigo` | `#6257e0` |
+| ![purple](docs/swatches/purple.svg) | Purple | `/peacock purple` | `#9a45cf` |
+| ![pink](docs/swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
+| ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 
 With `/peacock auto on`, a project with no color chosen gets one of these automatically, worked out from its folder path. A test checks that every built-in color stays easy to see in both modes.
 

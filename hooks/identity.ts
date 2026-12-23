@@ -2,19 +2,25 @@
 // so the same project always looks the same. Used only when the person turns automatic looks on.
 
 export const COLORS: Record<string, string> = {
-  red: '#c93b33',
-  orange: '#c9661a',
-  amber: '#b26a00',
+  red: '#d02a38',
+  orange: '#e8620c',
+  brown: '#a0622d',
   green: '#1f8a4c',
   teal: '#0a7c74',
-  cyan: '#127c9c',
+  cyan: '#0097b2',
   blue: '#2f6fd0',
-  indigo: '#5c63d6',
-  purple: '#7a4fd6',
-  pink: '#c2408a',
-  scarlet: '#ff3d00',
-  olive: '#a08f05',
+  indigo: '#6257e0',
+  purple: '#9a45cf',
+  pink: '#e0529c',
+  olive: '#808000',
 }
+
+// A name that was replaced and still works when typed. Amber looked brown, so it is called brown now.
+const RENAMED: Record<string, string> = { amber: 'brown' }
+
+// The colors automatic looks pick from, by position. Scarlet was removed, and red holds its place: a shorter list would
+// give almost every automatic project a different color.
+const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'red', 'olive']
 
 export const GLYPHS = ['◆', '●', '▲', '■', '★', '◇', '○', '△', '□', '☆']
 
@@ -39,17 +45,23 @@ export const nameOf = (root: string): string =>
 
 export const autoLook = (root: string): { color: string; glyph: string } => {
   const h = hash(root)
-  const palette = Object.values(COLORS)
 
   return {
-    color: palette[h % palette.length] ?? '#0a7c74',
+    color: COLORS[AUTO[h % AUTO.length] ?? 'teal'] ?? '#0a7c74',
     glyph: GLYPHS[(h >>> 8) % GLYPHS.length] ?? '◆',
   }
 }
 
+/** A typed color as the list spells it: lowercase, with a replaced name turned into its new one. */
+export const colorWord = (text: string): string => {
+  const word = text.trim().toLowerCase()
+
+  return own(RENAMED, word) ? RENAMED[word]! : word
+}
+
 /** A color name from the list or a six-digit hex; undefined for anything else. */
 export const parseColor = (text: string): string | undefined => {
-  const word = text.trim().toLowerCase()
+  const word = colorWord(text)
 
   if (/^#[0-9a-f]{6}$/.test(word)) {
     return word
