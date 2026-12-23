@@ -300,7 +300,7 @@ It is off to begin with. Pick a scene to turn it on:
 | `bubbles` | Bubbles floating up, most of them beside the text |
 | `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | A few fireflies with glowing tails, the boldest |
-| `cat` | A kitten sitting above the message box, swishing its tail and blinking |
+| `cat` | A kitten sitting above the message box, flicking its tail, blinking slowly and twitching an ear |
 | `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
 
 ![Mockups of the Claude desktop app with each of the six backdrop scenes behind it, in teal at bold, light mode on the left and dark mode on the right: waves, bubbles, aurora, firefly, a kitten sitting beside the message box, and a Cavapoo puppy lying beside it](docs/screenshots/backdrop-scenes.png)
