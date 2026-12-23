@@ -639,7 +639,7 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   expect(drawn).toBeDefined()
   await ui.unmount()
 
-  for (const scene of ['bubbles', 'aurora', 'firefly', 'cat', 'dog'] as const) {
+  for (const scene of [...Object.keys(SCENES), ...Object.keys(PETS)] as (Scene | Pet)[]) {
     const svg = sceneSvg(scene, 'bold', COLORS.green!)
     // One drawing for both modes: the dark one switches inside it.
     expect(svg).toMatch(/prefers-color-scheme: dark/)
@@ -666,7 +666,7 @@ test('backdrop shapes stay in view when a project thread cuts off the sides of t
 
   // The app cuts about 202 points off each side of a thread at any width, so a pet's right edge sits further in than that,
   // measured in points from the scene's right edge.
-  for (const [pet, width] of [['cat', 88], ['dog', 130]] as const) {
+  for (const [pet, width] of [['cat', 88], ['dog', 130], ['penguin', 95], ['redpanda', 140]] as const) {
     const left = Number(/<svg x="100%" y="100%" overflow="visible"><g transform="translate\(-([\d.]+) /.exec(sceneSvg(pet, 'bold', COLORS.green!, true))?.[1])
     expect(left - width).toBeGreaterThan(204)
     expect(left - width).toBeLessThan(230)
@@ -676,7 +676,7 @@ test('backdrop shapes stay in view when a project thread cuts off the sides of t
 test('in an ordinary session the backdrop shapes keep to the open sides, clear of the band', async () => {
   // Measured in a window 1512 by 897 points with the sidebar open: the band and the message box end 195 points from the
   // right edge, and the band starts 195 points from the bottom, higher than a pet's feet. So a pet has to sit beside them.
-  for (const [pet, width] of [['cat', 88], ['dog', 130]] as const) {
+  for (const [pet, width] of [['cat', 88], ['dog', 130], ['penguin', 95], ['redpanda', 140]] as const) {
     const left = Number(/<svg x="100%" y="100%" overflow="visible"><g transform="translate\(-([\d.]+) /.exec(sceneSvg(pet, 'bold', COLORS.green!))?.[1])
     expect(left).toBeLessThan(195)
     expect(left - width).toBeGreaterThan(0)
@@ -689,12 +689,12 @@ test('in an ordinary session the backdrop shapes keep to the open sides, clear o
   expect(spots.filter(x => x > 1394 || x < 200).length).toBe(10)
 })
 
-test('the cat and dog move in short bursts, with rests between', async () => {
+test('the pets move in short bursts, with rests between', async () => {
   const cat = sceneSvg('cat', 'bold', COLORS.green!)
   const dog = sceneSvg('dog', 'bold', COLORS.green!)
 
   // Each moving part has its keyframes, and starts and ends its loop at rest, so it never jumps.
-  for (const [svg, names] of [[cat, ['swish', 'ear', 'drowse']], [dog, ['wag', 'lift']]] as const) {
+  for (const [svg, names] of [[cat, ['swish', 'ear', 'drowse']], [dog, ['wag', 'lift']], [sceneSvg('penguin', 'bold', COLORS.green!), ['waddle', 'fl', 'fr', 'wl', 'wr', 'tip']], [sceneSvg('redpanda', 'bold', COLORS.green!), ['breathe', 'nod', 'shut', 'open', 'peek', 'brush', 'flick', 'zed']]] as const) {
     for (const name of names) {
       const frames = new RegExp(`@keyframes ${name}\\{(.*?\\})\\}`).exec(svg)?.[1] ?? ''
       expect(svg).toContain(`animation:${name} `)
@@ -1397,7 +1397,7 @@ test('a pet has its own setting and shows with a backdrop or without one', async
   expect(backdrop()).toBeUndefined()
   expect((await $.command.run(typed('pet'))).text).toMatch(/notes-web has no pet yet/)
   // Shown before one is picked: nothing is drawn, and the reply says how to pick.
-  expect((await $.command.run(typed('show pet'))).text).toMatch(/has no pet yet: pick one with \/peacock pet cat/)
+  expect((await $.command.run(typed('show pet'))).text).toMatch(/has no pet yet: pick one with \/peacock pet cat, or see them all/)
   expect(backdrop()).toBeUndefined()
 
   // By itself, soft to begin with.
@@ -1427,6 +1427,34 @@ test('a pet has its own setting and shows with a backdrop or without one', async
   expect((await $.command.run(typed('pet dog loud'))).text).toMatch(/doesn't know the pet "dog loud"/)
   expect((await $.command.run(typed('pet strength loud'))).text).toMatch(/doesn't know the strength "loud"/)
   expect(backdrop()).toBeUndefined()
+})
+
+test('the red panda and the penguin chick can be picked, and the red panda goes by its real name', async ($, on) => {
+  engine(on)
+  const hex = COLORS.green!.slice(1)
+  const backdrop = (): unknown => (painted.at(-1) as { backdrop?: unknown }).backdrop
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  // One word in the command and in the theme's name, two in a sentence. Typed as two words it works the same.
+  for (const name of ['redpanda', 'red panda', 'Red-Panda']) {
+    await $.command.run(typed('pet cat soft'))
+    expect((await $.command.run(typed(`pet ${name} bold`))).text).toMatch(/now has a pet red panda, bold[\s\S]*^- Pet: red panda, bold$/m)
+    expect(backdrop()).toEqual({ scene: `peacock-redpanda-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  }
+  expect((await $.command.run(typed('pet strength soft'))).text).toMatch(/The red panda is now soft/)
+  expect((await $.command.run(typed('pet penguin'))).text).toMatch(/now has a pet penguin, soft[\s\S]*^- Pet: penguin, soft$/m)
+  expect(backdrop()).toEqual({ scene: `peacock-penguin-soft-${hex}` })
+  expect((await $.command.run(typed('pet red dog'))).text).toMatch(/doesn't know the pet "red dog"/)
+
+  // With no room beside the message box, each goes in the band, small.
+  await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 2, floatRows: 14, floatColumns: 103, isWorking: false, view: {} } } as never)
+  for (const [name, alt] of [['penguin', 'A small penguin'], ['redpanda', 'A small red panda']] as const) {
+    await $.command.run(typed(`pet ${name}`))
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+    const drawn = await band.findAll({ type: 'Svg' })
+    expect(drawn.map(svg => svg.props.alt)).toEqual([alt])
+    await band.unmount()
+  }
 })
 
 test('/peacock backdrop cat still works: it turns on the pet and leaves the backdrop alone', async ($, on) => {
@@ -1560,7 +1588,7 @@ test('the prompt box offers the pets and their strengths', async ($, on) => {
   // The test types leave this call out, though the test engine answers it.
   const prompt = $.prompt as unknown as { autocomplete: (e: { text: string; cursor: number; token: string; start: number }) => Promise<{ suggestions: { text: string }[] }> }
   const offer = async (text: string): Promise<string[]> => (await prompt.autocomplete({ text, cursor: text.length, token: '', start: text.length })).suggestions.map(row => row.text)
-  expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'strength', 'off'])
+  expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'penguin', 'redpanda', 'strength', 'off'])
   expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
   expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'strength', 'off'])
 })

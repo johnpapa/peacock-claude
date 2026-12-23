@@ -16,9 +16,14 @@ export type Scene = keyof typeof SCENES
 export const PETS = {
   cat: 'a kitten sitting above the message box, flicking its tail, blinking slowly and twitching an ear',
   dog: 'a Cavapoo puppy lying down, lifting its head and wagging its tail',
+  penguin: 'a penguin chick, waddling, flapping its wings and tipping its head',
+  redpanda: 'a red panda napping under its striped tail, waking to look around',
 } as const
 
 export type Pet = keyof typeof PETS
+
+// A pet's name in a sentence. Commands and the theme's name need one word.
+export const petLabel = (name: Pet): string => (name === 'redpanda' ? 'red panda' : name)
 
 export const STRENGTHS = {
   soft: 'barely there',
@@ -196,7 +201,7 @@ const ABOVE = 150
 // part of the window, and `pane` how wide that part is. `isAway` draws no pet: a small one is in the band. With nothing measured yet, it sits near the window's right edge.
 export type Spot = { left?: number; pane?: number; isAway?: true }
 // The widths the pets draw at, so the hooks can tell whether one fits beside the message box.
-export const PET_WIDTH = { cat: 88, dog: 130 } as const
+export const PET_WIDTH = { cat: 88, dog: 130, penguin: 95, redpanda: 140 } as const
 export const PET_EDGE = 20
 const EDGE = PET_EDGE
 const THREAD_EDGE = 214
@@ -229,8 +234,8 @@ function pet(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: bo
   return {
     css:
       `.p{opacity:${o.light}}.p .f{fill:${c}}.p .cs{fill:none;stroke:${c};stroke-linecap:round;stroke-linejoin:round}` +
-      `.k{fill:${page.light}}.ks{fill:none;stroke:${page.light};stroke-linecap:round;stroke-linejoin:round}.ol{stroke:${page.light};stroke-width:7;paint-order:stroke;stroke-linejoin:round}` +
-      `@media (prefers-color-scheme: dark){.p{opacity:${num(Math.min(0.36 * gain * 1.5, 0.92))}}.k{fill:${tone(c, 0.2, 0.92)}}.ks,.ol{stroke:${page.dark}}}` +
+      `.k{fill:${page.light}}.ks{fill:none;stroke:${page.light};stroke-linecap:round;stroke-linejoin:round}.ol{stroke:${page.light};stroke-width:7;paint-order:stroke;stroke-linejoin:round}.kl{fill:none;stroke:${page.light}}` +
+      `@media (prefers-color-scheme: dark){.p{opacity:${num(Math.min(0.36 * gain * 1.5, 0.92))}}.k{fill:${tone(c, 0.2, 0.92)}}.kl{stroke:${tone(c, 0.2, 0.92)}}.ks,.ol{stroke:${page.dark}}}` +
       `.eyes{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}` +
       `@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(0.08)}}` +
       shift +
@@ -319,8 +324,102 @@ function dog(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: bo
   return pet(c, gain, isThread, spot, isAlone, css, body, '80 150 360 255', PET_WIDTH.dog)
 }
 
+function redpanda(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: boolean): { css: string; body: string; alone: string } {
+  // A red panda napping, with its striped tail curled around it: white brows and cheeks, and dark tear marks.
+  // It breathes slowly as it sleeps, then lifts its head and looks around while the tail sways, and nods off again.
+  const css =
+    `.breathe{animation:breathe 4s ease-in-out infinite}@keyframes breathe{0%,100%{transform:none}50%{transform:scale(1.015,1.045)}}` +
+    `.nod{animation:nod 14s ease-in-out infinite}` +
+    `@keyframes nod{0%,46%{transform:translateY(22px)}52%{transform:translateY(-4px)}55%,60%{transform:none}64%,70%{transform:rotate(-6deg)}75%,80%{transform:rotate(3deg)}84%{transform:none}96%,100%{transform:translateY(22px)}}` +
+    `.shut{animation:shut 14s linear infinite}@keyframes shut{0%,49%{opacity:1}50%,88%{opacity:0}89%,100%{opacity:1}}` +
+    `.open{animation:open 14s linear infinite}@keyframes open{0%,49%{opacity:0}50%,88%{opacity:1}89%,100%{opacity:0}}` +
+    `.open .eyes{animation:peek 14s ease-in-out infinite}@keyframes peek{0%,49%{transform:scaleY(0.08)}52%,65%{transform:none}66.5%{transform:scaleY(0.08)}68%,83%{transform:none}88%,100%{transform:scaleY(0.08)}}` +
+    `.brush{animation:brush 14s ease-in-out infinite}` +
+    `@keyframes brush{0%,18%,28%,50%{transform:none}23%{transform:rotate(-3deg)}56%{transform:rotate(-7deg)}62%{transform:rotate(1deg)}69%{transform:rotate(-7deg)}76%{transform:rotate(1deg)}84%,100%{transform:none}}` +
+    `.flick{animation:flick 14s ease-in-out infinite}@keyframes flick{0%,30%,37%,100%{transform:none}32%{transform:rotate(12deg)}33.5%{transform:rotate(-4deg)}35%{transform:rotate(9deg)}}` +
+    `.z{opacity:0;animation:zed 14s linear infinite}.z2{animation-delay:-11.5s}` +
+    `@keyframes zed{0%,23%,100%{opacity:0;transform:translate(0,14px)}5%,16%{opacity:1}22%{opacity:0;transform:translate(16px,-20px)}}`
+  const ear = (side: -1 | 1): string => {
+    const x = (at: number): number => 170 + side * (170 - at)
+
+    return `<path class="f" d="M${x(88)} 262 C ${x(76)} 226 ${x(78)} 204 ${x(90)} 198 C ${x(112)} 196 ${x(132)} 212 ${x(142)} 230 Z"/><path class="k" d="M${x(98)} 248 C ${x(90)} 228 ${x(90)} 216 ${x(96)} 212 C ${x(108)} 212 ${x(120)} 222 ${x(127)} 232 Z"/>`
+  }
+  const face = (side: -1 | 1): string => {
+    const x = (at: number): number => 170 + side * (170 - at)
+
+    // A brow, a cheek, and the dark mark between the cheek and the muzzle.
+    return (
+      `<path class="k" d="M${x(116)} 254 C ${x(118)} 240 ${x(142)} 236 ${x(150)} 250 C ${x(140)} 252 ${x(128)} 254 ${x(116)} 254 Z"/>` +
+      `<path class="k" d="M${x(84)} 292 C ${x(96)} 296 ${x(112)} 302 ${x(120)} 312 C ${x(126)} 324 ${x(124)} 336 ${x(120)} 344 C ${x(98)} 334 ${x(80)} 316 ${x(84)} 292 Z"/>`
+    )
+  }
+  const tail = 'M396 316 C 426 352 392 384 330 382 L 176 382 C 150 382 128 380 112 374'
+  const body =
+    `<g class="p">` +
+    `<g class="cs" stroke-width="5"><path class="z" d="M262 206 L 280 206 L 262 226 L 280 226"/><path class="z z2" d="M290 178 L 304 178 L 290 194 L 304 194"/></g>` +
+    `<g class="breathe" style="transform-origin:290px 396px"><path class="f" d="M150 396 C 150 290 210 244 290 244 C 372 244 420 300 414 360 C 412 384 396 396 370 396 Z"/>` +
+    `<path class="ks" stroke-width="4" d="M330 372 C 296 366 290 322 326 304"/></g>` +
+    `<g class="nod" style="transform-origin:170px 350px">` +
+    ear(-1) + `<g class="flick" style="transform-origin:236px 250px">${ear(1)}</g>` +
+    `<path class="f ol" d="M170 220 C 224 220 262 250 262 296 C 262 338 220 360 170 360 C 120 360 78 338 78 296 C 78 250 116 220 170 220 Z"/>` +
+    face(-1) + face(1) +
+    `<g class="shut"><path class="ks" stroke-width="4.5" d="M116 278 C 122 288 138 288 144 278 M 196 278 C 202 288 218 288 224 278"/></g>` +
+    `<g class="open">${eye(131, 278, 16, 17, 10)}${eye(209, 278, 16, 17, 10)}</g>` +
+    `<ellipse class="k" cx="170" cy="324" rx="36" ry="27"/>` +
+    `<path class="f" d="M156 310 C 160 303 180 303 184 310 C 184 318 176 324 170 325 C 164 324 156 318 156 310 Z"/><ellipse class="k" cx="166" cy="310" rx="4" ry="2.6"/>` +
+    `<path class="cs" stroke-width="3" d="M170 324 L 170 331 C 166 340 156 341 152 334 M 170 331 C 174 340 184 341 188 334"/>` +
+    `</g>` +
+    `<g class="brush" style="transform-origin:396px 340px">` +
+    `<path class="ks" stroke-width="60" d="${tail}"/><path class="cs" stroke-width="48" d="${tail}"/>` +
+    `<path d="${tail}" class="kl" stroke-width="48" stroke-dasharray="17 27" stroke-dashoffset="-58"/>` +
+    `</g></g>`
+
+  return pet(c, gain, isThread, spot, isAlone, css, body, '70 168 392 242', PET_WIDTH.redpanda)
+}
+
+function penguin(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: boolean): { css: string; body: string; alone: string } {
+  // A penguin chick standing and facing us: a big round head with a pale mask, a small beak, a fluffy tummy and stubby wings.
+  // It waddles from foot to foot, flaps its wings in short bursts, and tips its head, with rests between.
+  const css =
+    `.waddle{animation:waddle 12s ease-in-out infinite}` +
+    `@keyframes waddle{0%,8%{transform:none}12%,20%,28%{transform:rotate(-6deg)}16%,24%{transform:rotate(6deg)}32%,100%{transform:none}}` +
+    `.fl{animation:fl 12s ease-in-out infinite}.fr{animation:fr 12s ease-in-out infinite}` +
+    `@keyframes fl{0%,8%,16%,24%,32%,100%{transform:none}12%,20%,28%{transform:translateY(-9px)}}` +
+    `@keyframes fr{0%,12%,20%,28%,100%{transform:none}16%,24%{transform:translateY(-9px)}}` +
+    `.wl{animation:wl 12s ease-in-out infinite}.wr{animation:wr 12s ease-in-out infinite}` +
+    `@keyframes wl{0%,8%{transform:none}14%,28%{transform:rotate(22deg)}34%,50%{transform:none}52%,56%,60%,64%{transform:rotate(58deg)}54%,58%,62%{transform:rotate(18deg)}68%,100%{transform:none}}` +
+    `@keyframes wr{0%,8%{transform:none}14%,28%{transform:rotate(-22deg)}34%,50%{transform:none}52%,56%,60%,64%{transform:rotate(-58deg)}54%,58%,62%{transform:rotate(-18deg)}68%,100%{transform:none}}` +
+    `.tip{animation:tip 12s ease-in-out infinite}` +
+    `@keyframes tip{0%,48%{transform:none}52%,64%{transform:translateY(-5px)}69%,74%{transform:none}79%,88%{transform:rotate(-9deg)}94%,100%{transform:none}}`
+  const wing = (side: -1 | 1): string => {
+    const x = (at: number): number => 200 + side * (200 - at)
+
+    return `<g class="${side < 0 ? 'wl' : 'wr'}" style="transform-origin:${x(126)}px 262px"><path class="f ol" d="M${x(136)} 246 C ${x(108)} 256 ${x(88)} 296 ${x(90)} 334 C ${x(92)} 344 ${x(102)} 344 ${x(108)} 336 C ${x(126)} 318 ${x(138)} 296 ${x(142)} 270 Z"/></g>`
+  }
+  const foot = (x: number, name: string): string =>
+    `<g class="${name}"><path class="f ol" d="M${x - 30} 396 C ${x - 34} 380 ${x - 14} 372 ${x} 372 C ${x + 14} 372 ${x + 34} 380 ${x + 30} 396 C ${x + 22} 402 ${x + 14} 398 ${x + 10} 396 C ${x + 5} 402 ${x - 5} 402 ${x - 10} 396 C ${x - 14} 398 ${x - 22} 402 ${x - 30} 396 Z"/></g>`
+  const body =
+    `<g class="p"><g class="waddle" style="transform-origin:200px 396px">` +
+    `<path class="f" d="M200 212 C 264 212 292 268 290 320 C 288 366 250 388 200 388 C 150 388 112 366 110 320 C 108 268 136 212 200 212 Z"/>` +
+    `<path class="k" d="M200 236 C 244 236 266 276 264 318 C 262 352 236 370 200 370 C 164 370 138 352 136 318 C 134 276 156 236 200 236 Z"/>` +
+    // Tufts of down on the tummy.
+    `<path class="cs" stroke-width="3" opacity="0.45" d="M168 300 q 6 8 12 0 M 194 316 q 6 8 12 0 M 220 300 q 6 8 12 0 M 180 338 q 6 8 12 0 M 208 338 q 6 8 12 0"/>` +
+    foot(162, 'fl') + foot(238, 'fr') + wing(-1) + wing(1) +
+    `<g class="tip" style="transform-origin:200px 250px">` +
+    `<path class="cs" stroke-width="7" d="M198 92 C 196 78 186 70 176 72 M 201 92 C 202 74 208 64 218 64 M 204 94 C 212 82 222 80 230 84"/>` +
+    `<path class="f ol" d="M200 86 C 254 86 292 124 292 172 C 292 224 250 254 200 254 C 150 254 108 224 108 172 C 108 124 146 86 200 86 Z"/>` +
+    `<path class="k" d="M200 146 C 184 116 126 122 124 176 C 124 216 162 240 200 240 C 238 240 276 216 276 176 C 274 122 216 116 200 146 Z"/>` +
+    `<g class="eyes"><ellipse class="f" cx="160" cy="172" rx="16" ry="19"/><circle class="k" cx="155" cy="165" r="6"/><circle class="k" cx="166" cy="180" r="2.8"/></g>` +
+    `<g class="eyes"><ellipse class="f" cx="240" cy="172" rx="16" ry="19"/><circle class="k" cx="235" cy="165" r="6"/><circle class="k" cx="246" cy="180" r="2.8"/></g>` +
+    `<g opacity="0.28"><ellipse class="f" cx="144" cy="204" rx="13" ry="8"/><ellipse class="f" cx="256" cy="204" rx="13" ry="8"/></g>` +
+    `<path class="f" d="M178 192 C 186 182 214 182 222 192 C 216 206 206 214 200 216 C 194 214 184 206 178 192 Z"/><path class="ks" stroke-width="2.5" d="M182 194 C 192 199 208 199 218 194"/>` +
+    `</g></g></g>`
+
+  return pet(c, gain, isThread, spot, isAlone, css, body, '52 58 296 347', PET_WIDTH.penguin)
+}
+
 const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean) => { css: string; body: string }> = { aurora, bubbles, firefly }
-const PET = { cat, dog }
+const PET = { cat, dog, penguin, redpanda }
 
 const made = new Map<string, string>()
 

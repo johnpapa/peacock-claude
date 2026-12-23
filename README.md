@@ -175,7 +175,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
 | **Pet** | |
 | `/peacock pet` | Says which pet the project has, whether it shows, and the choices |
-| `/peacock pet <pet>` | Picks a pet and shows it, on any backdrop or none: `cat` or `dog`. [See them](#pet) |
+| `/peacock pet <pet>` | Picks a pet and shows it, on any backdrop or none: `cat`, `dog`, `penguin` or `redpanda`. [See them](#pet) |
 | `/peacock pet strength <level>` | How strong it draws, apart from the backdrop: `soft`, `medium` or `bold`. `soft` to begin with |
 | `/peacock pet <pet> <level>` | Both at once, such as `/peacock pet dog bold` |
 | `/peacock hide pet` | Hides the pet. `/peacock show pet` brings it back |
@@ -283,7 +283,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | `headings` | Headings inside Claude's replies: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `tools` | The rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can't | Off |
 | `backdrop` | A scene behind the conversation in the project's color, in the desktop app. [See below](#backdrop) | Off |
-| `pet` | A cat or dog beside the message box, on any backdrop or none, in the desktop app. [See below](#pet) | Off |
+| `pet` | A pet beside the message box, on any backdrop or none, in the desktop app. [See below](#pet) | Off |
 | `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal | Off |
 
 Your choice of places is the same in every project.
@@ -329,12 +329,16 @@ With both on, the backdrop covers the page's tint behind the conversation. Pick 
 
 ### Pet
 
-The `pet` place puts a cat or dog beside the message box, in the project's color. It sits on any backdrop, or shows without one, and has its own strength. Like the backdrop, it shows in the desktop app only and is off to begin with. Pick one to turn it on:
+The `pet` place puts a small animal beside the message box, in the project's color. It sits on any backdrop, or shows without one, and has its own strength. Like the backdrop, it shows in the desktop app only and is off to begin with. Pick one to turn it on:
 
 | Pet | What it is |
 | --- | --- |
 | `cat` | A kitten sitting up, flicking its tail, blinking slowly and twitching an ear |
 | `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
+| `penguin` | A penguin chick, waddling from foot to foot, flapping its wings and tipping its head |
+| `redpanda` | A red panda napping under its striped tail, waking to look around and nodding off again. `/peacock pet red panda` works too |
+
+![Mockup of the four pets in teal at bold, on a light page above and a dark page below: the kitten, the Cavapoo puppy, the penguin chick and the red panda](docs/screenshots/pets.png)
 
 ![A Claude session in dark mode with the dog in cyan at bold: a Cavapoo puppy lying beside the message box, under the reply to /peacock status](docs/screenshots/dark-backdrop-dog.png)
 
@@ -360,10 +364,10 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 - Colored words, such as links, headings and tool rows, take a lighter or darker shade of your color where it would be hard to read. See [How your color shows](#how-your-color-shows).
 - Everything draws in the desktop app. The terminal and VS Code draw a smaller set: the band with its colored outline, and the project's color in headings, the color dot and the icon. The terminal also draws the `messages` bar beside your messages, and `beside`. The backdrop, the pet and most other places show only in the desktop app.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
-- In a thread of a Claude project, the band and the `beside` marker don't show, and Claude Code refuses a typed `/peacock`. Ask Claude in plain words instead, such as "make Peacock teal". The app draws the backdrop bigger than the thread and cuts off its sides. There, `firefly`, `bubbles`, `cat` and `dog` sit further in than in an ordinary session, so they stay in view. In a narrow thread, your text can pass in front of `cat` and `dog`. Messages forwarded from the project chat keep the app's own look. A cloud thread also starts with no color, because your choices are saved on the machine each session runs on. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
+- In a thread of a Claude project, the band and the `beside` marker don't show, and Claude Code refuses a typed `/peacock`. Ask Claude in plain words instead, such as "make Peacock teal". The app draws the backdrop bigger than the thread and cuts off its sides. There, `firefly`, `bubbles` and the pets sit further in than in an ordinary session, so they stay in view. In a narrow thread, your text can pass in front of the pet. Messages forwarded from the project chat keep the app's own look. A cloud thread also starts with no color, because your choices are saved on the machine each session runs on. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
 - Permission prompts keep the app's own look.
 - The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly` and `bubbles`, whose shapes sit mostly beside the text; closing the sidebar or widening the window brings them back. A pet doesn't blur: without room beside the message box it moves to the band, or on top of the message box when the band is off. A pet with no backdrop leaves the page as the app draws it, with no tint. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
-- An open side panel, such as the one `/peacock board` uses, covers the right side of the window. The `cat` and `dog` sit next to the message box while there is room for them there. With no room, because of a panel or a small window, a small one sits at the end of the band, or by itself on top of the message box when the band is off. `beside` may show only the icon until you close the panel.
+- An open side panel, such as the one `/peacock board` uses, covers the right side of the window. The pet sits next to the message box while there is room for it there. With no room, because of a panel or a small window, a small one sits at the end of the band, or by itself on top of the message box when the band is off. `beside` may show only the icon until you close the panel.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
