@@ -10,7 +10,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
-- The README shows the four pets moving, near the top. ([#108](https://github.com/johnpapa/peacock-claude/issues/108))
+- The README shows the four pets moving, near the top. The two pictures at the top have a pet in each window. ([#108](https://github.com/johnpapa/peacock-claude/issues/108))
 
 ## v0.6.0, 2026-12-23
 
