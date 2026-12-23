@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.5.4, 2026-12-22
+
 ### Changed
 
 - The `cat` and `dog` backdrops move a little more often, in short bursts with rests between. The cat flicks its tail, blinks slowly and twitches an ear. The dog wags more often and lifts its head sooner. ([#74](https://github.com/johnpapa/peacock-claude/pull/74))
