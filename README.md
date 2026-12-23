@@ -55,7 +55,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 
 See [Limits](#limits) for the details.
 
-## Install
+## Requirements
 
 **You need Claude Code 2.1.333 or later.** On an older version the install can succeed, but Peacock for Claude doesn't load. To check, run `claude --version` in a shell. To update, run the one that matches how you installed Claude Code:
 
@@ -66,21 +66,39 @@ See [Limits](#limits) for the details.
 
 The desktop app has its own copy of Claude Code. Type `/status` in a local session in the Code tab to see its version, and update the app itself to update it.
 
-**Searching for it won't find it yet.** Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace. The steps below add the marketplace for you.
+## Install
 
-At the prompt of a terminal session:
+Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace.
+
+**Pick one of these three options.** They all install the same thing, so you need only one. The two commands add the marketplace for you. In the desktop app, you add it yourself.
+
+### Option 1: In a terminal session
+
+Type this at the Claude Code prompt:
 
 ```text
 /plugin install peacock --marketplace johnpapa/peacock-claude
 ```
 
-From a shell:
+### Option 2: From a shell
+
+Run this:
 
 ```bash
 claude plugin install peacock --marketplace johnpapa/peacock-claude
 ```
 
-In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `johnpapa/peacock-claude`, then Add plugin.
+### Option 3: In the desktop app
+
+Use the menus:
+
+1. Open a local session in the Code tab.
+2. Click **+** next to the prompt box, then **Plugins**, then **Manage plugins**.
+3. On the Plugins page, click **Add**, then **Add marketplace**, then **Add from a repository**.
+4. Enter `johnpapa/peacock-claude`.
+5. Add the `peacock` plugin from that marketplace.
+
+### If you see a warning
 
 While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock for Claude hooks only calls to its own `peacock` tool, which Claude uses to run `/peacock` when you ask. It doesn't see, approve or change any other tool call. [What Peacock for Claude runs](#what-peacock-for-claude-runs) lists everything it does, and the code is in [`hooks/register.tsx`](hooks/register.tsx).
 
@@ -133,7 +151,7 @@ Claude then looks as it did before. To also delete the colors and favorites Peac
 If Claude Code says `/peacock` is an unknown command, or doesn't suggest it as you type, Peacock for Claude isn't loaded in that session. Try these in order:
 
 1. **Reload.** A session that was open when you installed doesn't have it yet. Run `/reload-plugins`, or start a new session.
-2. **Check your Claude Code version.** It must be 2.1.333 or later. See [Install](#install) for how to check and update, then restart Claude Code.
+2. **Check your Claude Code version.** It must be 2.1.333 or later. See [Requirements](#requirements) for how to check and update, then restart Claude Code.
 3. **Check that it is installed and enabled.** Run `claude plugin list` in a shell and look for `peacock@peacock-claude`. If it is missing, [install it](#install). If it is disabled, run `claude plugin enable peacock@peacock-claude`.
 4. **Check that mods are allowed.** Claude Code won't load it if you started with `--safe-mode` or `--bare`, if `disableAllHooks` is on in your settings, or if your organization blocks mods.
 
