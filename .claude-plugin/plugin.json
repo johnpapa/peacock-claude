@@ -1,7 +1,7 @@
 {
   "name": "peacock",
   "displayName": "Peacock for Claude",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "description": "Tell your Claude sessions apart: a color, an icon and a status for each project, and a board of every open session.",
   "icon": "./.claude-plugin/icon.png",
   "types": "./types/index.d.ts",
