@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.5.7, 2026-12-22
+
 ### Added
 
 - `/peacock status` shows the version you are running, beside its title. So does the one-line status after a click in the `/peacock pick` list. ([#87](https://github.com/johnpapa/peacock-claude/issues/87))
