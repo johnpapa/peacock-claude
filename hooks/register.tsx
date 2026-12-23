@@ -155,7 +155,8 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(wanted ? {} : { isPlain: true as const }) }
 }
 
-// The backdrop this project uses: the scene and strength the person picked, or the first ones.
+// The backdrop this project uses: the scene and strength the person picked, or the first ones. A saved scene that no
+// longer exists, such as waves, falls back to the first scene and keeps its strength.
 async function readBackdrop($: EngineInterface, root: string): Promise<{ scene: Scene; strength: Strength }> {
   const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
 
@@ -665,7 +666,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'backdrop') {
-    const [first = '', second = '', ...extra] = rest.map(word => word.toLowerCase())
+    const [asked = '', second = '', ...extra] = rest.map(word => word.toLowerCase())
+    // There was a waves scene once. Its name still works, and gives the first scene.
+    const isGone = asked === 'waves'
+    const first = isGone ? DEFAULT_SCENE : asked
     const places = await savedPlaces($)
     const chosen = await readBackdrop($, current.root)
     const choices = `Scenes: ${Object.keys(SCENES).map(scene => `\`${scene}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
@@ -707,7 +711,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
+    return done($, `${isGone ? `The waves backdrop is gone, so this is ${first} instead. ` : ''}${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
   }
 
   if (verb === 'surprise') {

@@ -586,13 +586,13 @@ test('the backdrop is off until a scene is picked, then rides with the colors, s
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
   expect((await $.command.run(typed('backdrop'))).text).toMatch(/The backdrop is off/)
 
-  expect((await $.command.run(typed('backdrop waves'))).text).toMatch(/waves backdrop, soft/)
+  expect((await $.command.run(typed('backdrop aurora'))).text).toMatch(/aurora backdrop, soft/)
   const hex = COLORS.green!.slice(1)
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-soft-${hex}` })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-soft-${hex}` })
 
-  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: waves, bold/)
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: aurora, bold/)
   // Bold frosts the app's panels less, so the scene shows through them.
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
 
   expect((await $.command.run(typed('backdrop firefly'))).text).toMatch(/firefly backdrop, bold/)
   expect((await $.command.run(typed('backdrop strength loud'))).text).toMatch(/doesn't know the strength/)
@@ -604,6 +604,31 @@ test('the backdrop is off until a scene is picked, then rides with the colors, s
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
 })
 
+test('waves is gone: a project that used it, or picked no scene, gets aurora at the same strength', async ($, on) => {
+  const store = engine(on)
+  const hex = COLORS.green!.slice(1)
+  store.set('places', ['accent', 'band', 'backdrop'])
+  store.set('look:/work/notes-web', { color: COLORS.green, scene: 'waves', strength: 'bold' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((await $.command.run(typed('status'))).text).toContain('- Backdrop: aurora, bold')
+
+  // The old command still answers, with a strength or without, and says why it isn't waves.
+  await $.command.run(typed('backdrop bubbles'))
+  expect((await $.command.run(typed('backdrop waves medium'))).text).toMatch(/waves backdrop is gone, so this is aurora instead\. notes-web now has the aurora backdrop, medium/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'aurora', strength: 'medium' })
+  expect((await $.command.run(typed('backdrop waves'))).text).toMatch(/aurora backdrop, medium/)
+  // It is offered nowhere.
+  expect((await $.command.run(typed('help'))).text).not.toContain('waves')
+  expect((await $.command.run(typed('backdrop'))).text).not.toContain('waves')
+
+  // Turned on without picking a scene.
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.command.run(typed('hide backdrop'))
+  await $.command.run(typed('show backdrop'))
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-soft-${hex}` })
+})
+
 test('the backdrop scene is drawn on the desktop and phone, and in light and dark mode', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -613,7 +638,7 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   expect(drawn).toBeDefined()
   await ui.unmount()
 
-  for (const scene of ['waves', 'bubbles', 'aurora', 'firefly', 'cat', 'dog'] as const) {
+  for (const scene of ['bubbles', 'aurora', 'firefly', 'cat', 'dog'] as const) {
     const svg = sceneSvg(scene, 'bold', COLORS.green!)
     // One drawing for both modes: the dark one switches inside it.
     expect(svg).toMatch(/prefers-color-scheme: dark/)
@@ -1300,7 +1325,7 @@ test('an open side panel moves the cat and dog in beside it, and closing it move
   expect(row.length).toBe(1)
   expect(String(row[0]!.props.source).includes('class="eyes"')).toBe(true)
   // A scene that fills the window stays as it is.
-  expect(await source('waves')).toBe(sceneSvg('waves', 'bold', COLORS.green!))
+  expect(await source('aurora')).toBe(sceneSvg('aurora', 'bold', COLORS.green!))
   await beside(160, 29)
   expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!))
   expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)

@@ -5,9 +5,8 @@ import { tone } from './identity'
 // the strength of the shapes switch with the app's mode inside the SVG itself.
 
 export const SCENES = {
-  waves: 'slow layers of waves rising from the bottom',
-  bubbles: 'a few bubbles floating up at the open sides',
   aurora: 'soft bands of light drifting across the top',
+  bubbles: 'a few bubbles floating up at the open sides',
   firefly: 'fireflies with glowing tails, the boldest',
   cat: 'a kitten sitting above the message box, flicking its tail, blinking slowly and twitching an ear',
   dog: 'a Cavapoo puppy lying down, lifting its head and wagging its tail',
@@ -23,7 +22,7 @@ export const STRENGTHS = {
 
 export type Strength = keyof typeof STRENGTHS
 
-export const DEFAULT_SCENE: Scene = 'waves'
+export const DEFAULT_SCENE: Scene = 'aurora'
 export const DEFAULT_STRENGTH: Strength = 'soft'
 
 export const isScene = (word: string): word is Scene => Object.prototype.hasOwnProperty.call(SCENES, word)
@@ -62,29 +61,6 @@ const pair = (base: number, gain: number): { light: string; dark: string } => ({
 // the open sides, clear of the band and the message box. In a project thread the app draws the scene about 404 points
 // wider than the thread, centers it and cuts off its sides, so there the shapes sit further in, with a few in the middle
 // for a narrow thread. A project thread draws no band. `isThread` picks between the two.
-function waves(c: string, gain: number): { css: string; body: string } {
-  // Each layer slides sideways and rises and falls a little, at its own pace, so the water rolls.
-  // The path repeats every 800 units, so sliding it by one repeat loops with no jump.
-  const layer = (n: number, y: number, amp: number, base: number, seconds: number): { css: string; body: string } => {
-    const o = pair(base, gain)
-    const d = `M-1600 ${y} ${Array.from({ length: 6 }, () => `c 200 ${-amp}, 200 ${amp}, 400 0 s 200 ${-amp}, 400 0`).join(' ')} V 1100 H -1600 Z`
-    const way = n % 2 === 0 ? 800 : -800
-
-    return {
-      css:
-        `.w${n}{fill:${c};opacity:${o.light};animation:roll${n} ${seconds}s linear infinite}` +
-        `.b${n}{animation:bob${n} ${Math.round(seconds * 0.45)}s ease-in-out infinite alternate}` +
-        `@media (prefers-color-scheme: dark){.w${n}{opacity:${o.dark}}}` +
-        `@keyframes roll${n}{from{transform:translateX(0)}to{transform:translateX(${way}px)}}` +
-        `@keyframes bob${n}{from{transform:translateY(0)}to{transform:translateY(${n * 10}px)}}`,
-      body: `<g class="b${n}"><path class="w${n}" d="${d}"/></g>`,
-    }
-  }
-  const layers = [layer(1, 660, 48, 0.16, 22), layer(2, 770, 40, 0.13, 30), layer(3, 880, 32, 0.1, 38)]
-
-  return { css: layers.map(one => one.css).join(''), body: layers.map(one => one.body).join('') }
-}
-
 function bubbles(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   // Most at the open sides of the text, a few in the middle.
   const spots: [number, number, number, number][] = isThread ? [
@@ -303,7 +279,7 @@ function dog(c: string, gain: number, isThread: boolean, spot: Spot): { css: str
   return pet(c, gain, isThread, spot, css, body, '80 150 360 255', PET_WIDTH.dog)
 }
 
-const BUILD: Record<Scene, (c: string, gain: number, isThread: boolean, spot: Spot) => { css: string; body: string; corner?: true; alone?: string }> = { waves, bubbles, aurora, firefly, cat, dog }
+const BUILD: Record<Scene, (c: string, gain: number, isThread: boolean, spot: Spot) => { css: string; body: string; corner?: true; alone?: string }> = { bubbles, aurora, firefly, cat, dog }
 
 const made = new Map<string, string>()
 

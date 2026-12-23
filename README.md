@@ -169,7 +169,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
 | **Backdrop** | |
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
-| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `waves`, `bubbles`, `aurora`, `firefly`, `cat` or `dog`. [See them](#backdrop) |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `aurora`, `bubbles`, `firefly`, `cat` or `dog`. [See them](#backdrop) |
 | `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
 | `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
@@ -304,14 +304,13 @@ It is off to begin with. Pick a scene to turn it on:
 
 | Scene | What it is |
 | --- | --- |
-| `waves` | Slow layers of waves rising from the bottom |
+| `aurora` | Glowing arcs of light swaying across the top. The one you get if you turn the backdrop on without picking |
 | `bubbles` | Bubbles floating up, most of them beside the text |
-| `aurora` | Glowing arcs of light swaying across the top |
 | `firefly` | A few fireflies with glowing tails, the boldest |
 | `cat` | A kitten sitting above the message box, flicking its tail, blinking slowly and twitching an ear |
 | `dog` | A Cavapoo puppy lying down, lifting its head and wagging its tail |
 
-![Mockups of the Claude desktop app with each of the six backdrop scenes behind it, in teal at bold, light mode on the left and dark mode on the right: waves, bubbles, aurora, firefly, a kitten sitting beside the message box, and a Cavapoo puppy lying beside it](docs/screenshots/backdrop-scenes.png)
+![Mockups of the Claude desktop app with each of the five backdrop scenes behind it, in teal at bold, light mode on the left and dark mode on the right: aurora, bubbles, firefly, a kitten sitting beside the message box, and a Cavapoo puppy lying beside it](docs/screenshots/backdrop-scenes.png)
 
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
