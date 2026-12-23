@@ -596,6 +596,28 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   }
 })
 
+test('backdrop shapes stay in view when a project thread cuts off the sides of the scene', async () => {
+  // In a measured thread, x from about 204 to 1396 of the 1600-wide scene was in view; a narrow one showed about 570 to 1030.
+  const at = {
+    bubbles: [...sceneSvg('bubbles', 'bold', COLORS.green!).matchAll(/<circle class="b" cx="(\d+)"[^>]* r="(\d+)"/g)].map(m => ({ x: Number(m[1]), reach: Number(m[2]) })),
+    // A firefly's wings reach about 20 units at scale 1, and it drifts up to 24.
+    firefly: [...sceneSvg('firefly', 'bold', COLORS.green!).matchAll(/<g transform="translate\((\d+) \d+\) rotate\(-?\d+\) scale\(([\d.]+)\)"/g)].map(m => ({ x: Number(m[1]), reach: 20 * Number(m[2]) + 24 })),
+  }
+
+  for (const shapes of Object.values(at)) {
+    expect(shapes.length).toBeGreaterThan(4)
+    expect(shapes.filter(({ x, reach }) => x - reach < 204 || x + reach > 1396)).toEqual([])
+    expect(shapes.filter(({ x, reach }) => x - reach > 570 && x + reach < 1030).length).toBeGreaterThan(1)
+  }
+
+  // A pet's right edge is in from the scene's by more than the 11% that thread cut off.
+  for (const pet of ['cat', 'dog'] as const) {
+    const line = Number(/<svg x="([\d.]+)%" y="100%"/.exec(sceneSvg(pet, 'bold', COLORS.green!))?.[1])
+    expect(line).toBeLessThan(88)
+    expect(line).toBeGreaterThan(80)
+  }
+})
+
 test('beside puts the icon and name beside the prompt where they fit, and is off until shown', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })

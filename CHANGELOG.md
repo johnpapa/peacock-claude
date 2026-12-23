@@ -4,10 +4,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- The `firefly`, `bubbles`, `cat` and `dog` backdrops sit further in from the sides, because the thread of a Claude project cuts the sides off. `firefly` and `bubbles` also have a few shapes in the middle, so a narrow thread shows some. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
+
 ### Docs
 
 - Install says that Peacock for Claude hooks only calls to its own `peacock` tool. It said there was no hook on tool calls, which stopped being true in v0.5.0. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
-- Where it works and Limits say what shows in the threads of a Claude project, and that `/peacock` can't be typed there. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
+- Where it works and Limits say what shows in the threads of a Claude project, that `/peacock` can't be typed there, and that a backdrop's sides are cut off. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
 
 ## v0.5.0, 2026-12-22
 
