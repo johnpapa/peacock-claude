@@ -5,8 +5,8 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { DEFAULT_SCENE, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
-import type { Scene, Strength } from './backdrop'
+import { CHAT_COLUMN, DEFAULT_SCENE, PET_EDGE, PET_WIDTH, petSvg, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import type { Scene, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
@@ -412,6 +412,38 @@ async function beat($: EngineInterface): Promise<void> {
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
+// How wide the chat is, in columns: now, and at its widest. The app doesn't say whether a side panel is open or how wide
+// it is, but an open one makes the chat narrower by its own width, and that is how far in a pet has to move.
+// `room` is the free room beside the message box, in columns too.
+const chat = { now: 0, widest: 0, room: 0 }
+// The pet scene the backdrop last drew, and where, so a spot that has since changed can be drawn again.
+const shown: { scene?: 'cat' | 'dog'; spot: string } = { spot: '' }
+// A column of that room is a little wider than one of the chat: 8 points is on the safe side of what was measured.
+const ROOM_COLUMN = 8
+// The narrowest a pet is drawn in the backdrop. With less room than that it goes in the band, small.
+const PET_LEAST = 40
+
+// Where the pet goes in an ordinary session. The app frosts the chat, so the only clear place is the strip to the
+// right of the message box, and a side panel takes that strip's right part. The pet stays where it always was while
+// it fits. In a narrower strip it is drawn narrower, in the middle of it. With no strip to speak of it is `away`:
+// the band draws it small, and the backdrop draws none.
+function petSpot(scene: 'cat' | 'dog'): Spot {
+  if (chat.now === 0) {
+    return {}
+  }
+  const panel = Math.round(Math.max(0, chat.widest - chat.now) * CHAT_COLUMN)
+  const room = chat.room * ROOM_COLUMN
+  const full = PET_WIDTH[scene]
+
+  if (room >= full + PET_EDGE + 4) {
+    return panel === 0 ? {} : { right: panel + PET_EDGE }
+  }
+  // A little air on each side, so it touches neither the chat nor the panel.
+  const width = Math.min(full, room - 20)
+
+  return width < PET_LEAST ? { isAway: true } : { right: panel + Math.round((room - width) / 2), width }
+}
+
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($), await readBackdrop($, current.root)])
 
 async function apply($: EngineInterface): Promise<Look> {
@@ -763,6 +795,19 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
 }
 
+// While a panel is dragged the widths change faster than the app redraws, and the backdrop can be asked before the
+// new width is in. So a little later this checks that the pet is where it belongs, and asks again if not, a few times.
+async function settle($: EngineInterface, tries: number): Promise<void> {
+  if (shown.scene === undefined || JSON.stringify(petSpot(shown.scene)) === shown.spot) {
+    return
+  }
+  await $.ui.invalidate('ui.render')
+
+  if (tries > 1) {
+    $.clock.after(400, () => void settle($, tries - 1).catch(() => undefined))
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
@@ -879,8 +924,12 @@ export const register: Register = on => {
     // Claude Code sets this in the sessions of a Claude project, whose threads cut off the scene's sides. It isn't in
     // the docs, so if it can't be read, the scene draws as in an ordinary session.
     const isThread = (await $.env.get('CLAUDE_CODE_PROJECTS_SESSION').catch(() => undefined)) === '1'
+    // Only a pet moves, and only in an ordinary session: the other scenes fill the window, and a thread has its own place.
+    const spot = !isThread && (wanted.scene === 'cat' || wanted.scene === 'dog') ? petSpot(wanted.scene) : {}
+    shown.scene = !isThread && (wanted.scene === 'cat' || wanted.scene === 'dog') ? wanted.scene : undefined
+    shown.spot = JSON.stringify(spot)
 
-    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color, isThread)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
+    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color, isThread, spot)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
@@ -979,6 +1028,10 @@ export const register: Register = on => {
     }
     const now = await read($, status)
     const { Box, Text } = $.ui.resolve(e)
+    const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
+    // With no clear place left in the backdrop for the cat or dog, it sits here, small, at the end of the row.
+    const chosen = e.surface === 'desktop' && places.includes('backdrop') ? await readBackdrop($, current.root) : undefined
+    const guest = chosen !== undefined && (chosen.scene === 'cat' || chosen.scene === 'dog') && petSpot(chosen.scene).isAway ? chosen.scene : undefined
     // The message box itself keeps the app's look, so the border goes on the row that sits on it.
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
     const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
@@ -995,12 +1048,26 @@ export const register: Register = on => {
         <Text dimColor size="caption">
           {current.color}
         </Text>
+        {guest !== undefined && <Box flexGrow={1} />}
+        {guest !== undefined && Svg !== undefined && <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${guest}`} height={26} />}
       </Box>
     )
   })
 
   // A quiet marker beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    // This spot is told how wide the chat is, which the backdrop isn't. When that changes, the backdrop draws again.
+    if (e.surface === 'desktop' && e.props.floatColumns > 0 && (e.props.floatColumns !== chat.now || e.props.maxColumns !== chat.room)) {
+      chat.now = e.props.floatColumns
+      chat.widest = Math.max(chat.widest, chat.now)
+      chat.room = e.props.maxColumns
+
+      // Only a cat or dog has a place to change. Any other scene, or none, is left as it is.
+      if (shown.scene !== undefined) {
+        void $.ui.invalidate('ui.render')
+        $.clock.after(300, () => void settle($, 3).catch(() => undefined))
+      }
+    }
     const current = await read($, look)
 
     if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {

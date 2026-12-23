@@ -1257,3 +1257,63 @@ test('a damaged file from another copy stops nothing, and is tried again next ti
   await $.session.start(start)
   expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
 })
+
+test('an open side panel moves the cat and dog in beside it, and closing it moves them back', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const beside = (floatColumns: number, maxColumns: number) => $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+  const source = async (scene: string): Promise<string> => {
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene: `peacock-${scene}-bold-${COLORS.green!.slice(1)}`, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } } } as never)
+    const drawn = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+
+    return String(drawn?.props.source)
+  }
+  const left = (svg: string): number => Number(/<g transform="translate\(-([\d.]+) /.exec(svg)?.[1])
+
+  const band = () => $.ui.mount({ plugin: 'peacock', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} } } as never)
+  expect((await $.command.run(typed('green'))).text).toMatch(/green/)
+  expect((await $.command.run(typed('backdrop cat bold'))).text).toMatch(/cat/)
+
+  // Before the app has said how wide the chat is, a pet is where it always was.
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!))
+  // Measured in the app: the chat is 160 columns wide with 29 free beside the message box. Both pets fit there.
+  await beside(160, 29)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!))
+  expect(await source('dog')).toBe(sceneSvg('dog', 'bold', COLORS.green!))
+  // A wide window with a panel of 283 points open and room left beside the box: the same pet, 283 points further in.
+  await beside(124, 29)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { right: 283 + 20 }))
+  expect(left(await source('cat'))).toBe(283 + 20 + 88)
+  // Measured with the panel open: 124 columns and 12 beside the box, a strip of about 96 points. Each pet is drawn 76
+  // points wide in the middle of it, clear of the panel and of the chat, which the app frosts.
+  await beside(124, 12)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { right: 283 + 10, width: 76 }))
+  expect(await source('dog')).toBe(sceneSvg('dog', 'bold', COLORS.green!, false, { right: 283 + 10, width: 76 }))
+  expect(left(await source('dog'))).toBe(283 + 10 + 76)
+  expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)
+  // No strip to speak of: the backdrop draws no pet, and the band draws it small. Never both.
+  await beside(103, 2)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { isAway: true }))
+  expect((await source('cat')).includes('class="eyes"')).toBe(false)
+  const row = await (await band()).findAll({ type: 'Svg' })
+  expect(row.length).toBe(1)
+  expect(String(row[0]!.props.source).includes('class="eyes"')).toBe(true)
+  // A scene that fills the window stays as it is.
+  expect(await source('waves')).toBe(sceneSvg('waves', 'bold', COLORS.green!))
+  await beside(160, 29)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!))
+  expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)
+})
+
+test('a project thread keeps its own place for the cat, whatever the chat\'s width', async ($, on) => {
+  engine(on)
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'CLAUDE_CODE_PROJECTS_SESSION' ? '1' : undefined }))
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const [floatColumns, maxColumns] of [[160, 29], [124, 2]] as const) {
+    await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+  }
+  const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene: `peacock-cat-bold-${COLORS.green!.slice(1)}`, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } } } as never)
+  expect((await ui.find({ type: 'Svg' }))?.props.source).toBe(sceneSvg('cat', 'bold', COLORS.green!, true))
+})
