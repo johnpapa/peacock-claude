@@ -1061,8 +1061,12 @@ export const register: Register = on => {
       chat.now = e.props.floatColumns
       chat.widest = Math.max(chat.widest, chat.now)
       chat.room = e.props.maxColumns
-      void $.ui.invalidate('ui.render')
-      $.clock.after(300, () => void settle($, 3).catch(() => undefined))
+
+      // Only a cat or dog has a place to change. Any other scene, or none, is left as it is.
+      if (shown.scene !== undefined) {
+        void $.ui.invalidate('ui.render')
+        $.clock.after(300, () => void settle($, 3).catch(() => undefined))
+      }
     }
     const current = await read($, look)
 
