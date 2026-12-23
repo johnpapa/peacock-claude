@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.5.1, 2026-12-22
+
 ### Fixed
 
 - The `firefly`, `bubbles`, `cat` and `dog` backdrops sit further in from the sides, because the thread of a Claude project cuts the sides off. `firefly` and `bubbles` also have a few shapes in the middle, so a narrow thread shows some. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
