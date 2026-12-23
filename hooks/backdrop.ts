@@ -58,6 +58,10 @@ const num = (value: number): string => (Math.round(value * 1000) / 1000).toStrin
 // An opacity for the light and the dark mode. A light page needs a little more to show the same amount of color.
 const pair = (base: number, gain: number): { light: string; dark: string } => ({ light: num(Math.min(base * gain * 1.25, 0.9)), dark: num(Math.min(base * gain, 0.9)) })
 
+// Part of a scene, fitted to the window's height and held to one side of it. A narrow window crops a scene from its
+// open side, so shapes near an edge stay in view at any width. In a wide window it draws the same as one whole picture.
+const held = (side: 'Min' | 'Mid' | 'Max', body: string): string => `<svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="x${side}YMid slice">${body}</svg>`
+
 function waves(c: string, gain: number): { css: string; body: string } {
   // Each layer slides sideways and rises and falls a little, at its own pace, so the water rolls.
   // The path repeats every 800 units, so sliding it by one repeat loops with no jump.
@@ -81,7 +85,7 @@ function waves(c: string, gain: number): { css: string; body: string } {
   return { css: layers.map(one => one.css).join(''), body: layers.map(one => one.body).join('') }
 }
 
-function bubbles(c: string, gain: number): { css: string; body: string } {
+function bubbles(c: string, gain: number): { css: string; body: string; sides: true } {
   // Kept to the open sides and the space above the prompt, so the panels don't hide them.
   const spots: [number, number, number, number][] = [
     [40, 900, 14, 0], [90, 960, 9, 6], [60, 1000, 20, 12], [130, 940, 7, 19], [30, 980, 11, 25],
@@ -91,9 +95,10 @@ function bubbles(c: string, gain: number): { css: string; body: string } {
   const o = pair(0.32, gain)
   const fill = pair(0.06, gain)
   const css = `.b{fill:${c};fill-opacity:${fill.light};stroke:${c};stroke-opacity:${o.light};stroke-width:2;animation:rise 36s linear infinite}@media (prefers-color-scheme: dark){.b{fill-opacity:${fill.dark};stroke-opacity:${o.dark}}}@keyframes rise{from{transform:translateY(0);opacity:0}10%{opacity:1}85%{opacity:1}to{transform:translateY(-900px);opacity:0}}`
-  const body = spots.map(([x, y, r, delay]) => `<circle class="b" cx="${x}" cy="${y}" r="${r}" style="animation-delay:-${delay}s"/>`).join('')
+  const draw = (some: typeof spots): string => some.map(([x, y, r, delay]) => `<circle class="b" cx="${x}" cy="${y}" r="${r}" style="animation-delay:-${delay}s"/>`).join('')
+  const body = held('Min', draw(spots.filter(([x]) => x < 400))) + held('Mid', draw(spots.filter(([x]) => x >= 400 && x <= 1200))) + held('Max', draw(spots.filter(([x]) => x > 1200)))
 
-  return { css, body }
+  return { css, body, sides: true }
 }
 
 function aurora(c: string, gain: number): { css: string; body: string } {
@@ -147,7 +152,7 @@ const bug = (x: number, y: number, scale: number, turn: number, c: string, extra
   `<path d="M0 -9 C -4 -9, -4 4, -3 6 L 3 6 C 4 4, 4 -9, 0 -9 Z" fill="#3a4442"/><circle cx="0" cy="-11" r="2.4" fill="#252c2b"/>` +
   `<ellipse cx="0" cy="10" rx="3.8" ry="5" fill="${c}"/><ellipse class="lit" cx="0" cy="11" rx="2.1" ry="3" fill="#f2fffd"/></g>`
 
-function firefly(c: string, gain: number): { css: string; body: string } {
+function firefly(c: string, gain: number): { css: string; body: string; sides: true } {
   const glow = num(Math.min(0.45 * gain, 1))
   const css =
     `.ff{animation:hover 14s ease-in-out infinite alternate}.ff2{animation-duration:19s}.ff3{animation-duration:23s}` +
@@ -159,11 +164,10 @@ function firefly(c: string, gain: number): { css: string; body: string } {
     `<defs><radialGradient id="bloom"><stop offset="0" stop-color="#eafffb" stop-opacity="0.95"/><stop offset="0.18" stop-color="${c}" stop-opacity="0.8"/><stop offset="0.5" stop-color="${c}" stop-opacity="0.22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6f5f3" stop-opacity="0.55"/><stop offset="1" stop-color="#9fd8d1" stop-opacity="0.12"/></linearGradient>` +
     `<filter id="soft"><feGaussianBlur stdDeviation="0.6"/></filter><filter id="far"><feGaussianBlur stdDeviation="2.2"/></filter></defs>` +
-    `<g class="ff">${bug(1440, 760, 2.4, -18, c, '')}</g>` +
-    `<g class="ff ff2 far" filter="url(#far)">${bug(260, 700, 1.4, 30, c, '')}</g>` +
-    `<g class="ff ff3 far" filter="url(#far)">${bug(1500, 260, 1.2, -40, c, '')}</g>`
+    held('Min', `<g class="ff ff2 far" filter="url(#far)">${bug(260, 700, 1.4, 30, c, '')}</g>`) +
+    held('Max', `<g class="ff">${bug(1440, 760, 2.4, -18, c, '')}</g><g class="ff ff3 far" filter="url(#far)">${bug(1500, 260, 1.2, -40, c, '')}</g>`)
 
-  return { css, body }
+  return { css, body, sides: true }
 }
 
 // The pets are drawn in the project's color, with their details (eyes, muzzle, bib, inner ears) and the thin lines
@@ -268,7 +272,7 @@ function dog(c: string, gain: number): { css: string; body: string } {
   return pet(c, gain, css, body, '80 150 360 255', 130)
 }
 
-const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string; corner?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
+const BUILD: Record<Scene, (c: string, gain: number) => { css: string; body: string; corner?: true; sides?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
 
 const made = new Map<string, string>()
 
@@ -280,11 +284,11 @@ export function sceneSvg(scene: Scene, strength: Strength, color: string): strin
   if (kept !== undefined) {
     return kept
   }
-  const { css, body, corner } = BUILD[scene](color, GAIN[strength])
+  const { css, body, corner, sides } = BUILD[scene](color, GAIN[strength])
   // The ground: a near-neutral page with a hint of the color, light or dark to match the app.
   const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
-  // Most scenes fill the window and crop to it; a pet places itself from the window's corner.
-  const svg = corner
+  // Waves and aurora fill the window and crop to it; the others place themselves from its sides or its corner.
+  const svg = corner || sides
     ? `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><style>${ground}${css}</style><rect class="g" width="100%" height="100%"/>${body}</svg>`
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><style>${ground}${css}</style><rect class="g" x="-400" y="-400" width="2400" height="1800"/>${body}</svg>`
   made.set(id, svg)
