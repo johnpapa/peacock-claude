@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.5.8, 2026-12-22
+
 ### Added
 
 - The `cat` and `dog` are pets now, with a setting of their own, so one can sit on any backdrop or show without one. `/peacock pet dog bold` picks one, and `/peacock hide pet` hides it. The pet and the backdrop each keep their own strength, and `/peacock status` shows both on one line. A project that had one as its backdrop looks the same, and `/peacock backdrop cat` still works. ([#93](https://github.com/johnpapa/peacock-claude/issues/93))
