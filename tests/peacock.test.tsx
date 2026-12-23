@@ -1450,9 +1450,9 @@ test('a pet has its own setting and shows with a backdrop or without one', async
   expect((await $.command.run(typed('show pet'))).text).toMatch(/has no pet yet: pick one with \/peacock pet cat, or see them all/)
   expect(backdrop()).toBeUndefined()
 
-  // By itself, soft to begin with.
-  expect((await $.command.run(typed('pet dog'))).text).toMatch(/now has a pet dog, soft[\s\S]*^- Pet: dog, soft$/m)
-  expect(backdrop()).toEqual({ scene: `peacock-dog-soft-${hex}` })
+  // By itself, bold to begin with.
+  expect((await $.command.run(typed('pet dog'))).text).toMatch(/now has a pet dog, bold[\s\S]*^- Pet: dog, bold$/m)
+  expect(backdrop()).toEqual({ scene: `peacock-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
   // On a backdrop, each with its own strength. The frost follows the backdrop.
   expect((await $.command.run(typed('pet strength bold'))).text).toMatch(/The dog is now bold/)
   expect((await $.command.run(typed('backdrop aurora medium'))).text).toMatch(/^- Backdrop: aurora, medium · Pet: dog, bold$/m)
@@ -1477,6 +1477,41 @@ test('a pet has its own setting and shows with a backdrop or without one', async
   expect((await $.command.run(typed('pet dog loud'))).text).toMatch(/doesn't know the pet "dog loud"/)
   expect((await $.command.run(typed('pet strength loud'))).text).toMatch(/doesn't know the strength "loud"/)
   expect(backdrop()).toBeUndefined()
+})
+
+test('a pet starts at bold, and keeps any strength the person gave it', async ($, on) => {
+  const store = engine(on)
+  const pet = async (): Promise<string | undefined> => /^- .*Pet: (.*)$/m.exec(String((await $.command.run(typed('status'))).text))?.[1]
+  store.set('places', ['accent', 'backdrop', 'pet'])
+  // A pet with no saved strength, one saved at soft, and a cat carried over from when it was a soft backdrop.
+  store.set('look:/work/notes-web', { color: COLORS.green, pet: 'penguin' })
+  await $.session.start(start)
+  expect(await pet()).toBe('penguin, bold')
+  // A backdrop still starts at soft.
+  expect((await $.command.run(typed('status'))).text).toMatch(/Backdrop: aurora, soft · Pet: penguin, bold/)
+
+  // Every pet starts at bold, and the starting strength is not saved as if the person had chosen it.
+  for (const name of Object.keys(PETS)) {
+    await $.command.run(typed(`pet ${name}`))
+    expect(await pet()).toMatch(/, bold$/)
+    expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, pet: name })
+  }
+  // A strength the person gave stays, also when they change pets.
+  await $.command.run(typed('pet dog soft'))
+  expect(await pet()).toBe('dog, soft')
+  await $.command.run(typed('pet cat'))
+  expect(await pet()).toBe('cat, soft')
+  await $.command.run(typed('pet strength medium'))
+  await $.command.run(typed('pet redpanda'))
+  expect(await pet()).toBe('red panda, medium')
+
+  store.set('look:/work/notes-web', { color: COLORS.green, pet: 'penguin', petStrength: 'soft' })
+  expect(await pet()).toBe('penguin, soft')
+  for (const old of [{ scene: 'cat' }, { scene: 'cat', strength: 'soft' }]) {
+    store.set('look:/work/notes-web', { color: COLORS.green, ...old })
+    await $.session.start(start)
+    expect(await pet()).toBe('cat, soft')
+  }
 })
 
 test('the red panda and the penguin chick can be picked, and the red panda goes by its real name', async ($, on) => {
