@@ -1021,8 +1021,9 @@ export const register: Register = on => {
       await apply($)
       // Say so in the chat, as the typed command does.
       $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.`)
-      // Then the status, run as the command so it is drawn as it is when typed. Where the app won't run it, there is none.
-      void $.command.run({ command: 'peacock', args: 'status' }).catch(() => undefined)
+      // Then the status, on one line. Not by running /peacock status: Claude Code passes over a mod's own hooks when the
+      // mod runs a command, so nothing would answer it.
+      $.ui.log(`Status: ${(await statusBlock($)).split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2)).join(' · ')}`)
       // The choice is made, so the list has done its job.
       await $.ui.close({ id: PICKER }).catch(() => undefined)
     }

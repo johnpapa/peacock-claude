@@ -343,6 +343,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 - In a thread of a Claude project, the band and the `beside` marker don't show, and Claude Code refuses a typed `/peacock`. Ask Claude in plain words instead, such as "make Peacock teal". The app draws the backdrop bigger than the thread and cuts off its sides. There, `firefly`, `bubbles`, `cat` and `dog` sit further in than in an ordinary session, so they stay in view. In a narrow thread, your text can pass in front of `cat` and `dog`. Messages forwarded from the project chat keep the app's own look. A cloud thread also starts with no color, because your choices are saved on the machine each session runs on. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
 - Permission prompts keep the app's own look.
 - The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles`, `cat` and `dog`, whose shapes sit mostly beside the text; closing the sidebar or widening the window brings them back. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
+- An open side panel, such as the one `/peacock board` uses, covers the right side of the window. It hides the `cat` and `dog`, and `beside` may show only the icon. Close the panel to bring them back.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
@@ -375,7 +376,6 @@ The logic is in `hooks/register.tsx`, and the automatic colors and icons are in 
 Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing and sends nothing anywhere. It does these things, and nothing else:
 
 - **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
-- **One command of its own, run for you.** After you pick a color from `/peacock pick`, it runs `/peacock status` once, so you see the result as if you had typed it.
 - **A tool for Claude.** It lists a tool named `peacock` that runs the same code as the `/peacock` command, except `clear all` and `ask`. After `/peacock ask off`, the tool stays listed with a one-line description, and does nothing until you say yes to turning it back on.
 - **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.

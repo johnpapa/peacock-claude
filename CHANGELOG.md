@@ -4,6 +4,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- Clicking a color in the `/peacock pick` list no longer shows "no answer came back". The chat says what changed, then shows the status on one line. ([#81](https://github.com/johnpapa/peacock-claude/issues/81))
+
+### Docs
+
+- The README says that an open side panel hides the `cat` and `dog`. ([#82](https://github.com/johnpapa/peacock-claude/issues/82))
+
 ## v0.5.5, 2026-12-22
 
 ### Fixed
