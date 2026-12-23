@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- The `cat` and `dog` stay in view when a side panel is open. They move in beside the panel and move back when it closes. ([#90](https://github.com/johnpapa/peacock-claude/issues/90))
+
 ## v0.5.7, 2026-12-22
 
 ### Added

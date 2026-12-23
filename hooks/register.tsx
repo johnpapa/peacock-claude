@@ -5,7 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { DEFAULT_SCENE, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, DEFAULT_SCENE, PET_EDGE, PET_WIDTH, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Scene, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -411,6 +411,14 @@ async function beat($: EngineInterface): Promise<void> {
 
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
+
+// How wide the chat is, in columns: now, and at its widest. The app doesn't say whether a side panel is open or how wide
+// it is, but an open one makes the chat narrower by its own width, and that is how far in a pet has to move.
+// `room` is the free room beside the message box, in columns too.
+const chat = { now: 0, widest: 0, room: 0 }
+// How far up a small pet stands when it doesn't fit beside the message box, in points: on top of the band, or of the
+// message box with the band off.
+const PERCH = { band: 172, box: 90 }
 
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($), await readBackdrop($, current.root)])
 
@@ -879,8 +887,17 @@ export const register: Register = on => {
     // Claude Code sets this in the sessions of a Claude project, whose threads cut off the scene's sides. It isn't in
     // the docs, so if it can't be read, the scene draws as in an ordinary session.
     const isThread = (await $.env.get('CLAUDE_CODE_PROJECTS_SESSION').catch(() => undefined)) === '1'
+    // Only a pet moves, and only in an ordinary session: the other scenes fill the window, and a thread has its own place.
+    let spot = { inset: 0 } as { inset: number; perch?: number }
 
-    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color, isThread)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
+    if (!isThread && chat.now > 0 && (wanted.scene === 'cat' || wanted.scene === 'dog')) {
+      const panel = Math.round(Math.max(0, chat.widest - chat.now) * CHAT_COLUMN)
+      const room = Math.round(chat.room * CHAT_COLUMN)
+      // Beside the message box where it fits. Where it doesn't, small and on top of what is stacked on the box, at its right end.
+      spot = room >= PET_WIDTH[wanted.scene] + PET_EDGE + 4 ? { inset: panel } : { inset: panel + room, perch: (await readPlaces($)).includes('band') ? PERCH.band : PERCH.box }
+    }
+
+    return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color, isThread, spot)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
   })
 
   // A reply that names one color shows that color beside it, so the person sees what they chose.
@@ -1001,6 +1018,13 @@ export const register: Register = on => {
 
   // A quiet marker beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    // This spot is told how wide the chat is, which the backdrop isn't. When that changes, the backdrop draws again.
+    if (e.surface === 'desktop' && e.props.floatColumns > 0 && (e.props.floatColumns !== chat.now || e.props.maxColumns !== chat.room)) {
+      chat.now = e.props.floatColumns
+      chat.widest = Math.max(chat.widest, chat.now)
+      chat.room = e.props.maxColumns
+      void $.ui.invalidate('ui.render')
+    }
     const current = await read($, look)
 
     if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {
