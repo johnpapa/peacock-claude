@@ -210,9 +210,9 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold.
+`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold. In each group, the sessions waiting on you come first.
 
-![The Peacock for Claude board in the side panel, listing sessions under Peacock on and Peacock off](docs/screenshots/dark-board.png)
+<img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
 
 ### Ask Claude
 
