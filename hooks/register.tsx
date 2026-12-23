@@ -438,7 +438,8 @@ function petSpot(scene: 'cat' | 'dog'): Spot {
   if (room >= full + PET_EDGE + 4) {
     return panel === 0 ? {} : { right: panel + PET_EDGE }
   }
-  const width = Math.min(full, room - 12)
+  // A little air on each side, so it touches neither the chat nor the panel.
+  const width = Math.min(full, room - 20)
 
   return width < PET_LEAST ? { isAway: true } : { right: panel + Math.round((room - width) / 2), width }
 }

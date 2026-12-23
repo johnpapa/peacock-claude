@@ -1285,12 +1285,12 @@ test('an open side panel moves the cat and dog in beside it, and closing it move
   await beside(124, 29)
   expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { right: 283 + 20 }))
   expect(left(await source('cat'))).toBe(283 + 20 + 88)
-  // Measured with the panel open: 124 columns and 12 beside the box, a strip of about 96 points. Each pet is drawn 84
+  // Measured with the panel open: 124 columns and 12 beside the box, a strip of about 96 points. Each pet is drawn 76
   // points wide in the middle of it, clear of the panel and of the chat, which the app frosts.
   await beside(124, 12)
-  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { right: 283 + 6, width: 84 }))
-  expect(await source('dog')).toBe(sceneSvg('dog', 'bold', COLORS.green!, false, { right: 283 + 6, width: 84 }))
-  expect(left(await source('dog'))).toBe(283 + 6 + 84)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { right: 283 + 10, width: 76 }))
+  expect(await source('dog')).toBe(sceneSvg('dog', 'bold', COLORS.green!, false, { right: 283 + 10, width: 76 }))
+  expect(left(await source('dog'))).toBe(283 + 10 + 76)
   expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)
   // No strip to speak of: the backdrop draws no pet, and the band draws it small. Never both.
   await beside(103, 2)
