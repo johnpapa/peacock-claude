@@ -204,9 +204,9 @@ A command that changes something says what it did and then shows the status, the
 
 ### Status
 
-`/peacock status` shows what is set for the project: its color, its icon, and which places are on. The version you are running is beside the title, such as **Peacock status** · 0.5.6. Include it when you report a bug.
+`/peacock status` shows what is set for the project: its color, its icon, which places are on, and its pet or backdrop if it has one. The version you are running is beside the title, such as **Peacock status** · 0.6.0. Include it when you report a bug.
 
-![The reply to /peacock status, listing the color, the icon and which places are on](docs/screenshots/dark-status.png)
+![A Claude session in cyan with the reply to /peacock status: the version, the color and icon, which places are on and off, and the pet. A cyan red panda naps beside the message box](docs/screenshots/dark-status.png)
 
 ### The board
 
