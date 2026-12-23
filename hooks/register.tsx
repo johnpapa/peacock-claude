@@ -125,6 +125,9 @@ const isRow = (value: unknown): value is Row =>
 
 let sessionId = ''
 
+// The choices that cover every project, next to each project's own under look:<folder>.
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
+
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
   const root = repo?.root ?? (await $.session.cwd())
@@ -168,6 +171,54 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   }
 }
 
+
+// Where Claude Code keeps each plugin's saved values: a JSON file per installed copy, peacock_<where it came from>.json.
+// The docs don't name the files, so anything unexpected here means there is nothing to bring over.
+async function storeFolder($: EngineInterface): Promise<string | undefined> {
+  const config = await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)
+
+  if (config) {
+    return `${config}/plugins/store`
+  }
+  const home = (await $.env.get('HOME').catch(() => undefined)) || (await $.env.get('USERPROFILE').catch(() => undefined))
+
+  return home ? `${home}/.claude/plugins/store` : undefined
+}
+
+// Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
+// can switch copies when it restarts. So the first time a copy runs, it brings over what the others saved, newest
+// first. It only fills in what isn't set here, and never changes the other copies' files. Once, so that what the
+// person clears later stays cleared.
+async function bringOver($: EngineInterface): Promise<void> {
+  if ((await $.store.get('brought')) === true) {
+    return
+  }
+  const folder = await storeFolder($)
+
+  if (folder === undefined) {
+    return
+  }
+  const files = (await $.fs.list(folder))
+    .filter(file => file.kind === 'file' && /^peacock_.+\.json$/.test(file.name))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+  const set = new Set(await $.store.keys())
+
+  // This copy's own file is in the list too. Everything in it is already set, so it adds nothing.
+  for (const file of files) {
+    const theirs: unknown = JSON.parse(await $.fs.read(`${folder}/${file.name}`))
+
+    if (typeof theirs !== 'object' || theirs === null) {
+      continue
+    }
+    for (const [key, value] of Object.entries(theirs)) {
+      if (!set.has(key) && (key.startsWith('look:') || SHARED.includes(key))) {
+        await $.store.set(key, value)
+        set.add(key)
+      }
+    }
+  }
+  await $.store.set('brought', true)
+}
 
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
 async function isAuto($: EngineInterface): Promise<boolean> {
@@ -510,6 +561,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       }
     }
     await $.store.set('off', true)
+    // What was cleared here must not come back from another copy.
+    await $.store.set('brought', true)
     await apply($)
     await $.ui.invalidate('ui.render')
 
@@ -712,6 +765,8 @@ export const register: Register = on => {
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
+    // A file that can't be read is left for the next session to try.
+    await bringOver($).catch(() => undefined)
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 

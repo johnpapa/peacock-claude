@@ -133,9 +133,11 @@ Still stuck? Claude Code's [mod troubleshooting page](https://code.claude.com/do
 
 ### Your colors are gone after a restart
 
-They are probably still saved. If you installed Peacock for Claude from GitHub and also added it to your Claude account, your computer can have two copies. Each copy saves its own colors, places and favorites. The desktop app can switch to the account copy when it restarts, and that copy starts with no colors. `claude plugin list` may show only the copy from GitHub.
+They are probably still saved. If you installed Peacock for Claude from GitHub and also added it to your Claude account, your computer can have two copies, and each saves its own choices. The desktop app can switch to the account copy when it restarts. `claude plugin list` may show only the copy from GitHub.
 
-Don't uninstall either copy or run `/peacock clear all` to fix it. Set your colors again with `/peacock color`, and the copy in use keeps them. The other copy's colors stay in its own file, under `~/.claude/plugins/store`.
+The first time a copy starts, it brings over the choices the other copy saved, and replaces nothing you already set. If your colors are missing, keep both copies installed, update Peacock for Claude, and start a new session.
+
+After that first time, the two copies are separate: a color you set in one doesn't change the other.
 
 ## Commands
 
@@ -378,6 +380,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
+- **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
 
 ## Privacy
 
