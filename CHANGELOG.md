@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Docs
+
+- The README has a Contributors section, which starts with [@softchris](https://github.com/softchris). ([#85](https://github.com/johnpapa/peacock-claude/issues/85))
+
 ## v0.5.6, 2026-12-22
 
 ### Fixed
