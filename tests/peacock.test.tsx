@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
-import { PETS, SCENES, STRENGTHS, parseSceneName, sceneName, sceneSvg } from '../hooks/backdrop'
+import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
 const BAND = {
@@ -1477,6 +1477,62 @@ test('a pet has its own setting and shows with a backdrop or without one', async
   expect((await $.command.run(typed('pet dog loud'))).text).toMatch(/doesn't know the pet "dog loud"/)
   expect((await $.command.run(typed('pet strength loud'))).text).toMatch(/doesn't know the strength "loud"/)
   expect(backdrop()).toBeUndefined()
+})
+
+test('a pet in a project with no color shows by itself, in cyan, and changes nothing else', async ($, on) => {
+  const store = engine(on)
+  const beside = (floatColumns: number, maxColumns: number) =>
+    $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+  const plain = `peacock-cat-bold-${COLORS.cyan!.slice(1)}`
+  await $.session.start(start)
+  expect(painted.at(-1)).toBeNull()
+
+  // The pet is the whole theme: no colors and no style, so the accent, the text and the page stay the app's own.
+  const said = (await $.command.run(typed('pet cat'))).text
+  expect(said).toMatch(/now has a pet cat, bold\. It shows in the desktop app\. It is cyan until this project has a color/)
+  expect(said).toMatch(/Color: none set for this project/)
+  expect(painted.at(-1)).toEqual({ backdrop: { scene: plain, glass: { blur: 0, opacity: 0.4 } } })
+  // No color is saved for the project, and no place is turned off.
+  expect(store.get('look:/work/notes-web')).toEqual({ pet: 'cat' })
+  expect(store.get('places')).toEqual(['accent', 'band', 'pet'])
+
+  // With room beside the message box there is no band. Without, the small pet sits there by itself, in the same cyan.
+  const wide = await beside(160, 29)
+  const none = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect(await none.findAll({ type: 'Svg' })).toEqual([])
+  expect(await none.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  await none.unmount()
+  await wide.unmount()
+  const narrow = await beside(103, 2)
+  const small = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  const drawn = await small.findAll({ type: 'Svg' })
+  expect(drawn.map(svg => svg.props.source)).toEqual([petSvg('cat', 'bold', PLAIN_PET)])
+  expect(await small.findAll({ type: 'Text' })).toEqual([])
+  await small.unmount()
+  await narrow.unmount()
+
+  // A backdrop that is on still waits for a color. Hiding or pausing takes the pet away.
+  store.set('places', ['accent', 'band', 'backdrop', 'pet'])
+  await $.session.start(start)
+  expect(painted.at(-1)).toEqual({ backdrop: { scene: plain, glass: { blur: 0, opacity: 0.4 } } })
+  await $.command.run(typed('pause'))
+  expect(painted.at(-1)).toBeNull()
+  await $.command.run(typed('resume'))
+  await $.command.run(typed('hide pet backdrop'))
+  expect(painted.at(-1)).toBeNull()
+  await $.command.run(typed('show pet'))
+  expect(painted.at(-1)).toEqual({ backdrop: { scene: plain, glass: { blur: 0, opacity: 0.4 } } })
+
+  // Once the project has a color, the pet takes it, and the band and the accent come with it as always.
+  await $.command.run(typed('green'))
+  expect((painted.at(-1) as { backdrop: { scene: string } }).backdrop.scene).toBe(`peacock-cat-bold-${COLORS.green!.slice(1)}`)
+  expect(painted.at(-1)).toHaveProperty('colors')
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  await band.unmount()
+
+  // Changing pets in a project with a color says nothing about cyan.
+  expect((await $.command.run(typed('pet dog'))).text).not.toMatch(/cyan/)
 })
 
 test('a pet starts at bold, and keeps any strength the person gave it', async ($, on) => {

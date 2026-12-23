@@ -1,4 +1,4 @@
-import { tone } from './identity'
+import { COLORS, tone } from './identity'
 
 // The backdrop: a scene drawn behind the conversation in the project's color, in the desktop app, and the pet that can
 // sit on it. Each has its own strength, and either can show without the other.
@@ -37,6 +37,8 @@ export const DEFAULT_SCENE: Scene = 'aurora'
 export const DEFAULT_STRENGTH: Strength = 'soft'
 // A pet sits beside the text, not behind it, so it starts strong. At soft it looks faded.
 export const DEFAULT_PET_STRENGTH: Strength = 'bold'
+// The color of a pet in a project that has none.
+export const PLAIN_PET: string = COLORS.cyan!
 
 export const isPet = (word: string): word is Pet => Object.prototype.hasOwnProperty.call(PETS, word)
 export const isScene = (word: string): word is Scene => Object.prototype.hasOwnProperty.call(SCENES, word)

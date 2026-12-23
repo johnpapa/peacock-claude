@@ -5,7 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -328,11 +328,29 @@ async function readPlaces($: EngineInterface): Promise<Place[]> {
   return (await isOff($)) ? [] : savedPlaces($)
 }
 
+// A project with no color keeps the app's own look. The one thing drawn for it is a pet the person picked, in a color
+// of its own: the set names no colors and no style, so every other place stays the app's own until a color is chosen.
+async function paintPlain($: EngineInterface, current: Look): Promise<void> {
+  const guest = (await readPlaces($)).includes('pet') ? await readPet($, current.root) : undefined
+
+  if (guest === undefined) {
+    await $.theme.clear()
+
+    return
+  }
+  const glass = GLASS[guest.strength]
+  await $.theme.set({ backdrop: { scene: sceneName({ guest, color: PLAIN_PET }), ...(glass === undefined ? {} : { glass }) } })
+}
+
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
   try {
-    // A plain project is drawn nowhere: the app keeps its own colors.
-    const places = current.isPlain ? [] : await readPlaces($)
+    if (current.isPlain) {
+      await paintPlain($, current)
+
+      return
+    }
+    const places = await readPlaces($)
     const c = current.color
     const inApp = places.some(place => place !== 'band')
 
@@ -762,7 +780,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${wasScene ? `The ${petLabel(first)} is a pet now, so it leaves the backdrop alone. ` : ''}${project} now has a pet ${petLabel(first)}, ${strength}. It shows in the desktop app.`)
+    return done($, `${wasScene ? `The ${petLabel(first)} is a pet now, so it leaves the backdrop alone. ` : ''}${project} now has a pet ${petLabel(first)}, ${strength}. It shows in the desktop app.${current.isPlain ? ' It is cyan until this project has a color, such as /peacock green.' : ''}`)
   }
 
   if (verb === 'backdrop') {
@@ -1133,17 +1151,17 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const current = await read($, look)
 
-    const places = await readPlaces($)
-
-    if (current === null || current.isPlain || e.props.hasSurvey) {
+    if (current === null || e.props.hasSurvey) {
       return next(e)
     }
+    // A project with no color has no band. Only its pet can be here.
+    const places = (await readPlaces($)).filter(place => !current.isPlain || place === 'pet')
     const { Box, Text } = $.ui.resolve(e)
     const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
     // With no room beside the message box for the pet, it sits here, small, at the end of the row.
     const pet = e.surface === 'desktop' && places.includes('pet') ? (await readPet($, current.root))?.pet : undefined
     const guest = pet !== undefined && petSpot(pet).isAway ? pet : undefined
-    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${petLabel(guest)}`} height={26} /> : undefined
+    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.isPlain ? PLAIN_PET : current.color)} alt={`A small ${petLabel(guest)}`} height={26} /> : undefined
 
     // With the band off, the small one sits by itself on top of the message box, at its right end.
     if (!places.includes('band')) {

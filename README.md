@@ -354,6 +354,8 @@ The `pet` place puts a small animal beside the message box, in the project's col
 
 With room beside the message box, the pet sits there. Without room, because of a side panel or a small window, a small one sits in the band, or on top of the message box when the band is off.
 
+A pet needs no color. In a project without one, the pet shows by itself in cyan, and everything else stays as Claude has it. Once you set a color, the pet takes it, and the band and the accent come on with it.
+
 One pet shows at a time, and each project keeps its own. `/peacock hide pet` hides it in every project, and `/peacock show pet` brings it back. A project you never gave a pet has none.
 
 The `cat` and `dog` used to be backdrops. A project that used one has it as its pet now, and `/peacock backdrop cat` still works: it turns on the cat and leaves the backdrop alone.
