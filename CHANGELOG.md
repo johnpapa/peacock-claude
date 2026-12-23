@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- The `cat` and `dog` backdrops show whole in a project thread at any width. They sit a fixed distance from the right edge, further in than the part the app cuts off. In a narrow thread, text can pass in front of them. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
+
 ## v0.5.1, 2026-12-22
 
 ### Fixed
