@@ -5,7 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
-import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, petLabel, petSvg, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -89,7 +89,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Pet', [
     ['/peacock pet', 'the pet this project has, and the choices'],
     ['/peacock pet <pet> [level]', `pick a pet and show it, on any backdrop or none: ${Object.keys(PETS).join(', ')}. Add a strength to set both, such as /peacock pet dog bold`],
-    ['/peacock pet strength <level>', 'how strong it draws, apart from the backdrop. Soft to begin with'],
+    ['/peacock pet strength <level>', 'how strong it draws, apart from the backdrop. Bold to begin with'],
     ['/peacock hide pet', 'hide it; /peacock show pet brings it back'],
   ]],
   ['Favorites', [
@@ -176,11 +176,12 @@ async function readBackdrop($: EngineInterface, root: string): Promise<{ scene: 
   }
 }
 
-// The pet this project has, whether or not it is showing. None until the person picks one.
+// The pet this project has, whether or not it is showing. None until the person picks one. Its strength is saved only
+// once the person gives one, so a pet without a saved strength draws at the starting one.
 async function readPet($: EngineInterface, root: string): Promise<Guest | undefined> {
   const { pet, petStrength } = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
 
-  return typeof pet === 'string' && isPet(pet) ? { pet, strength: levelOf(petStrength) } : undefined
+  return typeof pet === 'string' && isPet(pet) ? { pet, strength: typeof petStrength === 'string' && isStrength(petStrength) ? petStrength : DEFAULT_PET_STRENGTH } : undefined
 }
 
 // What shows behind the conversation in the places that are on.
@@ -754,8 +755,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
       return { text: `Peacock doesn't know the pet "${rest.join(' ')}".${meant === undefined || isPet(first) ? '' : ` Did you mean /peacock pet ${meant}?`} ${choices}` }
     }
-    const strength = isStrength(second) ? second : (mine?.strength ?? DEFAULT_STRENGTH)
-    await $.store.set(key, { ...saved, pet: first, petStrength: strength })
+    // A strength the person gave stays when they change pets. Without one, nothing is saved and the pet starts at bold.
+    const strength = isStrength(second) ? second : (mine?.strength ?? DEFAULT_PET_STRENGTH)
+    await $.store.set(key, { ...saved, pet: first, ...(isStrength(second) ? { petStrength: second } : {}) })
     await $.store.set('places', isShowing ? places : [...places, 'pet'])
     await apply($)
     await $.ui.invalidate('ui.render')

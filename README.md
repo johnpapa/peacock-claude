@@ -176,7 +176,7 @@ A command that changes something says what it did and then shows the status, the
 | **Pet** | |
 | `/peacock pet` | Says which pet the project has, whether it shows, and the choices |
 | `/peacock pet <pet>` | Picks a pet and shows it, on any backdrop or none: `cat`, `dog`, `penguin` or `redpanda`. [See them](#pet) |
-| `/peacock pet strength <level>` | How strong it draws, apart from the backdrop: `soft`, `medium` or `bold`. `soft` to begin with |
+| `/peacock pet strength <level>` | How strong it draws, apart from the backdrop: `soft`, `medium` or `bold`. `bold` to begin with |
 | `/peacock pet <pet> <level>` | Both at once, such as `/peacock pet dog bold` |
 | `/peacock hide pet` | Hides the pet. `/peacock show pet` brings it back |
 | **Icon** | |
@@ -331,7 +331,7 @@ With both on, the backdrop covers the page's tint behind the conversation. Pick 
 
 ### Pet
 
-The `pet` place puts a small animal beside the message box, in the project's color. It sits on any backdrop, or shows without one, and has its own strength. Like the backdrop, it shows in the desktop app only and is off to begin with. Pick one to turn it on:
+The `pet` place puts a small animal beside the message box, in the project's color. It sits on any backdrop, or shows without one, and has its own strength. Like the backdrop, it shows in the desktop app only and is off to begin with. A pet draws at `bold` unless you give it another strength. Pick one to turn it on:
 
 | Pet | What it is |
 | --- | --- |

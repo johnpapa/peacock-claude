@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- A pet you pick without a strength draws at `bold`. It used to start at `soft`, which looked faded. A strength that is already saved stays, and so does the `soft` that earlier versions saved when you gave none: `/peacock pet strength bold` changes it. Backdrops still start at `soft`. ([#106](https://github.com/johnpapa/peacock-claude/issues/106))
+
 ## v0.6.0, 2026-12-23
 
 ### Added

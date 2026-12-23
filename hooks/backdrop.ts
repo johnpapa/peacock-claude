@@ -35,6 +35,8 @@ export type Strength = keyof typeof STRENGTHS
 
 export const DEFAULT_SCENE: Scene = 'aurora'
 export const DEFAULT_STRENGTH: Strength = 'soft'
+// A pet sits beside the text, not behind it, so it starts strong. At soft it looks faded.
+export const DEFAULT_PET_STRENGTH: Strength = 'bold'
 
 export const isPet = (word: string): word is Pet => Object.prototype.hasOwnProperty.call(PETS, word)
 export const isScene = (word: string): word is Scene => Object.prototype.hasOwnProperty.call(SCENES, word)
