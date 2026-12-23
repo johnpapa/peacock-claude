@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Look, Row, Status } from '../types'
-import { COLORS, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 import { CHAT_COLUMN, DEFAULT_SCENE, PETS, PET_EDGE, PET_WIDTH, petLabel, petSvg, DEFAULT_STRENGTH, GLASS, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
@@ -16,7 +16,7 @@ const BEAT_MS = 15_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
 const HEADING_BAR = 4.6
-// Scarlet on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
+// A bright orange-red (#ff3d00) on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
 const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
@@ -676,7 +676,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await $.store.set(key, { ...saved, color })
     await apply($)
 
-    return done($, `${project} is now ${value.trim()}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
+    return done($, `${project} is now ${colorWord(value)}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
   }
 
   if (verb === 'show' || verb === 'hide') {

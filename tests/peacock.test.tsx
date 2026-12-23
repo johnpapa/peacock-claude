@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
+import { autoLook, COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
 import { PETS, SCENES, STRENGTHS, parseSceneName, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -259,7 +259,7 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
   const help = await $.command.run(typed('help'))
 
-  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'amber', 'A place is', 'lightly tinted']) {
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
     expect(help.text).toContain(word)
   }
 
@@ -344,6 +344,56 @@ test('every built-in color stands out in light mode and in dark mode', () => {
     expect(contrast(color, LIGHT), `${name} on a light page`).toBeGreaterThanOrEqual(3)
     expect(contrast(color, DARK), `${name} on a dark page`).toBeGreaterThanOrEqual(3)
   }
+})
+
+test('a changed or removed color name leaves saved colors alone', async ($, on) => {
+  const store = engine(on)
+  // Scarlet as it was before it was removed.
+  store.set('look:/work/notes-web', { color: '#ff3d00' })
+  store.set('favorites', { fire: '#ff3d00' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect((await $.command.run(typed('status'))).text).toContain('Color: #ff3d00')
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#ff3d00' })
+  expect(store.get('favorites')).toEqual({ fire: '#ff3d00' })
+
+  // Scarlet is no longer a name; amber is brown's old one, and the reply uses the new one.
+  expect((await $.command.run(typed('color scarlet'))).text).toMatch(/doesn't know the color "scarlet"/)
+  expect((await $.command.run(typed('amber'))).text).toContain(`notes-web is now brown (${COLORS.brown})`)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.brown })
+})
+
+test('favorites keep their exact colors when the built-in colors change', async ($, on) => {
+  const store = engine(on)
+  // The old scarlet and amber, one of them saved under a name that used to be a built-in color.
+  const mine = { fire: '#ff3d00', amber: '#b26a00' }
+  store.set('favorites', mine)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect(store.get('favorites')).toEqual(mine)
+  const list = (await $.command.run(typed('favorites'))).text
+  expect(list).toContain('- `fire`: #ff3d00')
+  expect(list).toContain('- `amber`: #b26a00')
+
+  // Using one gives the project the old color, not the new shade.
+  for (const [name, color] of Object.entries(mine)) {
+    await $.command.run(typed(`favorite ${name}`))
+    expect(store.get('look:/work/notes-web'), name).toEqual({ color })
+  }
+  expect(store.get('favorites')).toEqual(mine)
+})
+
+test('automatic colors stay in the same family: only a project that had scarlet moves, to red', () => {
+  // The position each folder had in the twelve-color list.
+  const was = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'red', 'olive']
+  const seen = new Set<number>()
+  for (let i = 0; i < 200; i += 1) {
+    const root = `/work/project-${i}`
+    let h = 2166136261
+    for (const c of root) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+    const at = (h >>> 0) % 12
+    seen.add(at)
+    expect(autoLook(root).color, root).toBe(COLORS[was[at]!]!)
+  }
+  expect(seen.size).toBe(12)
 })
 
 test('pause is for every project, clear is for this one, and clear all asks first', async ($, on) => {
@@ -567,9 +617,9 @@ test('headings and tool rows are the color as chosen where it can be read, and a
   expect(shade('light')).toBe(COLORS.blue)
   expect(shade('dark')).not.toBe(COLORS.blue)
 
-  // Scarlet is too light for a heading on a light page, so the heading is a darker scarlet.
-  await $.command.run(typed('scarlet'))
-  expect(shade('light')).not.toBe(COLORS.scarlet)
+  // Orange is too light for a heading on a light page, so the heading is a darker orange.
+  await $.command.run(typed('orange'))
+  expect(shade('light')).not.toBe(COLORS.orange)
 })
 
 test('border draws a border in the color around your own bubbles', async ($, on) => {
@@ -897,7 +947,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   expect((await offer('/peacock')).length).toBe(bare.length)
 
   // A word begun: the commands and colors that start that way.
-  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'scarlet'])
+  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
   // Any other draft is left alone.

@@ -8,6 +8,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - Two new pets: a `penguin` chick that waddles and flaps its wings, and a `redpanda` that naps under its striped tail and wakes to look around. `/peacock pet penguin` or `/peacock pet red panda` picks one. ([#101](https://github.com/johnpapa/peacock-claude/issues/101))
 
+### Changed
+
+- The built-in colors look like their names. Red, orange, cyan, indigo, purple, pink and olive have new shades. `amber` looked brown, so it is now `brown`, in a truer brown; typing `amber` still works and gives you brown. `scarlet` looked orange, so it is gone. A color you already saved, for a project or as a favorite, stays exactly as it is: pick its name again to get the new shade. With `/peacock auto on`, a project with no color of its own takes the new shade by itself. ([#103](https://github.com/johnpapa/peacock-claude/issues/103))
+
+### Docs
+
+- The README explains the changed color names. Its color list and terminal pictures show the new colors. ([#103](https://github.com/johnpapa/peacock-claude/issues/103))
+
 ## v0.5.8, 2026-12-22
 
 ### Added

@@ -6,7 +6,7 @@ Tell your Claude sessions apart. Peacock for Claude is a [mod](https://code.clau
 
 | Dark | Light |
 | --- | --- |
-| ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, amber and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
+| ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, brown and purple](docs/screenshots/hero-dark.png) | ![The same five sessions in light mode](docs/screenshots/hero-light.png) |
 
 ## Why Peacock for Claude
 
@@ -215,6 +215,7 @@ Name Peacock in your request, and Claude runs the command for you:
 | "make Peacock teal with a rocket icon" | `/peacock color teal`, then `/peacock icon 🚀` |
 | "use the aurora backdrop in Peacock" | `/peacock backdrop aurora` |
 | "give me a Peacock dog" | `/peacock pet dog` |
+| "give me a Peacock red panda" | `/peacock pet redpanda` |
 | "what is set in Peacock right now?" | `/peacock status` |
 
 Claude is told to leave requests that don't name Peacock alone: "make this teal" could mean your own code.
@@ -241,30 +242,31 @@ Peacock for Claude asks "are you sure?" before anything is deleted or replaced: 
 
 ## Colors
 
-Peacock for Claude has twelve colors built in. Each one is easy to see in both light mode and dark mode. Type its name, such as `/peacock teal`.
+Peacock for Claude has eleven colors built in. Each one is easy to see in both light mode and dark mode. Type its name, such as `/peacock teal`.
 
 You can also type any six-digit hex color, such as `/peacock #b5179e`, and you get that exact color. Some colors are hard to see in one mode, such as bright yellow on the white page in light mode. Peacock for Claude still uses your color, but darkens or lightens colored words so they can be read. See [How your color shows](#how-your-color-shows).
 
 Or run `/peacock pick` and click one in the side panel:
 
-![The Peacock for Claude color list in the side panel, with cyan ticked](docs/screenshots/dark-pick.png)
+![Mockup of the Peacock for Claude color list in the side panel: the eleven built-in colors, with cyan ticked](docs/screenshots/dark-pick.png)
 
-These are the twelve colors you can choose from, with the command to type for each and its exact value:
+These are the eleven colors you can choose from, with the command to type for each and its exact value:
 
 | | Color | Type | Value |
 | --- | --- | --- | --- |
-| ![red](docs/swatches/red.svg) | Red | `/peacock red` | `#c93b33` |
-| ![orange](docs/swatches/orange.svg) | Orange | `/peacock orange` | `#c9661a` |
-| ![amber](docs/swatches/amber.svg) | Amber | `/peacock amber` | `#b26a00` |
+| ![red](docs/swatches/red.svg) | Red | `/peacock red` | `#d02a38` |
+| ![orange](docs/swatches/orange.svg) | Orange | `/peacock orange` | `#e8620c` |
+| ![brown](docs/swatches/brown.svg) | Brown | `/peacock brown` | `#a0622d` |
 | ![green](docs/swatches/green.svg) | Green | `/peacock green` | `#1f8a4c` |
 | ![teal](docs/swatches/teal.svg) | Teal | `/peacock teal` | `#0a7c74` |
-| ![cyan](docs/swatches/cyan.svg) | Cyan | `/peacock cyan` | `#127c9c` |
+| ![cyan](docs/swatches/cyan.svg) | Cyan | `/peacock cyan` | `#0097b2` |
 | ![blue](docs/swatches/blue.svg) | Blue | `/peacock blue` | `#2f6fd0` |
-| ![indigo](docs/swatches/indigo.svg) | Indigo | `/peacock indigo` | `#5c63d6` |
-| ![purple](docs/swatches/purple.svg) | Purple | `/peacock purple` | `#7a4fd6` |
-| ![pink](docs/swatches/pink.svg) | Pink | `/peacock pink` | `#c2408a` |
-| ![scarlet](docs/swatches/scarlet.svg) | Scarlet | `/peacock scarlet` | `#ff3d00` |
-| ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#a08f05` |
+| ![indigo](docs/swatches/indigo.svg) | Indigo | `/peacock indigo` | `#6257e0` |
+| ![purple](docs/swatches/purple.svg) | Purple | `/peacock purple` | `#9a45cf` |
+| ![pink](docs/swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
+| ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
+
+Each name matches how the color looks, so a few changed: `amber` is now `brown`, and `scarlet` is gone. Typing `amber` still gives you brown. A color you saved before the change, for a project or as a favorite, stays exactly as it was; pick its name again to get the new shade.
 
 With `/peacock auto on`, a project with no color chosen gets one of these automatically, worked out from its folder path. A test checks that every built-in color stays easy to see in both modes.
 
@@ -314,7 +316,7 @@ It is off to begin with. Pick a scene to turn it on:
 | `bubbles` | Bubbles floating up, most of them beside the text |
 | `firefly` | A few fireflies with glowing tails, the boldest |
 
-![Mockups of the Claude desktop app with each backdrop and pet, in teal at bold, light mode on the left and dark mode on the right: aurora, bubbles, firefly, a kitten sitting beside the message box, a Cavapoo puppy lying beside it, and the puppy under the aurora](docs/screenshots/backdrop-scenes.png)
+![Mockups of the Claude desktop app with each backdrop, the cat and the dog, in teal at bold, light mode on the left and dark mode on the right: aurora, bubbles, firefly, a kitten sitting beside the message box, a Cavapoo puppy lying beside it, and the puppy under the aurora](docs/screenshots/backdrop-scenes.png)
 
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
