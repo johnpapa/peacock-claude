@@ -6,7 +6,7 @@ Tell your Claude sessions apart. Peacock for Claude is a [mod](https://code.clau
 
 | Dark | Light |
 | --- | --- |
-| ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, brown and purple. A pet in the same color is drawn at the end of each band](docs/screenshots/hero-dark.png) | ![The same five sessions and pets in light mode](docs/screenshots/hero-light.png) |
+| ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, brown and purple. A pet in the same color sits beside each message box](docs/screenshots/hero-dark.png) | ![The same five sessions and pets in light mode](docs/screenshots/hero-light.png) |
 
 **Now with [pets](#pet).** Pick a cat, a dog, a penguin chick or a red panda, and it keeps you company beside the message box in the desktop app, in your project's color:
 
