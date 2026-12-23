@@ -266,7 +266,7 @@ These are the eleven colors you can choose from, with the command to type for ea
 | ![pink](docs/swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
 | ![olive](docs/swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 
-Each name matches how the color looks, so a few changed: `amber` is now `brown`, and `scarlet` is gone. Typing `amber` still gives you brown. A color you saved before the change stays exactly as it was; pick its name again to get the new shade.
+Each name matches how the color looks, so a few changed: `amber` is now `brown`, and `scarlet` is gone. Typing `amber` still gives you brown. A color you saved before the change, for a project or as a favorite, stays exactly as it was; pick its name again to get the new shade.
 
 With `/peacock auto on`, a project with no color chosen gets one of these automatically, worked out from its folder path. A test checks that every built-in color stays easy to see in both modes.
 

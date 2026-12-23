@@ -362,6 +362,25 @@ test('a changed or removed color name leaves saved colors alone', async ($, on) 
   expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.brown })
 })
 
+test('favorites keep their exact colors when the built-in colors change', async ($, on) => {
+  const store = engine(on)
+  // The old scarlet and amber, one of them saved under a name that used to be a built-in color.
+  const mine = { fire: '#ff3d00', amber: '#b26a00' }
+  store.set('favorites', mine)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect(store.get('favorites')).toEqual(mine)
+  const list = (await $.command.run(typed('favorites'))).text
+  expect(list).toContain('- `fire`: #ff3d00')
+  expect(list).toContain('- `amber`: #b26a00')
+
+  // Using one gives the project the old color, not the new shade.
+  for (const [name, color] of Object.entries(mine)) {
+    await $.command.run(typed(`favorite ${name}`))
+    expect(store.get('look:/work/notes-web'), name).toEqual({ color })
+  }
+  expect(store.get('favorites')).toEqual(mine)
+})
+
 test('automatic colors stay in the same family: only a project that had scarlet moves, to red', () => {
   // The position each folder had in the twelve-color list.
   const was = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'red', 'olive']
