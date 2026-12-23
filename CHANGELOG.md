@@ -6,7 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
-- The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))
+- The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. The Claude Code version you need, and how to update it, moved to its own Requirements section. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))
 
 ## v0.6.1, 2026-12-23
 

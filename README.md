@@ -55,7 +55,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 
 See [Limits](#limits) for the details.
 
-## Install
+## Requirements
 
 **You need Claude Code 2.1.333 or later.** On an older version the install can succeed, but Peacock for Claude doesn't load. To check, run `claude --version` in a shell. To update, run the one that matches how you installed Claude Code:
 
@@ -65,6 +65,8 @@ See [Limits](#limits) for the details.
 | Homebrew | `brew upgrade claude-code`, or `brew upgrade claude-code@latest` if you installed that one |
 
 The desktop app has its own copy of Claude Code. Type `/status` in a local session in the Code tab to see its version, and update the app itself to update it.
+
+## Install
 
 **Searching for it won't find it yet.** Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace.
 
@@ -141,7 +143,7 @@ Claude then looks as it did before. To also delete the colors and favorites Peac
 If Claude Code says `/peacock` is an unknown command, or doesn't suggest it as you type, Peacock for Claude isn't loaded in that session. Try these in order:
 
 1. **Reload.** A session that was open when you installed doesn't have it yet. Run `/reload-plugins`, or start a new session.
-2. **Check your Claude Code version.** It must be 2.1.333 or later. See [Install](#install) for how to check and update, then restart Claude Code.
+2. **Check your Claude Code version.** It must be 2.1.333 or later. See [Requirements](#requirements) for how to check and update, then restart Claude Code.
 3. **Check that it is installed and enabled.** Run `claude plugin list` in a shell and look for `peacock@peacock-claude`. If it is missing, [install it](#install). If it is disabled, run `claude plugin enable peacock@peacock-claude`.
 4. **Check that mods are allowed.** Claude Code won't load it if you started with `--safe-mode` or `--bare`, if `disableAllHooks` is on in your settings, or if your organization blocks mods.
 
