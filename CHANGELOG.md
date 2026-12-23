@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- `/peacock status` shows the version you are running, beside its title. So does the one-line status after a click in the `/peacock pick` list. ([#87](https://github.com/johnpapa/peacock-claude/issues/87))
+
 ### Docs
 
 - The README has a Contributors section, which starts with [@softchris](https://github.com/softchris). ([#85](https://github.com/johnpapa/peacock-claude/issues/85))

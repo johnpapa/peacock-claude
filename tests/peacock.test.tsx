@@ -48,9 +48,26 @@ const typed = (args: string) =>
 // Each command the mod registered, as it spelled it.
 let registered: { name: string; aliases?: readonly string[]; argumentHint?: string }[] = []
 
+// What the mod reads as its own plugin.json; undefined when the file can't be read.
+let manifest: string | undefined
+// Any other file the mod can read, by its path.
+let disk: (path: string) => string | undefined = () => undefined
+
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
+  manifest = '{"name":"peacock","version":"9.8.7"}'
+  disk = () => undefined
+  on('fs.read', (_, e) => {
+    const { path } = e as { path: string }
+    const text = path.endsWith('/.claude-plugin/plugin.json') ? manifest : disk(path)
+
+    if (text === undefined) {
+      throw new Error('ENOENT')
+    }
+
+    return { value: text } as never
+  })
   on('command.register', (_, e) => {
     registered.push(e as never)
 
@@ -397,7 +414,8 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
   expect(color()).toBe(COLORS.green)
   // What changed, then the status. The mod can't answer a command it runs itself, so it must not run one here.
   expect(logs.at(-2)).toMatch(/notes-web is now green/)
-  expect(logs.at(-1)).toMatch(/^Status: Color: green \(#[0-9a-f]{6}\) · Icon: . · Places on: accent, band · Places off: /)
+  expect(logs.at(-1)).not.toContain('\n')
+  expect(logs.at(-1)).toMatch(/^Status \(9\.8\.7\): Color: green \(#[0-9a-f]{6}\) · Icon: . · Places on: accent, band · Places off: /)
   expect(selfRun).toBe(0)
   expect(closed.at(-1)).toBe('peacock-colors')
   await pane.press({ key: 'pick-Your favorites-work' })
@@ -765,6 +783,47 @@ test('/peacock status says what is set right now', async ($, on) => {
 
   await $.command.run(typed('pause'))
   expect((await $.command.run(typed('status'))).text).toContain('- Peacock: paused')
+})
+
+test('the status shows the running version beside its title, without a line of its own', async ($, on) => {
+  engine(on)
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
+  const start = { cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true } as const
+  const reply = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const draw = (text: string, surface: string) =>
+    $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text, isErrored: false }, surface } as never)
+  await $.session.start(start)
+  await reply('teal')
+
+  const shown = await reply('status')
+  expect(shown.split('\n')[0]).toBe('**Peacock status** · 9.8.7')
+  // A reply that says what changed carries it too.
+  expect(await reply('show page')).toContain('\n\n**Peacock status** · 9.8.7\n\n- Color: ')
+  for (const surface of ['terminal', 'desktop']) {
+    const ui = await draw(shown, surface)
+    expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: '· 9.8.7' }))?.props.dimColor).toBe(true)
+    await ui.unmount()
+  }
+
+  // An update on disk isn't the version running, until the mod starts again.
+  manifest = '{"version":"10.0.0"}'
+  expect(await reply('status')).toContain('· 9.8.7\n')
+  await $.session.start(start)
+  expect(await reply('status')).toContain('· 10.0.0\n')
+
+  // No version to be had: just the title, and nothing else changes.
+  for (const bad of [undefined, 'not json', 'null', '{}', '{"version":7}']) {
+    manifest = bad
+    await $.session.start(start)
+    const bare = await reply('status')
+    expect(bare.split('\n')[0]).toBe('**Peacock status**')
+    expect(bare.split('\n').length).toBe((await reply('show page')).split('\n').length - 2)
+    const ui = await draw(bare, 'desktop')
+    expect(await ui.find({ type: 'Text', text: /^· (?!Icon)/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
+    await ui.unmount()
+  }
 })
 
 test('a command that changes something says what it did, then shows the status', async ($, on) => {
@@ -1144,7 +1203,7 @@ const copies = (on: TestOn, files: Record<string, { mtimeMs: number; text: strin
 
     return { value: Object.entries(files).map(([name, { mtimeMs, text }]) => ({ name, kind: 'file', size: text.length, mtimeMs, isLink: false })) } as never
   })
-  on('fs.read', (_, e) => ({ value: files[(e as { path: string }).path.slice(folder.length + 1)]!.text }) as never)
+  disk = path => files[path.slice(folder.length + 1)]?.text
 }
 const start = { cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true } as const
 
