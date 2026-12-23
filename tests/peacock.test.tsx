@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
-import { sceneSvg } from '../hooks/backdrop'
+import { PETS, SCENES, STRENGTHS, parseSceneName, sceneName, sceneSvg } from '../hooks/backdrop'
+import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
 const BAND = {
   plugin: 'peacock',
@@ -586,13 +587,13 @@ test('the backdrop is off until a scene is picked, then rides with the colors, s
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
   expect((await $.command.run(typed('backdrop'))).text).toMatch(/The backdrop is off/)
 
-  expect((await $.command.run(typed('backdrop waves'))).text).toMatch(/waves backdrop, soft/)
+  expect((await $.command.run(typed('backdrop aurora'))).text).toMatch(/aurora backdrop, soft/)
   const hex = COLORS.green!.slice(1)
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-soft-${hex}` })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-soft-${hex}` })
 
-  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: waves, bold/)
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: aurora, bold/)
   // Bold frosts the app's panels less, so the scene shows through them.
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-waves-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
 
   expect((await $.command.run(typed('backdrop firefly'))).text).toMatch(/firefly backdrop, bold/)
   expect((await $.command.run(typed('backdrop strength loud'))).text).toMatch(/doesn't know the strength/)
@@ -604,6 +605,31 @@ test('the backdrop is off until a scene is picked, then rides with the colors, s
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
 })
 
+test('waves is gone: a project that used it, or picked no scene, gets aurora at the same strength', async ($, on) => {
+  const store = engine(on)
+  const hex = COLORS.green!.slice(1)
+  store.set('places', ['accent', 'band', 'backdrop'])
+  store.set('look:/work/notes-web', { color: COLORS.green, scene: 'waves', strength: 'bold' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((await $.command.run(typed('status'))).text).toContain('- Backdrop: aurora, bold')
+
+  // The old command still answers, with a strength or without, and says why it isn't waves.
+  await $.command.run(typed('backdrop bubbles'))
+  expect((await $.command.run(typed('backdrop waves medium'))).text).toMatch(/waves backdrop is gone, so this is aurora instead\. notes-web now has the aurora backdrop, medium/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'aurora', strength: 'medium' })
+  expect((await $.command.run(typed('backdrop waves'))).text).toMatch(/aurora backdrop, medium/)
+  // It is offered nowhere.
+  expect((await $.command.run(typed('help'))).text).not.toContain('waves')
+  expect((await $.command.run(typed('backdrop'))).text).not.toContain('waves')
+
+  // Turned on without picking a scene.
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.command.run(typed('hide backdrop'))
+  await $.command.run(typed('show backdrop'))
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-soft-${hex}` })
+})
+
 test('the backdrop scene is drawn on the desktop and phone, and in light and dark mode', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -613,7 +639,7 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   expect(drawn).toBeDefined()
   await ui.unmount()
 
-  for (const scene of ['waves', 'bubbles', 'aurora', 'firefly', 'cat', 'dog'] as const) {
+  for (const scene of ['bubbles', 'aurora', 'firefly', 'cat', 'dog'] as const) {
     const svg = sceneSvg(scene, 'bold', COLORS.green!)
     // One drawing for both modes: the dark one switches inside it.
     expect(svg).toMatch(/prefers-color-scheme: dark/)
@@ -1229,12 +1255,12 @@ test('a second copy brings over the colors saved by the first, once, and replace
   await $.session.start(start)
 
   // The newest copy wins, an older one fills the gaps, and other plugins' files are not read.
-  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', scene: 'cat' })
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#0a7c74', scene: 'cat', pet: 'cat', petStrength: 'soft' })
   expect(store.get('look:/work/older')).toEqual({ color: '#1f8a4c' })
-  expect(store.get('places')).toEqual(['accent', 'band', 'backdrop'])
+  expect(store.get('places')).toEqual(['accent', 'band', 'backdrop', 'pet'])
   expect(store.get('favorites')).toEqual({ work: '#2f6fd0' })
   // What was set here stays, and the other copy's sessions are not this copy's.
-  expect(store.get('look:/work/mine')).toEqual({ color: '#5c63d6', scene: 'cat', strength: 'bold' })
+  expect(store.get('look:/work/mine')).toEqual({ color: '#5c63d6', scene: 'cat', strength: 'bold', pet: 'cat', petStrength: 'bold' })
   expect(store.get('ask')).toBe(false)
   expect(store.has('session:s-9')).toBe(false)
 
@@ -1345,7 +1371,7 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
   expect(await inBand()).toBe(0)
   expect((await $.command.run(typed('show band'))).text).toMatch(/band/)
   // A scene that fills the window stays as it is.
-  expect(await source('waves')).toBe(sceneSvg('waves', 'bold', COLORS.green!))
+  expect(await source('aurora')).toBe(sceneSvg('aurora', 'bold', COLORS.green!))
   await beside(160, 29)
   expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)
 })
@@ -1360,4 +1386,181 @@ test('a project thread keeps its own place for the cat, whatever the chat\'s wid
   }
   const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene: `peacock-cat-bold-${COLORS.green!.slice(1)}`, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } } } as never)
   expect((await ui.find({ type: 'Svg' }))?.props.source).toBe(sceneSvg('cat', 'bold', COLORS.green!, true))
+})
+
+test('a pet has its own setting and shows with a backdrop or without one', async ($, on) => {
+  const store = engine(on)
+  const hex = COLORS.green!.slice(1)
+  const backdrop = () => (painted.at(-1) as { backdrop?: unknown }).backdrop
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  expect(backdrop()).toBeUndefined()
+  expect((await $.command.run(typed('pet'))).text).toMatch(/notes-web has no pet yet/)
+  // Shown before one is picked: nothing is drawn, and the reply says how to pick.
+  expect((await $.command.run(typed('show pet'))).text).toMatch(/has no pet yet: pick one with \/peacock pet cat/)
+  expect(backdrop()).toBeUndefined()
+
+  // By itself, soft to begin with.
+  expect((await $.command.run(typed('pet dog'))).text).toMatch(/now has a pet dog, soft[\s\S]*^- Pet: dog, soft$/m)
+  expect(backdrop()).toEqual({ scene: `peacock-dog-soft-${hex}` })
+  // On a backdrop, each with its own strength. The frost follows the backdrop.
+  expect((await $.command.run(typed('pet strength bold'))).text).toMatch(/The dog is now bold/)
+  expect((await $.command.run(typed('backdrop aurora medium'))).text).toMatch(/^- Backdrop: aurora, medium · Pet: dog, bold$/m)
+  expect(backdrop()).toEqual({ scene: `peacock-aurora-medium-dog-bold-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+  // One at a time: another pet replaces it and keeps the strength.
+  await $.command.run(typed('pet cat'))
+  expect(backdrop()).toEqual({ scene: `peacock-aurora-medium-cat-bold-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+
+  // Each hides and comes back without the other.
+  await $.command.run(typed('hide pet'))
+  expect(backdrop()).toEqual({ scene: `peacock-aurora-medium-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+  expect((await $.command.run(typed('pet'))).text).toMatch(/hidden\. \/peacock show pet brings back the cat/)
+  expect((await $.command.run(typed('show pet'))).text).not.toMatch(/has no pet/)
+  await $.command.run(typed('hide backdrop'))
+  expect(backdrop()).toEqual({ scene: `peacock-cat-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((await $.command.run(typed('pet off'))).text).toMatch(/Hid the pet/)
+  expect(backdrop()).toBeUndefined()
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'aurora', strength: 'medium', pet: 'cat', petStrength: 'bold' })
+
+  // Words it doesn't know change nothing.
+  expect((await $.command.run(typed('pet dgo'))).text).toMatch(/doesn't know the pet "dgo"/)
+  expect((await $.command.run(typed('pet dog loud'))).text).toMatch(/doesn't know the pet "dog loud"/)
+  expect((await $.command.run(typed('pet strength loud'))).text).toMatch(/doesn't know the strength "loud"/)
+  expect(backdrop()).toBeUndefined()
+})
+
+test('/peacock backdrop cat still works: it turns on the pet and leaves the backdrop alone', async ($, on) => {
+  engine(on)
+  const hex = COLORS.green!.slice(1)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('backdrop bubbles'))
+  expect((await $.command.run(typed('backdrop cat bold'))).text).toMatch(/The cat is a pet now, so it leaves the backdrop alone\. notes-web now has a pet cat, bold/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-bubbles-soft-cat-bold-${hex}` })
+  // The scenes are listed without the pets.
+  expect((await $.command.run(typed('backdrop'))).text).not.toMatch(/`cat`|`dog`/)
+})
+
+test('a project that had the cat or dog as its backdrop looks the same, and other projects gain no pet', async ($, on) => {
+  const store = engine(on)
+  const hex = COLORS.green!.slice(1)
+  const backdrop = () => (painted.at(-1) as { backdrop?: unknown }).backdrop
+  store.set('places', ['accent', 'backdrop'])
+  store.set('look:/work/notes-web', { color: COLORS.green, scene: 'dog', strength: 'bold' })
+  store.set('look:/work/other', { color: COLORS.blue, scene: 'bubbles', strength: 'medium' })
+  await $.session.start(start)
+
+  // Just what the version before sent for it.
+  expect(backdrop()).toEqual({ scene: `peacock-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((await $.command.run(typed('status'))).text).toMatch(/^- Pet: dog, bold$/m)
+  expect(store.get('look:/work/other')).toEqual({ color: COLORS.blue, scene: 'bubbles', strength: 'medium' })
+
+  // Hidden, it stays hidden the next time a session starts.
+  await $.command.run(typed('hide pet'))
+  await $.session.start(start)
+  expect(backdrop()).toBeUndefined()
+
+  // It had no other backdrop. Asking for one gives it the first scene, and the pet can sit on it.
+  await $.command.run(typed('show pet backdrop'))
+  expect(backdrop()).toEqual({ scene: `peacock-aurora-bold-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+})
+
+test('a cat or dog saved while the backdrop was off is kept as the pet, and stays hidden', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/notes-web', { color: COLORS.green, scene: 'cat', strength: 'medium' })
+  await $.session.start(start)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
+  expect(store.has('places')).toBe(false)
+  expect((await $.command.run(typed('show pet'))).text).toMatch(/^- Pet: cat, medium$/m)
+})
+
+test('every scene and pet can be named to the app and read back, in 64 characters', async () => {
+  const levels = Object.keys(STRENGTHS) as Strength[]
+  const color = '#1f8a4c'
+
+  for (const scene of Object.keys(SCENES) as Scene[]) {
+    for (const pet of Object.keys(PETS) as Pet[]) {
+      for (const strength of levels) {
+        const guest = { pet, strength }
+        for (const drawn of [{ scenery: { scene, strength }, color }, { guest, color }, { scenery: { scene, strength: 'medium' as const }, guest, color }]) {
+          const name = sceneName(drawn)
+          expect(name).toMatch(/^[a-z0-9-]{1,64}$/)
+          expect(parseSceneName(name)).toEqual(drawn)
+        }
+      }
+    }
+  }
+  for (const bad of ['peacock-dog-bold-cat-bold-1f8a4c', 'peacock-dog-bold-aurora-soft-1f8a4c', 'peacock-aurora-loud-1f8a4c', 'peacock-waves-soft-1f8a4c', 'peacock-aurora-soft-dog-1f8a4c']) {
+    expect(parseSceneName(bad)).toBeUndefined()
+  }
+})
+
+test('a pet on a scene draws both, moves with the side panel, and keeps the big firefly off it', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('backdrop firefly'))
+  await $.command.run(typed('pet dog bold'))
+  const guest = { pet: 'dog', strength: 'bold' } as const
+  const source = async (): Promise<string> => {
+    const { scene } = (painted.at(-1) as { backdrop: { scene: string } }).backdrop
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } } } as never)
+    const drawn = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+
+    return String(drawn?.props.source)
+  }
+  const beside = (floatColumns: number, maxColumns: number) => $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+  const both = await source()
+  expect(both).toBe(sceneSvg('firefly', 'soft', COLORS.green!, false, {}, guest))
+  expect(both).toContain('class="lit"')
+  expect(both).toContain('class="eyes"')
+
+  // With no room for it the pet goes to the band, small, and the scene stays.
+  await beside(160, 29)
+  await beside(103, 2)
+  const alone = await source()
+  expect(alone).toContain('class="lit"')
+  expect(alone).not.toContain('class="eyes"')
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect((await band.findAll({ type: 'Svg' })).length).toBe(1)
+  await band.unmount()
+  // With the band off it sits by itself on top of the message box, and a hidden pet sits nowhere.
+  await $.command.run(typed('hide band'))
+  const onTop = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect((await onTop.findAll({ type: 'Svg' })).length).toBe(1)
+  expect(await onTop.find({ type: 'Text', text: /notes-web/ })).toBeUndefined()
+  await onTop.unmount()
+  await $.command.run(typed('hide pet'))
+  const none = await $.ui.mount({ ...BAND, surface: 'desktop' } as never)
+  expect((await none.findAll({ type: 'Svg' })).length).toBe(0)
+  await none.unmount()
+
+  // The big firefly sits low on the right by itself, and well above a pet, in a session and in a thread.
+  for (const isThread of [false, true]) {
+    const big = (svg: string): number => Number(/<g class="ff"><g transform="translate\(\d+ (\d+)\)/.exec(svg)?.[1])
+    expect(big(sceneSvg('firefly', 'bold', COLORS.green!, isThread))).toBe(760)
+    expect(big(sceneSvg('firefly', 'bold', COLORS.green!, isThread, {}, guest))).toBe(470)
+  }
+  // The two halves share one stylesheet, so no animation may be named twice.
+  for (const scene of Object.keys(SCENES) as Scene[]) {
+    for (const pet of Object.keys(PETS) as Pet[]) {
+      const svg = sceneSvg(scene, 'bold', COLORS.green!, false, {}, { pet, strength: 'bold' })
+      const names = [...svg.matchAll(/@keyframes (\w+)/g)].map(m => m[1])
+      expect(new Set(names).size).toBe(names.length)
+      expect(svg.length).toBeLessThan(20_000)
+    }
+  }
+})
+
+test('the prompt box offers the pets and their strengths', async ($, on) => {
+  engine(on)
+  on('prompt.autocomplete', () => ({ suggestions: [] }))
+  await $.session.start(start)
+  // The test types leave this call out, though the test engine answers it.
+  const prompt = $.prompt as unknown as { autocomplete: (e: { text: string; cursor: number; token: string; start: number }) => Promise<{ suggestions: { text: string }[] }> }
+  const offer = async (text: string): Promise<string[]> => (await prompt.autocomplete({ text, cursor: text.length, token: '', start: text.length })).suggestions.map(row => row.text)
+  expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'strength', 'off'])
+  expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
+  expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'strength', 'off'])
 })

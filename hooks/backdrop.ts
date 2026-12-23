@@ -1,19 +1,24 @@
 import { tone } from './identity'
 
-// The backdrop: a scene drawn behind the conversation in the project's color, in the desktop app.
+// The backdrop: a scene drawn behind the conversation in the project's color, in the desktop app, and the pet that can
+// sit on it. Each has its own strength, and either can show without the other.
 // Each scene is one SVG built from the color and a strength, the same for light and dark mode: the ground and
 // the strength of the shapes switch with the app's mode inside the SVG itself.
 
 export const SCENES = {
-  waves: 'slow layers of waves rising from the bottom',
-  bubbles: 'a few bubbles floating up at the open sides',
   aurora: 'soft bands of light drifting across the top',
+  bubbles: 'a few bubbles floating up at the open sides',
   firefly: 'fireflies with glowing tails, the boldest',
+} as const
+
+export type Scene = keyof typeof SCENES
+
+export const PETS = {
   cat: 'a kitten sitting above the message box, flicking its tail, blinking slowly and twitching an ear',
   dog: 'a Cavapoo puppy lying down, lifting its head and wagging its tail',
 } as const
 
-export type Scene = keyof typeof SCENES
+export type Pet = keyof typeof PETS
 
 export const STRENGTHS = {
   soft: 'barely there',
@@ -23,9 +28,10 @@ export const STRENGTHS = {
 
 export type Strength = keyof typeof STRENGTHS
 
-export const DEFAULT_SCENE: Scene = 'waves'
+export const DEFAULT_SCENE: Scene = 'aurora'
 export const DEFAULT_STRENGTH: Strength = 'soft'
 
+export const isPet = (word: string): word is Pet => Object.prototype.hasOwnProperty.call(PETS, word)
 export const isScene = (word: string): word is Scene => Object.prototype.hasOwnProperty.call(SCENES, word)
 export const isStrength = (word: string): word is Strength => Object.prototype.hasOwnProperty.call(STRENGTHS, word)
 
@@ -40,17 +46,33 @@ export const GLASS: Record<Strength, { blur: number; opacity: number } | undefin
   bold: { blur: 0, opacity: 0.4 },
 }
 
-// The scene's name as the theme carries it: letters, digits and dashes only, so the color goes without its #.
-export const sceneName = (scene: Scene, strength: Strength, color: string): string => `peacock-${scene}-${strength}-${color.replace('#', '').toLowerCase()}`
+export type Scenery = { scene: Scene; strength: Strength }
+export type Guest = { pet: Pet; strength: Strength }
+// What is drawn behind the conversation: a scene, a pet, or a pet on a scene.
+export type Drawn = { scenery?: Scenery; guest?: Guest; color: string }
 
-export function parseSceneName(name: string): { scene: Scene; strength: Strength; color: string } | undefined {
-  const found = /^peacock-([a-z]+)-([a-z]+)-([0-9a-f]{6})$/.exec(name)
+// The name the theme carries for it: letters, digits and dashes only, so the color goes without its #. At most 64 characters.
+// peacock-aurora-soft-0a7c74, peacock-dog-bold-0a7c74 or peacock-aurora-soft-dog-bold-0a7c74.
+export const sceneName = ({ scenery, guest, color }: Drawn): string =>
+  ['peacock', ...(scenery === undefined ? [] : [scenery.scene, scenery.strength]), ...(guest === undefined ? [] : [guest.pet, guest.strength]), color.replace('#', '').toLowerCase()].join('-')
 
-  if (found === null || !isScene(found[1]!) || !isStrength(found[2]!)) {
+export function parseSceneName(name: string): Drawn | undefined {
+  const found = /^peacock-((?:[a-z]+-[a-z]+-){1,2})([0-9a-f]{6})$/.exec(name)
+
+  if (found === null) {
     return undefined
   }
+  const [first = '', level = '', second, petLevel = ''] = found[1]!.slice(0, -1).split('-')
+  const color = `#${found[2]}`
 
-  return { scene: found[1], strength: found[2], color: `#${found[3]}` }
+  if (!isStrength(level)) {
+    return undefined
+  }
+  if (second === undefined) {
+    return isPet(first) ? { guest: { pet: first, strength: level }, color } : isScene(first) ? { scenery: { scene: first, strength: level }, color } : undefined
+  }
+
+  return isScene(first) && isPet(second) && isStrength(petLevel) ? { scenery: { scene: first, strength: level }, guest: { pet: second, strength: petLevel }, color } : undefined
 }
 
 const num = (value: number): string => (Math.round(value * 1000) / 1000).toString()
@@ -62,29 +84,6 @@ const pair = (base: number, gain: number): { light: string; dark: string } => ({
 // the open sides, clear of the band and the message box. In a project thread the app draws the scene about 404 points
 // wider than the thread, centers it and cuts off its sides, so there the shapes sit further in, with a few in the middle
 // for a narrow thread. A project thread draws no band. `isThread` picks between the two.
-function waves(c: string, gain: number): { css: string; body: string } {
-  // Each layer slides sideways and rises and falls a little, at its own pace, so the water rolls.
-  // The path repeats every 800 units, so sliding it by one repeat loops with no jump.
-  const layer = (n: number, y: number, amp: number, base: number, seconds: number): { css: string; body: string } => {
-    const o = pair(base, gain)
-    const d = `M-1600 ${y} ${Array.from({ length: 6 }, () => `c 200 ${-amp}, 200 ${amp}, 400 0 s 200 ${-amp}, 400 0`).join(' ')} V 1100 H -1600 Z`
-    const way = n % 2 === 0 ? 800 : -800
-
-    return {
-      css:
-        `.w${n}{fill:${c};opacity:${o.light};animation:roll${n} ${seconds}s linear infinite}` +
-        `.b${n}{animation:bob${n} ${Math.round(seconds * 0.45)}s ease-in-out infinite alternate}` +
-        `@media (prefers-color-scheme: dark){.w${n}{opacity:${o.dark}}}` +
-        `@keyframes roll${n}{from{transform:translateX(0)}to{transform:translateX(${way}px)}}` +
-        `@keyframes bob${n}{from{transform:translateY(0)}to{transform:translateY(${n * 10}px)}}`,
-      body: `<g class="b${n}"><path class="w${n}" d="${d}"/></g>`,
-    }
-  }
-  const layers = [layer(1, 660, 48, 0.16, 22), layer(2, 770, 40, 0.13, 30), layer(3, 880, 32, 0.1, 38)]
-
-  return { css: layers.map(one => one.css).join(''), body: layers.map(one => one.body).join('') }
-}
-
 function bubbles(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   // Most at the open sides of the text, a few in the middle.
   const spots: [number, number, number, number][] = isThread ? [
@@ -155,26 +154,28 @@ const bug = (x: number, y: number, scale: number, turn: number, c: string, extra
   `<path d="M0 -9 C -4 -9, -4 4, -3 6 L 3 6 C 4 4, 4 -9, 0 -9 Z" fill="#3a4442"/><circle cx="0" cy="-11" r="2.4" fill="#252c2b"/>` +
   `<ellipse cx="0" cy="10" rx="3.8" ry="5" fill="${c}"/><ellipse class="lit" cx="0" cy="11" rx="2.1" ry="3" fill="#f2fffd"/></g>`
 
-function firefly(c: string, gain: number, isThread: boolean): { css: string; body: string } {
+function firefly(c: string, gain: number, isThread: boolean, hasPet: boolean): { css: string; body: string } {
+  // The big one flies low on the right, which is where a pet sits, so with a pet on it flies higher.
+  const low = hasPet ? 470 : 760
   const glow = num(Math.min(0.45 * gain, 1))
   const css =
     `.ff{animation:hover 14s ease-in-out infinite alternate}.ff2{animation-duration:19s}.ff3{animation-duration:23s}` +
-    `.lit{opacity:${glow};animation:blink 4.5s ease-in-out infinite}.ff2 .lit{animation-delay:-1.6s}.ff3 .lit{animation-delay:-3.1s}` +
+    `.lit{opacity:${glow};animation:flash 4.5s ease-in-out infinite}.ff2 .lit{animation-delay:-1.6s}.ff3 .lit{animation-delay:-3.1s}` +
     `.far{opacity:0.6}` +
     `@keyframes hover{from{transform:translate(0,0)}50%{transform:translate(-24px,-14px)}to{transform:translate(12px,-26px)}}` +
-    `@keyframes blink{0%{opacity:${glow}}40%{opacity:${glow}}55%{opacity:0.15}70%{opacity:${glow}}100%{opacity:${glow}}}`
+    `@keyframes flash{0%{opacity:${glow}}40%{opacity:${glow}}55%{opacity:0.15}70%{opacity:${glow}}100%{opacity:${glow}}}`
   const body =
     `<defs><radialGradient id="bloom"><stop offset="0" stop-color="#eafffb" stop-opacity="0.95"/><stop offset="0.18" stop-color="${c}" stop-opacity="0.8"/><stop offset="0.5" stop-color="${c}" stop-opacity="0.22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6f5f3" stop-opacity="0.55"/><stop offset="1" stop-color="#9fd8d1" stop-opacity="0.12"/></linearGradient>` +
     `<filter id="soft"><feGaussianBlur stdDeviation="0.6"/></filter><filter id="far"><feGaussianBlur stdDeviation="2.2"/></filter></defs>` +
     (isThread
-      ? `<g class="ff">${bug(1310, 760, 2.4, -18, c, '')}</g>` +
+      ? `<g class="ff">${bug(1310, low, 2.4, -18, c, '')}</g>` +
         `<g class="ff ff2 far" filter="url(#far)">${bug(290, 700, 1.4, 30, c, '')}</g>` +
         `<g class="ff ff3 far" filter="url(#far)">${bug(1330, 260, 1.2, -40, c, '')}</g>` +
         // Two in the middle, for a narrow thread.
         `<g class="ff ff2 far" filter="url(#far)">${bug(960, 330, 1.4, 24, c, '')}</g>` +
         `<g class="ff ff3 far" filter="url(#far)">${bug(650, 560, 1.2, -28, c, '')}</g>`
-      : `<g class="ff">${bug(1440, 760, 2.4, -18, c, '')}</g>` +
+      : `<g class="ff">${bug(1440, low, 2.4, -18, c, '')}</g>` +
         `<g class="ff ff2 far" filter="url(#far)">${bug(260, 700, 1.4, 30, c, '')}</g>` +
         `<g class="ff ff3 far" filter="url(#far)">${bug(1500, 260, 1.2, -40, c, '')}</g>`)
 
@@ -314,36 +315,45 @@ function dog(c: string, gain: number, isThread: boolean, spot: Spot): { css: str
   return pet(c, gain, isThread, spot, css, body, '80 150 360 255', PET_WIDTH.dog)
 }
 
-const BUILD: Record<Scene, (c: string, gain: number, isThread: boolean, spot: Spot) => { css: string; body: string; corner?: true; alone?: string }> = { waves, bubbles, aurora, firefly, cat, dog }
+const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean) => { css: string; body: string }> = { aurora, bubbles, firefly }
+const PET = { cat, dog }
 
 const made = new Map<string, string>()
 
 // How wide one column of the chat is, in points: the app says how wide the chat is in columns.
 export const CHAT_COLUMN = 7.86
 
-// The whole SVG for a scene, built once for each scene, strength, color and place and then kept.
-export function sceneSvg(scene: Scene, strength: Strength, color: string, isThread = false, spot: Spot = {}): string {
-  const id = `${scene}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}`
+// The whole SVG for a scene or a pet, or for a `guest` pet on a scene, built once for each look and place and then kept.
+export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, isThread = false, spot: Spot = {}, guest?: Guest): string {
+  const id = `${what}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}|${guest?.pet}|${guest?.strength}`
   const kept = made.get(id)
 
   if (kept !== undefined) {
     return kept
   }
-  const { css, body, corner } = BUILD[scene](color, GAIN[strength], isThread, spot)
   // The ground: a near-neutral page with a hint of the color, light or dark to match the app.
   const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
-  // Most scenes fill the window and crop to it; a pet keeps its own size and places itself from the bottom.
-  const svg = corner
-    ? `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><style>${ground}${css}</style><rect class="g" width="100%" height="100%"/>${body}</svg>`
-    : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"><style>${ground}${css}</style><rect class="g" x="-400" y="-400" width="2400" height="1800"/>${body}</svg>`
+  const rest = isPet(what) ? { pet: what, strength } : guest
+  const pet = rest === undefined ? { css: '', body: '' } : PET[rest.pet](color, GAIN[rest.strength], isThread, spot)
+  const scenery = isPet(what) ? { css: '', body: '' } : SCENERY[what](color, GAIN[strength], isThread, rest !== undefined)
+  const css = `<style>${ground}${scenery.css}${pet.css}</style>`
+  // A scene fills the window and crops to it. A pet keeps its own size and places itself from the bottom right, so on a
+  // scene the two are drawn side by side in one SVG: the scene in a box of its own, and the pet over it.
+  const fills = 'viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice"'
+  const field = `<rect class="g" x="-400" y="-400" width="2400" height="1800"/>${scenery.body}`
+  const svg = isPet(what)
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${css}<rect class="g" width="100%" height="100%"/>${pet.body}</svg>`
+    : guest === undefined
+      ? `<svg xmlns="http://www.w3.org/2000/svg" ${fills}>${css}${field}</svg>`
+      : `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${css}<svg width="100%" height="100%" ${fills}>${field}</svg>${pet.body}</svg>`
   made.set(id, svg)
 
   return svg
 }
 
 // A pet by itself, small, for the band: the same drawing and movement as in the backdrop.
-export function petSvg(scene: 'cat' | 'dog', strength: Strength, color: string): string {
-  const { css, alone } = (scene === 'cat' ? cat : dog)(color, GAIN[strength], false, {})
+export function petSvg(pet: Pet, strength: Strength, color: string): string {
+  const { css, alone } = PET[pet](color, GAIN[strength], false, {})
 
   return alone.replace('>', `><style>${css}</style>`)
 }
