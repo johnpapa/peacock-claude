@@ -371,6 +371,12 @@ The logic is in `hooks/register.tsx`, and the automatic colors and icons are in 
 - **A bug or an idea:** open an [issue](https://github.com/johnpapa/peacock-claude/issues).
 - **What changed in each version:** see [Releases](https://github.com/johnpapa/peacock-claude/releases).
 
+## Contributors
+
+Thank you to everyone who helps build Peacock for Claude:
+
+- [@softchris](https://github.com/softchris): asking Claude to run the commands in plain words ([#61](https://github.com/johnpapa/peacock-claude/pull/61))
+
 ## What Peacock for Claude runs
 
 Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing and sends nothing anywhere. It does these things, and nothing else:
