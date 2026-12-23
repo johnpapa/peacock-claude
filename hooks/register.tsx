@@ -416,6 +416,8 @@ let drawn = ''
 // it is, but an open one makes the chat narrower by its own width, and that is how far in a pet has to move.
 // `room` is the free room beside the message box, in columns too.
 const chat = { now: 0, widest: 0, room: 0 }
+// The pet scene the backdrop last drew, and where, so a spot that has since changed can be drawn again.
+const shown: { scene?: 'cat' | 'dog'; spot: string } = { spot: '' }
 // A column of that room is a little wider than one of the chat: 8 points is on the safe side of what was measured.
 const ROOM_COLUMN = 8
 // The narrowest a pet is drawn in the backdrop. With less room than that it goes in the band, small.
@@ -792,6 +794,19 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
 }
 
+// While a panel is dragged the widths change faster than the app redraws, and the backdrop can be asked before the
+// new width is in. So a little later this checks that the pet is where it belongs, and asks again if not, a few times.
+async function settle($: EngineInterface, tries: number): Promise<void> {
+  if (shown.scene === undefined || JSON.stringify(petSpot(shown.scene)) === shown.spot) {
+    return
+  }
+  await $.ui.invalidate('ui.render')
+
+  if (tries > 1) {
+    $.clock.after(400, () => void settle($, tries - 1).catch(() => undefined))
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
@@ -910,6 +925,8 @@ export const register: Register = on => {
     const isThread = (await $.env.get('CLAUDE_CODE_PROJECTS_SESSION').catch(() => undefined)) === '1'
     // Only a pet moves, and only in an ordinary session: the other scenes fill the window, and a thread has its own place.
     const spot = !isThread && (wanted.scene === 'cat' || wanted.scene === 'dog') ? petSpot(wanted.scene) : {}
+    shown.scene = !isThread && (wanted.scene === 'cat' || wanted.scene === 'dog') ? wanted.scene : undefined
+    shown.spot = JSON.stringify(spot)
 
     return <Svg source={sceneSvg(wanted.scene, wanted.strength, wanted.color, isThread, spot)} alt={`A ${wanted.scene} backdrop in the project's color`} isInteractive />
   })
@@ -1044,6 +1061,7 @@ export const register: Register = on => {
       chat.widest = Math.max(chat.widest, chat.now)
       chat.room = e.props.maxColumns
       void $.ui.invalidate('ui.render')
+      $.clock.after(300, () => void settle($, 3).catch(() => undefined))
     }
     const current = await read($, look)
 
