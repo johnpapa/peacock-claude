@@ -68,7 +68,7 @@ The desktop app has its own copy of Claude Code. Type `/status` in a local sessi
 
 ## Install
 
-**Searching for it won't find it yet.** Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace.
+Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace.
 
 **Pick one of these three ways to install.** They all install the same thing, so you need only one. The two commands add the marketplace for you. In the desktop app, you add it yourself.
 
