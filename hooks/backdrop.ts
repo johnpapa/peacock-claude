@@ -186,27 +186,37 @@ function firefly(c: string, gain: number, isThread: boolean): { css: string; bod
 // so the faces still read.
 //
 // A pet sits at the right, just above the message box, at a fixed size and a fixed distance from the scene's right edge,
-// both in points, so it lands in the same clear spot in any window. A project thread cuts about 202 points off each side
+// both in points, so it lands in the same clear spot in any window, until the app says how wide the chat is. A project thread cuts about 202 points off each side
 // at any width (measured in threads 678 to 1178 points wide), so there it sits a little further in than that. `view` is
-// the box around the drawing, and `width` how wide it draws. An open side panel covers the right side of an ordinary
-// session's window, so there the pet moves in by the panel's width and stays in view beside it.
+// the box around the drawing, and `width` how wide it draws.
 const ABOVE = 150
-// Where a pet goes in an ordinary session. `right` is how far its right edge is from the window's, in points: more
-// than the usual gap when a side panel is open. `width` draws it narrower, to fit the strip between the chat and the
-// panel. The app frosts the chat itself, so a pet behind it would be a blur. `isAway` draws no pet: it is in the band.
-export type Spot = { right?: number; width?: number; isAway?: true }
+// Where a pet goes in an ordinary session, in points. The app frosts the chat itself, so a pet behind it would be a
+// blur: it sits just right of the message box. `left` is how far its left edge is from the left edge of the chat's
+// part of the window, and `pane` how wide that part is. `isAway` draws no pet: a small one is in the band. With nothing measured yet, it sits near the window's right edge.
+export type Spot = { left?: number; pane?: number; isAway?: true }
 // The widths the pets draw at, so the hooks can tell whether one fits beside the message box.
 export const PET_WIDTH = { cat: 88, dog: 130 } as const
 export const PET_EDGE = 20
 const EDGE = PET_EDGE
 const THREAD_EDGE = 214
+// The list of sessions at the window's left, in points. The app says how wide the chat's part is, but not whether
+// the list is open or how wide the window is. The drawing is as wide as the window, so it can tell: a window wider
+// than the chat's part by about the list's width has the list open, and the pet moves right by that much. A side
+// panel or a smaller window changes nothing here, because the pet is placed from the left.
+export const SIDEBAR = 254
 function pet(c: string, gain: number, isThread: boolean, spot: Spot, css: string, drawing: string, view: string, full: number): { css: string; body: string; corner: true; alone: string } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
-  const width = isThread ? full : Math.min(full, spot.width ?? full)
-  const right = isThread ? THREAD_EDGE : spot.right ?? EDGE
+  const fromLeft = !isThread && spot.left !== undefined && spot.pane !== undefined ? { left: spot.left, pane: spot.pane } : undefined
+  const width = full
   const scale = width / vw
-  const at = `translate(${num(-right - width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
-  const body = !isThread && spot.isAway ? '' : `<svg x="100%" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
+  const up = `${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
+  const body =
+    !isThread && spot.isAway
+      ? ''
+      : fromLeft !== undefined
+        ? `<svg y="100%" overflow="visible"><g class="sb"><g transform="translate(${num(fromLeft.left)} ${up}">${drawing}</g></g></svg>`
+        : `<svg x="100%" y="100%" overflow="visible"><g transform="translate(${num(-(isThread ? THREAD_EDGE : EDGE) - width)} ${up}">${drawing}</g></svg>`
+  const shift = fromLeft === undefined ? '' : `@media (min-width:${Math.round(fromLeft.pane + SIDEBAR - 30)}px){.sb{transform:translateX(${SIDEBAR}px)}}`
 
   const o = pair(0.36, gain)
   const page = { light: tone(c, 0.12, 0.965), dark: tone(c, 0.14, 0.085) }
@@ -218,6 +228,7 @@ function pet(c: string, gain: number, isThread: boolean, spot: Spot, css: string
       `@media (prefers-color-scheme: dark){.p{opacity:${num(Math.min(0.36 * gain * 1.5, 0.92))}}.k{fill:${tone(c, 0.2, 0.92)}}.ks,.ol{stroke:${page.dark}}}` +
       `.eyes{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}` +
       `@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(0.08)}}` +
+      shift +
       css,
     body,
     corner: true,
@@ -312,7 +323,7 @@ export const CHAT_COLUMN = 7.86
 
 // The whole SVG for a scene, built once for each scene, strength, color and place and then kept.
 export function sceneSvg(scene: Scene, strength: Strength, color: string, isThread = false, spot: Spot = {}): string {
-  const id = `${scene}|${strength}|${color}|${isThread}|${spot.right}|${spot.width}|${spot.isAway}`
+  const id = `${scene}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}`
   const kept = made.get(id)
 
   if (kept !== undefined) {

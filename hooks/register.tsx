@@ -412,36 +412,29 @@ async function beat($: EngineInterface): Promise<void> {
 // What this session last drew, so the timer can tell when another session changed it.
 let drawn = ''
 
-// How wide the chat is, in columns: now, and at its widest. The app doesn't say whether a side panel is open or how wide
-// it is, but an open one makes the chat narrower by its own width, and that is how far in a pet has to move.
-// `room` is the free room beside the message box, in columns too.
-const chat = { now: 0, widest: 0, room: 0 }
+// What the app says about the chat's part of the window, in columns: how wide it is, and the free room beside the
+// message box. It doesn't say how wide the window is or whether a side panel is open, so a pet is placed from these.
+const chat = { now: 0, room: 0 }
 // The pet scene the backdrop last drew, and where, so a spot that has since changed can be drawn again.
 const shown: { scene?: 'cat' | 'dog'; spot: string } = { spot: '' }
-// A column of that room is a little wider than one of the chat: 8 points is on the safe side of what was measured.
-const ROOM_COLUMN = 8
-// The narrowest a pet is drawn in the backdrop. With less room than that it goes in the band, small.
-const PET_LEAST = 40
+// The room beside the message box stops about 16 points short of the box. Measured in the app at four widths.
+const ROOM_PAD = 16
+// How far a pet sits from the message box.
+const PET_GAP = 12
 
-// Where the pet goes in an ordinary session. The app frosts the chat, so the only clear place is the strip to the
-// right of the message box, and a side panel takes that strip's right part. The pet stays where it always was while
-// it fits. In a narrower strip it is drawn narrower, in the middle of it. With no strip to speak of it is `away`:
-// the band draws it small, and the backdrop draws none.
+// Where the pet goes in an ordinary session. The app frosts the chat, so the only clear place is the gap to the
+// right of the message box, which a side panel or a smaller window makes narrower. With room for it at full size,
+// the pet sits there, next to the box. Without, it is `away`: the backdrop draws none, and a small one sits in the
+// band, or by itself on top of the message box when the band is off. It reads only what the app last said, so
+// anything that shows a pet can ask it.
 function petSpot(scene: 'cat' | 'dog'): Spot {
   if (chat.now === 0) {
     return {}
   }
-  const panel = Math.round(Math.max(0, chat.widest - chat.now) * CHAT_COLUMN)
-  const room = chat.room * ROOM_COLUMN
-  const full = PET_WIDTH[scene]
+  const pane = Math.round(chat.now * CHAT_COLUMN)
+  const gap = Math.round(chat.room * CHAT_COLUMN) + ROOM_PAD
 
-  if (room >= full + PET_EDGE + 4) {
-    return panel === 0 ? {} : { right: panel + PET_EDGE }
-  }
-  // A little air on each side, so it touches neither the chat nor the panel.
-  const width = Math.min(full, room - 20)
-
-  return width < PET_LEAST ? { isAway: true } : { right: panel + Math.round((room - width) / 2), width }
+  return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + PET_GAP, pane } : { isAway: true }
 }
 
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($), await readBackdrop($, current.root)])
@@ -1023,15 +1016,28 @@ export const register: Register = on => {
 
     const places = await readPlaces($)
 
-    if (current === null || current.isPlain || e.props.hasSurvey || !places.includes('band')) {
+    if (current === null || current.isPlain || e.props.hasSurvey) {
       return next(e)
     }
-    const now = await read($, status)
     const { Box, Text } = $.ui.resolve(e)
     const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
-    // With no clear place left in the backdrop for the cat or dog, it sits here, small, at the end of the row.
+    // With no room beside the message box for the cat or dog, it sits here, small, at the end of the row.
     const chosen = e.surface === 'desktop' && places.includes('backdrop') ? await readBackdrop($, current.root) : undefined
     const guest = chosen !== undefined && (chosen.scene === 'cat' || chosen.scene === 'dog') && petSpot(chosen.scene).isAway ? chosen.scene : undefined
+    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${guest}`} height={26} /> : undefined
+
+    // With the band off, the small one sits by itself on top of the message box, at its right end.
+    if (!places.includes('band')) {
+      return small === undefined ? (
+        next(e)
+      ) : (
+        <Box backgroundColor="transparent">
+          <Box flexGrow={1} />
+          {small}
+        </Box>
+      )
+    }
+    const now = await read($, status)
     // The message box itself keeps the app's look, so the border goes on the row that sits on it.
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
     const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
@@ -1048,8 +1054,8 @@ export const register: Register = on => {
         <Text dimColor size="caption">
           {current.color}
         </Text>
-        {guest !== undefined && <Box flexGrow={1} />}
-        {guest !== undefined && Svg !== undefined && <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${guest}`} height={26} />}
+        {small !== undefined && <Box flexGrow={1} />}
+        {small}
       </Box>
     )
   })
@@ -1059,7 +1065,6 @@ export const register: Register = on => {
     // This spot is told how wide the chat is, which the backdrop isn't. When that changes, the backdrop draws again.
     if (e.surface === 'desktop' && e.props.floatColumns > 0 && (e.props.floatColumns !== chat.now || e.props.maxColumns !== chat.room)) {
       chat.now = e.props.floatColumns
-      chat.widest = Math.max(chat.widest, chat.now)
       chat.room = e.props.maxColumns
 
       // Only a cat or dog has a place to change. Any other scene, or none, is left as it is.
