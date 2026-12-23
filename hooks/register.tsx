@@ -125,6 +125,16 @@ const isRow = (value: unknown): value is Row =>
 
 let sessionId = ''
 
+// The version of the copy that is running, or '' if it can't be read. Read once at start, not each time it is shown:
+// an update can change the file on disk while the old code is still running.
+let version = ''
+
+async function readVersion($: EngineInterface): Promise<string> {
+  const manifest = JSON.parse(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)) as { version?: unknown } | null
+
+  return typeof manifest?.version === 'string' ? manifest.version : ''
+}
+
 // The choices that cover every project, next to each project's own under look:<folder>.
 const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
 
@@ -454,7 +464,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
     })()] : []),
   ]
 
-  return `${STATUS_TITLE}\n\n${lines.join('\n')}`
+  return `${STATUS_TITLE}${version === '' ? '' : ` · ${version}`}\n\n${lines.join('\n')}`
 }
 
 // A command that changed something says what it did, then shows the status.
@@ -767,6 +777,8 @@ export const register: Register = on => {
     await $.ui.invalidate('command.describe')
     // A file that can't be read is left for the next session to try.
     await bringOver($).catch(() => undefined)
+    // Without a version the status shows just its title.
+    version = await readVersion($).catch(() => '')
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
@@ -896,6 +908,8 @@ export const register: Register = on => {
     // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
     const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
     const did = said.trim()
+    // What follows the title on its own line: the version, as "· 1.2.3".
+    const release = (block.split('\n')[0] ?? '').trim()
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
@@ -907,7 +921,10 @@ export const register: Register = on => {
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
           {/* Drawn here, in the project's color, when the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
-          <Text bold color={titled && shade !== undefined ? readableBoth(shade) : undefined}>Peacock status</Text>
+          <Box flexDirection="row" gap={1}>
+            <Text bold color={titled && shade !== undefined ? readableBoth(shade) : undefined}>Peacock status</Text>
+            {release !== '' && <Text dimColor>{release}</Text>}
+          </Box>
           {rows.map(row => {
             const [label = '', ...rest] = row.split(': ')
             const [value, icon] = rest.join(': ').split(ICON_LABEL)
@@ -1023,7 +1040,7 @@ export const register: Register = on => {
       $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.`)
       // Then the status, on one line. Not by running /peacock status: Claude Code passes over a mod's own hooks when the
       // mod runs a command, so nothing would answer it.
-      $.ui.log(`Status: ${(await statusBlock($)).split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2)).join(' · ')}`)
+      $.ui.log(`Status${version === '' ? '' : ` (${version})`}: ${(await statusBlock($)).split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2)).join(' · ')}`)
       // The choice is made, so the list has done its job.
       await $.ui.close({ id: PICKER }).catch(() => undefined)
     }

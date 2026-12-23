@@ -190,7 +190,7 @@ A command that changes something says what it did and then shows the status, the
 
 ### Status
 
-`/peacock status` shows what is set for the project: its color, its icon, and which places are on.
+`/peacock status` shows what is set for the project: its color, its icon, and which places are on. The version you are running is beside the title, such as **Peacock status** · 0.5.6. Include it when you report a bug.
 
 ![The reply to /peacock status, listing the color, the icon and which places are on](docs/screenshots/dark-status.png)
 
@@ -387,6 +387,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
+- **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 
 ## Privacy
 
