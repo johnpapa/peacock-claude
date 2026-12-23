@@ -228,7 +228,7 @@ function cat(c: string, gain: number, isThread: boolean): { css: string; body: s
     `.swish{animation:swish 13s ease-in-out infinite}` +
     `@keyframes swish{0%,8%{transform:rotate(0)}13%{transform:rotate(-13deg)}18%{transform:rotate(9deg)}23%{transform:rotate(-7deg)}29%,55%{transform:rotate(0)}60%{transform:rotate(11deg)}66%{transform:rotate(-12deg)}72%,100%{transform:rotate(0)}}` +
     `.cat .eyes{animation:drowse 9s ease-in-out infinite}` +
-    `@keyframes drowse{0%,38%{transform:scaleY(1)}43%,47%{transform:scaleY(0.08)}54%,88%{transform:scaleY(1)}90%{transform:scaleY(0.08)}92%,100%{transform:scaleY(1)}}` +
+    `@keyframes drowse{0%,40%{transform:scaleY(1)}43%,45%{transform:scaleY(0.08)}48.5%,88%{transform:scaleY(1)}90%{transform:scaleY(0.08)}92%,100%{transform:scaleY(1)}}` +
     `.ear{animation:ear 11s ease-in-out infinite}` +
     `@keyframes ear{0%,70%,76%,100%{transform:rotate(0)}71.5%{transform:rotate(11deg)}73%{transform:rotate(-3deg)}74.5%{transform:rotate(8deg)}}`
   const body =
