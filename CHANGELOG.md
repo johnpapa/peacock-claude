@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.6.0, 2026-12-23
+
 ### Added
 
 - Two new pets: a `penguin` chick that waddles and flaps its wings, and a `redpanda` that naps under its striped tail and wakes to look around. `/peacock pet penguin` or `/peacock pet red panda` picks one. ([#101](https://github.com/johnpapa/peacock-claude/issues/101))
