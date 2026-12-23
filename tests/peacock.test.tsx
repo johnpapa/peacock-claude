@@ -1261,7 +1261,12 @@ test('a damaged file from another copy stops nothing, and is tried again next ti
 test('the cat and dog sit next to the message box, whatever the window, side panel or list of sessions', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  const beside = (floatColumns: number, maxColumns: number) => $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+  // One spot beside the message box, as in the app: the old one goes when the sizes change.
+  let spot: { unmount: () => Promise<void> } | undefined
+  const beside = async (floatColumns: number, maxColumns: number): Promise<void> => {
+    await spot?.unmount()
+    spot = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+  }
   const source = async (scene: string): Promise<string> => {
     const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene: `peacock-${scene}-bold-${COLORS.green!.slice(1)}`, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } } } as never)
     const drawn = await ui.find({ type: 'Svg' })
@@ -1298,32 +1303,47 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
   await beside(192, 47)
   expect(at(await source('cat')).listFrom).toBeGreaterThan(1512)
 
-  // The same window made about half as wide (1209 points), no panel: 121 columns and 10 beside the box. This is the
-  // case that used to read as an open panel and put the cat behind the chat. The box ends at 862 of 951 points, and
-  // the cat is drawn narrower, between the box and the window's edge.
+  // The same window made about half as wide (1209 points), no panel: 121 columns and 10 beside the box, a gap of 95
+  // points. This is the case that used to read as an open panel and put the cat behind the chat. The big cat has no
+  // room, so the backdrop draws none and the band draws a small one. Never both.
+  const away = async (pet: 'cat' | 'dog') => {
+    expect(await source(pet)).toBe(sceneSvg(pet, 'bold', COLORS.green!, false, { isAway: true }))
+    expect((await source(pet)).includes('class="eyes"')).toBe(false)
+  }
+  const inBand = async (): Promise<number> => (await (await band()).findAll({ type: 'Svg' })).filter(svg => String(svg.props.source).includes('class="eyes"')).length
   await beside(121, 10)
-  const small = at(await source('cat'))
-  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 866, pane: 951, width: 75 }))
-  expect(small.left).toBeGreaterThan(862)
-  expect(small.left + 75).toBeLessThan(951)
-  expect(small.listFrom).toBeLessThan(1209)
+  await away('cat')
+  expect(await inBand()).toBe(1)
   // Going back to the full window gives the first place again: nothing is remembered from the smaller one.
   await beside(160, 29)
   expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 1026, pane: 1258 }))
+  expect(await inBand()).toBe(0)
 
-  // A panel of about 280 points open in the full window: 124 columns and 11 beside the box. Narrower, in the gap.
+  // A panel of about 280 points open in the full window: 124 columns and 11 beside the box. No room: in the band.
   await beside(124, 11)
-  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 883, pane: 975, width: 82 }))
-  expect(await source('dog')).toBe(sceneSvg('dog', 'bold', COLORS.green!, false, { left: 883, pane: 975, width: 82 }))
-  expect(at(await source('cat')).listFrom).toBeLessThan(1512)
-  expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)
-  // No gap to speak of: the backdrop draws no pet, and the band draws it small. Never both.
+  await away('cat')
+  expect(await inBand()).toBe(1)
+  // A narrower panel leaves 13 columns, a gap of 118 points: not quite the cat's 120. One more column and it fits,
+  // next to the box. The dog is wider and needs 162 points.
+  await beside(128, 13)
+  await away('cat')
+  await beside(130, 14)
+  expect(at(await source('cat')).left).toBe(1022 - 126 + 12)
+  await away('dog')
+  await beside(140, 19)
+  expect(at(await source('dog')).left).toBe(1100 - 165 + 12)
+  expect(await inBand()).toBe(0)
+
+  // With the band off, the small one sits by itself on top of the message box, and only while the big one has no room.
+  expect((await $.command.run(typed('hide band'))).text).toMatch(/band/)
   await beside(103, 2)
-  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { isAway: true }))
-  expect((await source('cat')).includes('class="eyes"')).toBe(false)
-  const row = await (await band()).findAll({ type: 'Svg' })
-  expect(row.length).toBe(1)
-  expect(String(row[0]!.props.source).includes('class="eyes"')).toBe(true)
+  await away('cat')
+  const alone = await band()
+  expect(await inBand()).toBe(1)
+  expect((await alone.findAll({ type: 'Text' })).length).toBe(0)
+  await beside(160, 29)
+  expect(await inBand()).toBe(0)
+  expect((await $.command.run(typed('show band'))).text).toMatch(/band/)
   // A scene that fills the window stays as it is.
   expect(await source('waves')).toBe(sceneSvg('waves', 'bold', COLORS.green!))
   await beside(160, 29)

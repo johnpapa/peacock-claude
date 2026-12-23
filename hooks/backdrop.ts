@@ -192,9 +192,8 @@ function firefly(c: string, gain: number, isThread: boolean): { css: string; bod
 const ABOVE = 150
 // Where a pet goes in an ordinary session, in points. The app frosts the chat itself, so a pet behind it would be a
 // blur: it sits just right of the message box. `left` is how far its left edge is from the left edge of the chat's
-// part of the window, and `pane` how wide that part is. `width` draws it narrower, to fit a narrow gap. `isAway`
-// draws no pet: it is in the band. With nothing measured yet, it sits near the window's right edge.
-export type Spot = { left?: number; pane?: number; width?: number; isAway?: true }
+// part of the window, and `pane` how wide that part is. `isAway` draws no pet: a small one is in the band. With nothing measured yet, it sits near the window's right edge.
+export type Spot = { left?: number; pane?: number; isAway?: true }
 // The widths the pets draw at, so the hooks can tell whether one fits beside the message box.
 export const PET_WIDTH = { cat: 88, dog: 130 } as const
 export const PET_EDGE = 20
@@ -208,7 +207,7 @@ export const SIDEBAR = 254
 function pet(c: string, gain: number, isThread: boolean, spot: Spot, css: string, drawing: string, view: string, full: number): { css: string; body: string; corner: true; alone: string } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
   const fromLeft = !isThread && spot.left !== undefined && spot.pane !== undefined ? { left: spot.left, pane: spot.pane } : undefined
-  const width = isThread ? full : Math.min(full, spot.width ?? full)
+  const width = full
   const scale = width / vw
   const up = `${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
   const body =
@@ -324,7 +323,7 @@ export const CHAT_COLUMN = 7.86
 
 // The whole SVG for a scene, built once for each scene, strength, color and place and then kept.
 export function sceneSvg(scene: Scene, strength: Strength, color: string, isThread = false, spot: Spot = {}): string {
-  const id = `${scene}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.width}|${spot.isAway}`
+  const id = `${scene}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}`
   const kept = made.get(id)
 
   if (kept !== undefined) {

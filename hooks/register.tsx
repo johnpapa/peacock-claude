@@ -421,29 +421,20 @@ const shown: { scene?: 'cat' | 'dog'; spot: string } = { spot: '' }
 const ROOM_PAD = 16
 // How far a pet sits from the message box.
 const PET_GAP = 12
-// The narrowest a pet is drawn in the backdrop. With less room than that it goes in the band, small.
-const PET_LEAST = 40
 
 // Where the pet goes in an ordinary session. The app frosts the chat, so the only clear place is the gap to the
-// right of the message box, which a side panel or a smaller window makes narrower. The pet sits next to the box at
-// full size while it fits. In a narrower gap it is drawn narrower, in the middle of it. With no gap to speak of it is
-// `away`: the band draws it small, and the backdrop draws none. It reads only what the app last said, so anything
-// that shows a pet can ask it.
+// right of the message box, which a side panel or a smaller window makes narrower. With room for it at full size,
+// the pet sits there, next to the box. Without, it is `away`: the backdrop draws none, and a small one sits in the
+// band, or by itself on top of the message box when the band is off. It reads only what the app last said, so
+// anything that shows a pet can ask it.
 function petSpot(scene: 'cat' | 'dog'): Spot {
   if (chat.now === 0) {
     return {}
   }
   const pane = Math.round(chat.now * CHAT_COLUMN)
   const gap = Math.round(chat.room * CHAT_COLUMN) + ROOM_PAD
-  const full = PET_WIDTH[scene]
 
-  if (gap >= full + PET_GAP + PET_EDGE) {
-    return { left: pane - gap + PET_GAP, pane }
-  }
-  // A little air on each side, so it touches neither the message box nor what is right of the gap.
-  const width = Math.min(full, gap - 20)
-
-  return width < PET_LEAST ? { isAway: true } : { left: pane - gap + 10, pane, width }
+  return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + PET_GAP, pane } : { isAway: true }
 }
 
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($), await readBackdrop($, current.root)])
@@ -1025,15 +1016,28 @@ export const register: Register = on => {
 
     const places = await readPlaces($)
 
-    if (current === null || current.isPlain || e.props.hasSurvey || !places.includes('band')) {
+    if (current === null || current.isPlain || e.props.hasSurvey) {
       return next(e)
     }
-    const now = await read($, status)
     const { Box, Text } = $.ui.resolve(e)
     const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
-    // With no clear place left in the backdrop for the cat or dog, it sits here, small, at the end of the row.
+    // With no room beside the message box for the cat or dog, it sits here, small, at the end of the row.
     const chosen = e.surface === 'desktop' && places.includes('backdrop') ? await readBackdrop($, current.root) : undefined
     const guest = chosen !== undefined && (chosen.scene === 'cat' || chosen.scene === 'dog') && petSpot(chosen.scene).isAway ? chosen.scene : undefined
+    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${guest}`} height={26} /> : undefined
+
+    // With the band off, the small one sits by itself on top of the message box, at its right end.
+    if (!places.includes('band')) {
+      return small === undefined ? (
+        next(e)
+      ) : (
+        <Box backgroundColor="transparent">
+          <Box flexGrow={1} />
+          {small}
+        </Box>
+      )
+    }
+    const now = await read($, status)
     // The message box itself keeps the app's look, so the border goes on the row that sits on it.
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
     const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
@@ -1050,8 +1054,8 @@ export const register: Register = on => {
         <Text dimColor size="caption">
           {current.color}
         </Text>
-        {guest !== undefined && <Box flexGrow={1} />}
-        {guest !== undefined && Svg !== undefined && <Svg source={petSvg(guest, 'bold', current.color)} alt={`A small ${guest}`} height={26} />}
+        {small !== undefined && <Box flexGrow={1} />}
+        {small}
       </Box>
     )
   })
