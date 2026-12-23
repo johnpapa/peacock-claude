@@ -4,8 +4,13 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- The `cat` and `dog` are pets now, with a setting of their own, so one can sit on any backdrop or show without one. `/peacock pet dog bold` picks one, and `/peacock hide pet` hides it. The pet and the backdrop each keep their own strength, and `/peacock status` shows both on one line. A project that had one as its backdrop looks the same, and `/peacock backdrop cat` still works. ([#93](https://github.com/johnpapa/peacock-claude/issues/93))
+
 ### Changed
 
+- With a pet on, the big firefly in the `firefly` backdrop flies higher, so it doesn't sit behind the pet. ([#93](https://github.com/johnpapa/peacock-claude/issues/93))
 - The `waves` backdrop is gone: it was the busiest one, with moving edges right where you read and type. `aurora` takes its place as the backdrop you get without picking one. A project that used `waves` now shows `aurora` at the same strength. ([#92](https://github.com/johnpapa/peacock-claude/issues/92))
 
 ### Fixed

@@ -155,6 +155,7 @@ export const PLACES = {
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
+  pet: 'a cat or dog beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
   beside: 'a small marker beside the prompt: the project\'s icon in its color, and its name where there is room',
 } as const
 
