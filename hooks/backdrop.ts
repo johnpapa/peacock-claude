@@ -191,25 +191,22 @@ function firefly(c: string, gain: number, isThread: boolean): { css: string; bod
 // the box around the drawing, and `width` how wide it draws. An open side panel covers the right side of an ordinary
 // session's window, so there the pet moves in by the panel's width and stays in view beside it.
 const ABOVE = 150
-// Where a pet goes in an ordinary session. `inset` is how far in it moves, in points: the width of an open side panel,
-// and the room beside the message box too when the pet doesn't fit there. Then it is drawn smaller and stands `perch`
-// points up, on top of what is stacked on the message box, where nothing covers it.
-export type Spot = { inset: number; perch?: number }
-const SMALL = 0.6
+// Where a pet goes in an ordinary session. `right` is how far its right edge is from the window's, in points: more
+// than the usual gap when a side panel is open. `width` draws it narrower, to fit the strip between the chat and the
+// panel. The app frosts the chat itself, so a pet behind it would be a blur. `isAway` draws no pet: it is in the band.
+export type Spot = { right?: number; width?: number; isAway?: true }
 // The widths the pets draw at, so the hooks can tell whether one fits beside the message box.
 export const PET_WIDTH = { cat: 88, dog: 130 } as const
 export const PET_EDGE = 20
 const EDGE = PET_EDGE
 const THREAD_EDGE = 214
-function pet(c: string, gain: number, isThread: boolean, spot: Spot, css: string, drawing: string, view: string, full: number): { css: string; body: string; corner: true } {
+function pet(c: string, gain: number, isThread: boolean, spot: Spot, css: string, drawing: string, view: string, full: number): { css: string; body: string; corner: true; alone: string } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
-  const perched = !isThread && spot.perch !== undefined
-  const width = perched ? full * SMALL : full
-  const inset = isThread ? 0 : spot.inset
-  const above = perched ? spot.perch! : ABOVE
+  const width = isThread ? full : Math.min(full, spot.width ?? full)
+  const right = isThread ? THREAD_EDGE : spot.right ?? EDGE
   const scale = width / vw
-  const at = `translate(${num(-(isThread ? THREAD_EDGE : EDGE + inset) - width)} ${num(-above - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
-  const body = `<svg x="100%" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
+  const at = `translate(${num(-right - width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
+  const body = !isThread && spot.isAway ? '' : `<svg x="100%" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
 
   const o = pair(0.36, gain)
   const page = { light: tone(c, 0.12, 0.965), dark: tone(c, 0.14, 0.085) }
@@ -224,6 +221,7 @@ function pet(c: string, gain: number, isThread: boolean, spot: Spot, css: string
       css,
     body,
     corner: true,
+    alone: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx - 12} ${vy - 12} ${vw + 24} ${vh + 24}">${drawing}</svg>`,
   }
 }
 
@@ -233,7 +231,7 @@ const eye = (x: number, y: number, rx: number, ry: number, r: number, style = ''
   `<ellipse class="f" cx="${x + 2}" cy="${y + 3}" rx="${r}" ry="${num(r * 1.3)}"/>` +
   `<circle class="k" cx="${x - 4}" cy="${y - 6}" r="${num(r * 0.45)}"/><circle class="k" cx="${x + 6}" cy="${y + 8}" r="${num(r * 0.2)}"/></g>`
 
-function cat(c: string, gain: number, isThread: boolean, spot: Spot): { css: string; body: string } {
+function cat(c: string, gain: number, isThread: boolean, spot: Spot): { css: string; body: string; alone: string } {
   // A kitten sitting and facing us: tall ears, big eyes, whiskers, a bib and toes.
   // Every few seconds its tail flicks, it blinks slowly, or one ear twitches, with a rest between. The gaps are uneven and
   // the three run at their own pace, so it doesn't look like a loop.
@@ -265,7 +263,7 @@ function cat(c: string, gain: number, isThread: boolean, spot: Spot): { css: str
   return pet(c, gain, isThread, spot, css, body, '90 30 290 375', PET_WIDTH.cat)
 }
 
-function dog(c: string, gain: number, isThread: boolean, spot: Spot): { css: string; body: string } {
+function dog(c: string, gain: number, isThread: boolean, spot: Spot): { css: string; body: string; alone: string } {
   // A Cavapoo puppy lying down and facing us: long wavy ears, big eyes, a round muzzle and a
   // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in short bursts, with uneven rests between.
   const css =
@@ -305,7 +303,7 @@ function dog(c: string, gain: number, isThread: boolean, spot: Spot): { css: str
   return pet(c, gain, isThread, spot, css, body, '80 150 360 255', PET_WIDTH.dog)
 }
 
-const BUILD: Record<Scene, (c: string, gain: number, isThread: boolean, spot: Spot) => { css: string; body: string; corner?: true }> = { waves, bubbles, aurora, firefly, cat, dog }
+const BUILD: Record<Scene, (c: string, gain: number, isThread: boolean, spot: Spot) => { css: string; body: string; corner?: true; alone?: string }> = { waves, bubbles, aurora, firefly, cat, dog }
 
 const made = new Map<string, string>()
 
@@ -313,8 +311,8 @@ const made = new Map<string, string>()
 export const CHAT_COLUMN = 7.86
 
 // The whole SVG for a scene, built once for each scene, strength, color and place and then kept.
-export function sceneSvg(scene: Scene, strength: Strength, color: string, isThread = false, spot: Spot = { inset: 0 }): string {
-  const id = `${scene}|${strength}|${color}|${isThread}|${spot.inset}|${spot.perch}`
+export function sceneSvg(scene: Scene, strength: Strength, color: string, isThread = false, spot: Spot = {}): string {
+  const id = `${scene}|${strength}|${color}|${isThread}|${spot.right}|${spot.width}|${spot.isAway}`
   const kept = made.get(id)
 
   if (kept !== undefined) {
@@ -330,4 +328,11 @@ export function sceneSvg(scene: Scene, strength: Strength, color: string, isThre
   made.set(id, svg)
 
   return svg
+}
+
+// A pet by itself, small, for the band: the same drawing and movement as in the backdrop.
+export function petSvg(scene: 'cat' | 'dog', strength: Strength, color: string): string {
+  const { css, alone } = (scene === 'cat' ? cat : dog)(color, GAIN[strength], false, {})
+
+  return alone.replace('>', `><style>${css}</style>`)
 }
