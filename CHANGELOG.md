@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Docs
+
+- The README explains why colors can seem to be gone after a restart: Peacock for Claude installed from GitHub and also added to a Claude account is two copies, and each saves its own colors. ([#76](https://github.com/johnpapa/peacock-claude/pull/76))
+
 ## v0.5.4, 2026-12-22
 
 ### Changed

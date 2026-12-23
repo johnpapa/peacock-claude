@@ -131,6 +131,12 @@ If Claude Code says `/peacock` is an unknown command, or doesn't suggest it as y
 
 Still stuck? Claude Code's [mod troubleshooting page](https://code.claude.com/docs/en/plugins/mods/troubleshoot) shows how to find the reason in the debug log, or open an [issue](https://github.com/johnpapa/peacock-claude/issues).
 
+### Your colors are gone after a restart
+
+They are probably still saved. If you installed Peacock for Claude from GitHub and also added it to your Claude account, your computer can have two copies. Each copy saves its own colors, places and favorites. The desktop app can switch to the account copy when it restarts, and that copy starts with no colors. `claude plugin list` may show only the copy from GitHub.
+
+Don't uninstall either copy or run `/peacock clear all` to fix it. Set your colors again with `/peacock color`, and the copy in use keeps them. The other copy's colors stay in its own file, under `~/.claude/plugins/store`.
+
 ## Commands
 
 Every command starts with `/peacock`. `/preen` is a shorter name for the same command, so `/preen blue` and `/peacock blue` do the same thing.
@@ -375,12 +381,12 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 ## Privacy
 
-Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`:
+Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
 - **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
-`/peacock clear all` deletes all of this except whether Claude can run it.
+`/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
