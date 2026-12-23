@@ -9,7 +9,7 @@ export const SCENES = {
   bubbles: 'a few bubbles floating up at the open sides',
   aurora: 'soft bands of light drifting across the top',
   firefly: 'fireflies with glowing tails, the boldest',
-  cat: 'a kitten sitting above the message box, swishing its tail and blinking',
+  cat: 'a kitten sitting above the message box, flicking its tail, blinking slowly and twitching an ear',
   dog: 'a Cavapoo puppy lying down, lifting its head and wagging its tail',
 } as const
 
@@ -222,18 +222,25 @@ const eye = (x: number, y: number, rx: number, ry: number, r: number, style = ''
 
 function cat(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   // A kitten sitting and facing us: tall ears, big eyes, whiskers, a bib and toes.
-  // Its tail swishes.
-  const css = `.swish{animation:swish 4s ease-in-out infinite alternate}@keyframes swish{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}`
+  // Every few seconds its tail flicks, it blinks slowly, or one ear twitches, with a rest between. The gaps are uneven and
+  // the three run at their own pace, so it doesn't look like a loop.
+  const css =
+    `.swish{animation:swish 13s ease-in-out infinite}` +
+    `@keyframes swish{0%,8%{transform:rotate(0)}13%{transform:rotate(-13deg)}18%{transform:rotate(9deg)}23%{transform:rotate(-7deg)}29%,55%{transform:rotate(0)}60%{transform:rotate(11deg)}66%{transform:rotate(-12deg)}72%,100%{transform:rotate(0)}}` +
+    `.cat .eyes{animation:drowse 9s ease-in-out infinite}` +
+    `@keyframes drowse{0%,40%{transform:scaleY(1)}43%,45%{transform:scaleY(0.08)}48.5%,88%{transform:scaleY(1)}90%{transform:scaleY(0.08)}92%,100%{transform:scaleY(1)}}` +
+    `.ear{animation:ear 11s ease-in-out infinite}` +
+    `@keyframes ear{0%,70%,76%,100%{transform:rotate(0)}71.5%{transform:rotate(11deg)}73%{transform:rotate(-3deg)}74.5%{transform:rotate(8deg)}}`
   const body =
-    `<g class="p">` +
+    `<g class="p cat">` +
     `<g class="swish" style="transform-origin:280px 372px"><path class="cs" stroke-width="30" d="M270 372 C 345 372 368 300 336 248 C 320 222 334 198 352 210"/></g>` +
     `<path class="f" d="M118 392 C 98 330 108 258 150 218 L 250 218 C 292 258 302 330 282 392 Z"/>` +
     `<path class="k" d="M168 228 C 184 262 216 262 232 228 C 230 286 214 318 200 330 C 186 318 170 286 168 228 Z"/>` +
     `<path class="ks" stroke-width="4" d="M182 300 L 180 372 M 218 300 L 220 372"/>` +
     `<ellipse class="f" cx="168" cy="386" rx="32" ry="17"/><ellipse class="f" cx="232" cy="386" rx="32" ry="17"/>` +
     `<path class="ks" stroke-width="3.5" d="M158 380 L 158 395 M 170 380 L 170 396 M 182 382 L 182 395 M 222 382 L 222 395 M 234 380 L 234 396 M 246 380 L 246 395"/>` +
-    `<path class="f" d="M120 124 L 112 36 L 178 90 Z"/><path class="f" d="M280 124 L 288 36 L 222 90 Z"/>` +
-    `<path class="k" d="M130 110 L 126 60 L 164 92 Z"/><path class="k" d="M270 110 L 274 60 L 236 92 Z"/>` +
+    `<path class="f" d="M120 124 L 112 36 L 178 90 Z"/><path class="k" d="M130 110 L 126 60 L 164 92 Z"/>` +
+    `<g class="ear" style="transform-origin:252px 112px"><path class="f" d="M280 124 L 288 36 L 222 90 Z"/><path class="k" d="M270 110 L 274 60 L 236 92 Z"/></g>` +
     `<ellipse class="f" cx="200" cy="158" rx="96" ry="80"/>` +
     `<path class="f" d="M108 170 L 96 182 L 112 186 L 102 200 L 120 198 Z"/><path class="f" d="M292 170 L 304 182 L 288 186 L 298 200 L 280 198 Z"/>` +
     eye(162, 152, 22, 25, 12) + eye(238, 152, 22, 25, 12) +
@@ -247,11 +254,11 @@ function cat(c: string, gain: number, isThread: boolean): { css: string; body: s
 
 function dog(c: string, gain: number, isThread: boolean): { css: string; body: string } {
   // A Cavapoo puppy lying down and facing us: long wavy ears, big eyes, a round muzzle and a
-  // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in bursts.
+  // tongue. It rests its chin on its paws, lifts its head and tilts it, then rests again. Its tail wags in short bursts, with uneven rests between.
   const css =
-    `.wag{animation:wag 6s ease-in-out infinite}` +
-    `@keyframes wag{0%,55%,100%{transform:rotate(0)}60%{transform:rotate(-16deg)}65%{transform:rotate(14deg)}70%{transform:rotate(-16deg)}75%{transform:rotate(14deg)}80%{transform:rotate(0)}}` +
-    `.lift{animation:lift 15s ease-in-out infinite}` +
+    `.wag{animation:wag 11s ease-in-out infinite}` +
+    `@keyframes wag{0%,10%{transform:rotate(0)}13%{transform:rotate(-16deg)}16%{transform:rotate(14deg)}19%{transform:rotate(-16deg)}22%{transform:rotate(14deg)}25%,47%{transform:rotate(0)}50%{transform:rotate(-16deg)}53%{transform:rotate(14deg)}56%{transform:rotate(-12deg)}59%,78%{transform:rotate(0)}81%{transform:rotate(-16deg)}84%{transform:rotate(14deg)}87%{transform:rotate(-10deg)}90%,100%{transform:rotate(0)}}` +
+    `.lift{animation:lift 11.5s ease-in-out infinite}` +
     `@keyframes lift{0%,28%{transform:translateY(46px)}38%,50%{transform:none}58%,68%{transform:rotate(-7deg)}76%,84%{transform:none}94%,100%{transform:translateY(46px)}}`
   // One ear, drawn for the left side and mirrored for the right.
   const ear = (side: -1 | 1): string => {
