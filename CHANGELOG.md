@@ -8,6 +8,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - A pet you pick without a strength draws at `bold`. It used to start at `soft`, which looked faded. A strength that is already saved stays, and so does the `soft` that earlier versions saved when you gave none: `/peacock pet strength bold` changes it. Backdrops still start at `soft`. ([#106](https://github.com/johnpapa/peacock-claude/issues/106))
 
+### Fixed
+
+- A pet shows in a project with no color. `/peacock pet cat` said the cat was on, but nothing appeared until you set a color. Now the pet shows by itself in cyan, and the band, the accent and everything else stay as Claude has them. Once you set a color, the pet takes it. ([#114](https://github.com/johnpapa/peacock-claude/issues/114))
+
 ### Docs
 
 - The README shows the four pets moving, near the top. The two pictures at the top have a pet in each window. ([#108](https://github.com/johnpapa/peacock-claude/issues/108))
