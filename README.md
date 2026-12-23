@@ -66,21 +66,29 @@ See [Limits](#limits) for the details.
 
 The desktop app has its own copy of Claude Code. Type `/status` in a local session in the Code tab to see its version, and update the app itself to update it.
 
-**Searching for it won't find it yet.** Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace. The steps below add the marketplace for you.
+**Searching for it won't find it yet.** Peacock for Claude isn't listed in Claude's plugin directory ([#31](https://github.com/johnpapa/peacock-claude/issues/31)), so install it from this repository, which is its own marketplace.
 
-At the prompt of a terminal session:
+**Pick one of these three ways to install.** They all install the same thing, so you need only one. The two commands add the marketplace for you. In the desktop app, you add it yourself.
+
+**In a terminal session**, type this at the Claude Code prompt:
 
 ```text
 /plugin install peacock --marketplace johnpapa/peacock-claude
 ```
 
-From a shell:
+**From a shell**, run this:
 
 ```bash
 claude plugin install peacock --marketplace johnpapa/peacock-claude
 ```
 
-In the desktop app: click + next to the prompt box, then Plugins, Add marketplace with `johnpapa/peacock-claude`, then Add plugin.
+**In the desktop app**, use the menus:
+
+1. Open a local session in the Code tab.
+2. Click **+** next to the prompt box, then **Plugins**, then **Manage plugins**.
+3. On the Plugins page, click **Add**, then **Add marketplace**, then **Add from a repository**.
+4. Enter `johnpapa/peacock-claude`.
+5. Add the `peacock` plugin from that marketplace.
 
 While installing, Claude Code may warn that a hook "may approve or rewrite every tool call". It shows that for any mod it can't check ahead of time. Peacock for Claude hooks only calls to its own `peacock` tool, which Claude uses to run `/peacock` when you ask. It doesn't see, approve or change any other tool call. [What Peacock for Claude runs](#what-peacock-for-claude-runs) lists everything it does, and the code is in [`hooks/register.tsx`](hooks/register.tsx).
 
