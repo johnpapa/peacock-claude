@@ -635,6 +635,25 @@ test('in an ordinary session the backdrop shapes keep to the open sides, clear o
   expect(spots.filter(x => x > 1394 || x < 200).length).toBe(10)
 })
 
+test('the cat and dog move in short bursts, with rests between', async () => {
+  const cat = sceneSvg('cat', 'bold', COLORS.green!)
+  const dog = sceneSvg('dog', 'bold', COLORS.green!)
+
+  // Each moving part has its keyframes, and starts and ends its loop at rest, so it never jumps.
+  for (const [svg, names] of [[cat, ['swish', 'ear', 'drowse']], [dog, ['wag', 'lift']]] as const) {
+    for (const name of names) {
+      const frames = new RegExp(`@keyframes ${name}\\{(.*?\\})\\}`).exec(svg)?.[1] ?? ''
+      expect(svg).toContain(`animation:${name} `)
+      const rest = /^0%[^{]*\{([^}]*)\}/.exec(frames)?.[1]
+      expect(rest).toBeDefined()
+      expect(/100%\{([^}]*)\}/.exec(frames)?.[1] ?? rest).toBe(rest!)
+    }
+  }
+  // Only the cat has the slow blink, and it wins over the blink both pets share.
+  expect(cat).toContain('.cat .eyes{animation:drowse')
+  expect(dog).not.toContain('drowse')
+})
+
 test('the backdrop picks its layout by whether the session is a project thread', async ($, on) => {
   engine(on)
   let flag: string | undefined
