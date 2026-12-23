@@ -348,7 +348,7 @@ The `pet` place puts a small animal beside the message box, in the project's col
 | `penguin` | A penguin chick, waddling from foot to foot, flapping its wings and tipping its head |
 | `redpanda` | A red panda napping under its striped tail, waking to look around and nodding off again. `/peacock pet red panda` works too |
 
-![Mockup of the four pets in teal at bold, on a light page above and a dark page below: the kitten, the Cavapoo puppy, the penguin chick and the red panda](docs/screenshots/pets.png)
+![Mockup of the four pets at bold, each in its own color, on a light page above and a dark page below: a pink kitten, an orange Cavapoo puppy, a cyan penguin chick and a purple red panda](docs/screenshots/pets.png)
 
 ![A Claude session in dark mode with the dog in cyan at bold: a Cavapoo puppy lying beside the message box, under the reply to /peacock status](docs/screenshots/dark-backdrop-dog.png)
 

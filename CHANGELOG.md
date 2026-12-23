@@ -12,6 +12,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - The README shows the four pets moving, near the top. The two pictures at the top have a pet in each window. ([#108](https://github.com/johnpapa/peacock-claude/issues/108))
 - The social share card shows the pets in its session windows, and its tagline mentions them. ([#110](https://github.com/johnpapa/peacock-claude/issues/110))
+- The README's picture of the four pets shows each one in its own color: a pink cat, an orange dog, a cyan penguin and a purple red panda. ([#112](https://github.com/johnpapa/peacock-claude/issues/112))
 
 ## v0.6.0, 2026-12-23
 
