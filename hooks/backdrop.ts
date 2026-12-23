@@ -177,16 +177,17 @@ function firefly(c: string, gain: number): { css: string; body: string } {
 // that part the ears and paws from the body cut out in the page's color. In dark mode the details turn light instead,
 // so the faces still read.
 //
-// A pet sits toward the right, just above the message box, at a fixed size in points: measured from a line an eighth
-// of the way in from the right edge, so it stays in view when a project thread cuts off the sides. `view` is the box
-// around the drawing, and `width` how wide it draws.
+// A pet sits toward the right, just above the message box, at a fixed size and a fixed distance from the right edge,
+// both in points. A project thread cuts about 202 points off each side at any width (measured in threads 678 to 1178
+// points wide), so a pet sits a little further in than that. `view` is the box around the drawing, and `width` how
+// wide it draws.
 const ABOVE = 150
-const LINE = '87.5%'
+const IN = 214
 function pet(c: string, gain: number, css: string, drawing: string, view: string, width: number): { css: string; body: string; corner: true } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
   const scale = width / vw
-  const at = `translate(${num(-width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
-  const body = `<svg x="${LINE}" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
+  const at = `translate(${num(-IN - width)} ${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
+  const body = `<svg x="100%" y="100%" overflow="visible"><g transform="${at}">${drawing}</g></svg>`
 
   const o = pair(0.36, gain)
   const page = { light: tone(c, 0.12, 0.965), dark: tone(c, 0.14, 0.085) }

@@ -610,11 +610,12 @@ test('backdrop shapes stay in view when a project thread cuts off the sides of t
     expect(shapes.filter(({ x, reach }) => x - reach > 570 && x + reach < 1030).length).toBeGreaterThan(1)
   }
 
-  // A pet's right edge is in from the scene's by more than the 11% that thread cut off.
-  for (const pet of ['cat', 'dog'] as const) {
-    const line = Number(/<svg x="([\d.]+)%" y="100%"/.exec(sceneSvg(pet, 'bold', COLORS.green!))?.[1])
-    expect(line).toBeLessThan(88)
-    expect(line).toBeGreaterThan(80)
+  // The app cuts about 202 points off each side of a thread at any width, so a pet's right edge sits further in than that,
+  // measured in points from the scene's right edge.
+  for (const [pet, width] of [['cat', 88], ['dog', 130]] as const) {
+    const left = Number(/<svg x="100%" y="100%" overflow="visible"><g transform="translate\(-([\d.]+) /.exec(sceneSvg(pet, 'bold', COLORS.green!))?.[1])
+    expect(left - width).toBeGreaterThan(204)
+    expect(left - width).toBeLessThan(230)
   }
 })
 
