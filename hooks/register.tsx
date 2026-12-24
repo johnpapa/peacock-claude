@@ -124,7 +124,7 @@ const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
-// Written at each check-in, so whatever shows how long a status has lasted draws again as the time passes.
+// Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
 // A blue that reads on the light page and on the dark one, whatever the project's color. The app has no name for one.
@@ -463,7 +463,6 @@ async function beat($: EngineInterface): Promise<void> {
     return
   }
   const now = await $.clock.now()
-  await update($, checkedAt, () => now)
   const mine: Row = { ...current, ...(await read($, status)), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
@@ -488,6 +487,12 @@ async function beat($: EngineInterface): Promise<void> {
   // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
   const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
   seen.sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
+  // Only when a time on show would change, so the band isn't drawn again at every check-in for nothing.
+  const last = await read($, checkedAt)
+
+  if (seen.some(row => elapsedText(row.since, last) !== elapsedText(row.since, now))) {
+    await update($, checkedAt, () => now)
+  }
   await update($, rows, () => seen)
 }
 

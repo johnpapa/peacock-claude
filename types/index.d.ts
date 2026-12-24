@@ -24,7 +24,7 @@ declare module 'claude-code' {
       look: Shaped<Look | null>
       status: Shaped<Status>
       rows: Shaped<Row[]>
-      /** The time of the last check-in, which the board and the band count from. */
+      /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>
     }
   }

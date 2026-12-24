@@ -1155,6 +1155,12 @@ test('the band shows how long the status has lasted, and starts over when it cha
 
 test('the times keep counting at the 15-second check while nothing else changes', async ($, on) => {
   engine(on).set('auto', true)
+  let writes = 0
+  on('state.set', { plugin: 'peacock', key: 'now' }, (_, e, next) => {
+    writes += 1
+
+    return next(e)
+  })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -1165,6 +1171,14 @@ test('the times keep counting at the 15-second check while nothing else changes'
   await tick()
   expect(await band.find({ type: 'Text', text: /^3m$/ })).toBeDefined()
   expect(await board.find({ type: 'Text', text: /^3m$/ })).toBeDefined()
+
+  // A check-in that changes no time on show has nothing to draw again.
+  const before = writes
+  expect(before).toBeGreaterThan(0)
+  clock += 15_000
+  await tick()
+  expect(writes).toBe(before)
+  expect(await band.find({ type: 'Text', text: /^3m$/ })).toBeDefined()
   await band.unmount()
   await board.unmount()
 })
