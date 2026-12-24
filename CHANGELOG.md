@@ -12,6 +12,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - A damaged session line no longer makes every command fail. The board leaves it out, and drops a closed session whose line is dated in the future.
 - One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work.
 - A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red.
+- `/peacock clear` works in a project that has only a pet or a backdrop, and its question names everything it is about to forget. It used to delete the pet and backdrop without saying so.
 
 ### Docs
 

@@ -217,7 +217,7 @@ A command that changes something says what it did and then shows the status, the
 | **Turn off and undo** | |
 | `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
-| `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
+| `/peacock clear` | Forgets everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock for Claude has saved, in every project, and leaves Peacock for Claude paused. Asks first |
 
 ### Status

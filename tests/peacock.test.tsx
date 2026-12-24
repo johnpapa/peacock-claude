@@ -1861,3 +1861,27 @@ test('a gray, black or white project gets gray tints, not red ones', async ($, o
   // A real color keeps its tint as it was.
   expect((await bubbles('blue')).slice(0, 2)).toEqual(['#d0ddf1', '#243c60'])
 })
+
+test('clear counts the pet and the backdrop, and its question names what goes', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('pet cat'))
+  asks.length = 0
+  expect((await $.command.run(typed('clear'))).text).toMatch(/Everything you set for notes-web is forgotten/)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(asks.at(-1)).toContain('its pet?')
+  expect(asks.at(-1)).not.toMatch(/color|icon|backdrop/)
+
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('backdrop firefly'))
+  await $.command.run(typed('pet dog'))
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toContain('its color, its backdrop and its pet?')
+  // It goes back to an automatic look only where those are on.
+  expect(asks.at(-1)).not.toMatch(/pick a color/)
+  await $.command.run(typed('auto on'))
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toMatch(/its color\? .*automatic color and icon/)
+  expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+})

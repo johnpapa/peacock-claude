@@ -112,7 +112,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Undo', [
     ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
     ['/peacock resume', 'bring the colors back'],
-    ['/peacock clear', 'forget everything you set for this project: its color and its icon. The project has no color again, or its automatic one if /peacock auto is on'],
+    ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
     ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
 ]
@@ -723,10 +723,18 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'clear') {
-    if (saved.color === undefined && saved.glyph === undefined) {
+    const parts = [
+      ...(saved.color === undefined ? [] : ['its color']),
+      ...(saved.glyph === undefined ? [] : ['its icon']),
+      // The cat and dog were once scenes, and an old project can still have one saved as its scene.
+      ...((typeof saved.scene === 'string' && !isPet(saved.scene)) || (saved.scene === undefined && saved.strength !== undefined) ? ['its backdrop'] : []),
+      ...(saved.pet === undefined ? [] : ['its pet']),
+    ]
+
+    if (parts.length === 0) {
       return { text: `There is nothing to clear: you have set nothing for ${project}.` }
     }
-    if (!(await sure($, `Forget everything you set for ${current.name}: its color and its icon? Peacock will pick a color and icon again. It cannot be undone.`, 'Clear this project'))) {
+    if (!(await sure($, `Forget everything you set for ${current.name}: ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}?${(await isAuto($)) ? ' It gets its automatic color and icon again.' : ''} It cannot be undone.`, 'Clear this project'))) {
       return { text: 'Nothing was cleared.' }
     }
     await $.store.delete(key)
