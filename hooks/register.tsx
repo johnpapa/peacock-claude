@@ -482,10 +482,12 @@ async function beat($: EngineInterface): Promise<void> {
     }
     seen.push(row)
   }
-  const order = { waiting: 0, busy: 1, idle: 2 } as const
+  const order: Record<string, number> = { waiting: 0, busy: 1, idle: 2 }
+  // A status this version doesn't know, saved by a newer one, is shown as idle, so it sorts as idle.
+  const rank = (row: Row): number => order[row.status] ?? 2
   // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
-  const start = (row: Row): number => (row.status === 'waiting' ? (row.since ?? now) : 0)
-  seen.sort((a, b) => order[a.status] - order[b.status] || start(a) - start(b) || a.name.localeCompare(b.name))
+  const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
+  seen.sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
   await update($, rows, () => seen)
 }
 
@@ -1202,11 +1204,16 @@ export const register: Register = on => {
         {!takesColor(current.glyph) && <Text color={current.color}>●</Text>}
         <Text color={current.color}>{current.glyph}</Text>
         <Text bold>{current.name}</Text>
-        <Text {...statusLook(now)}>{statusText(now)}</Text>
+        <Box flexShrink={now.status === 'waiting' ? 1 : 0}>
+          <Text {...statusLook(now)}>{statusText(now)}</Text>
+        </Box>
+        {/* In a narrow window the name and what it needs wrap; one word and the time stay whole. */}
         {lasted !== undefined && (
-          <Text {...statusLook(now)} tabular>
-            {lasted}
-          </Text>
+          <Box flexShrink={0}>
+            <Text {...statusLook(now)} tabular>
+              {lasted}
+            </Text>
+          </Box>
         )}
         {/* The color's value, always in view and out of the way: the smallest text size, dimmed. */}
         <Text dimColor size="caption">
@@ -1309,12 +1316,16 @@ export const register: Register = on => {
         {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
         {row.isPlain ? <Text dimColor>·</Text> : <Text color={row.color}>{row.glyph}</Text>}
         <Text bold={row.id === sessionId}>{row.name}</Text>
-        <Text {...statusLook(row)}>{statusText(row)}</Text>
-        {/* The times line up at the right edge. */}
+        <Box flexShrink={row.status === 'waiting' ? 1 : 0}>
+          <Text {...statusLook(row)}>{statusText(row)}</Text>
+        </Box>
+        {/* The times line up at the right edge, and stay whole in a narrow panel. */}
         <Box flexGrow={1} />
-        <Text {...statusLook(row)} tabular>
-          {elapsedText(row.since, now) ?? ''}
-        </Text>
+        <Box flexShrink={0}>
+          <Text {...statusLook(row)} tabular>
+            {elapsedText(row.since, now) ?? ''}
+          </Text>
+        </Box>
       </Box>
     )
     const group = (title: string, members: Row[]) =>

@@ -1196,6 +1196,41 @@ test('the board puts the longest wait first, then working, then idle, each with 
   await board.unmount()
 })
 
+test('a damaged start time or a status from a newer version keeps the longest wait at the top', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  clock = 100_000_000
+  const other = (id: string, name: string, more: object) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', at: clock, ...more })
+  const waits = { status: 'waiting', waitingFor: 'input needed' }
+  other('s-2', 'a-text', { ...waits, since: '99000000' })
+  other('s-3', 'b-null', { ...waits, since: null })
+  other('s-4', 'c-short', { ...waits, since: clock - 2 * 60_000 })
+  other('s-5', 'd-newer', { status: 'failed', since: clock - 9 * 60_000 })
+  other('s-6', 'e-long', { ...waits, since: clock - 10 * 60_000 })
+  // The clock was set back after this one started waiting.
+  other('s-7', 'f-ahead', { ...waits, since: clock + 60 * 60_000 })
+  await $.command.run(typed('green'))
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts.filter(text => /^[a-f]-/.test(text))).toEqual(['e-long', 'c-short', 'f-ahead', 'a-text', 'b-null', 'd-newer'])
+  expect(texts[texts.indexOf('a-text') + 2]).toBe('')
+  expect(texts[texts.indexOf('f-ahead') + 2]).toBe('just now')
+  await board.unmount()
+})
+
+test('a time is never squeezed onto two lines', async ($, on) => {
+  engine(on).set('auto', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const place of [BAND, PANE]) {
+    const ui = await $.ui.mount({ ...place, surface: 'desktop' })
+    const boxes = await ui.findAll({ type: 'Box' })
+    expect(boxes.some(box => box.text === 'just now' && box.props.flexShrink === 0)).toBe(true)
+    await ui.unmount()
+  }
+})
+
 test('the board groups sessions: Peacock on, then Peacock off', async ($, on) => {
   const store = engine(on)
   // One other session whose project has a color, and one whose project has none.
