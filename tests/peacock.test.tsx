@@ -24,6 +24,8 @@ let saysYes = true
 const asks: string[] = []
 // What another session does while a question waits for its answer.
 let whileAsked: () => void = () => {}
+// Whether saving fails, as on a full disk.
+let refusesSaves = false
 // Every line the mod wrote to the chat.
 const logs: string[] = []
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
@@ -117,6 +119,9 @@ const engine = (on: TestOn) => {
   })
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => {
+    if (refusesSaves) {
+      throw new Error('ENOSPC')
+    }
     store.set(e.key, e.value)
 
     return { value: undefined }
@@ -1884,6 +1889,11 @@ test('clear counts the pet and the backdrop, and its question names what goes', 
   await $.command.run(typed('clear'))
   expect(asks.at(-1)).toMatch(/its color\? .*automatic color and icon/)
   expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+  // A strength saved before any scene was picked counts as the backdrop's.
+  await $.command.run(typed('backdrop strength bold'))
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toContain('its backdrop?')
+  expect(store.has('look:/work/notes-web')).toBe(false)
 })
 
 test('an emoji made of several joined ones is one icon', async ($, on) => {
@@ -1925,4 +1935,20 @@ test('a hint never offers the command that was just refused', async ($, on) => {
   expect(await hint('blue, please')).toBe('/peacock blue')
   expect(await hint('purpel please')).toBe('/peacock purple')
   expect(await hint('sho messages')).toBe('/peacock show messages')
+})
+
+test('a change that could not be saved does not stop the next one', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+
+  try {
+    refusesSaves = true
+    await $.command.run(typed('blue')).catch(() => undefined)
+    expect(store.has('look:/work/notes-web')).toBe(false)
+  } finally {
+    refusesSaves = false
+  }
+
+  expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green })
 })
