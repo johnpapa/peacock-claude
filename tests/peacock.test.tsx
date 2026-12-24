@@ -22,6 +22,8 @@ const painted: unknown[] = []
 // What the person answers when the mod asks before deleting, and every question it asked.
 let saysYes = true
 const asks: string[] = []
+// What another session does while a question waits for its answer.
+let whileAsked: () => void = () => {}
 // Every line the mod wrote to the chat.
 const logs: string[] = []
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
@@ -85,6 +87,7 @@ const engine = (on: TestOn) => {
   on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
     const asked = (e as unknown as { questions: { question: string; options: { label: string }[] }[] }).questions
     asks.push(asked[0]!.question)
+    whileAsked()
 
     return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
   })
@@ -1732,4 +1735,33 @@ test('the prompt box offers the pets and their strengths', async ($, on) => {
   expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'penguin', 'redpanda', 'strength', 'off'])
   expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
   expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'strength', 'off'])
+})
+
+test('a favorite saved in another session while a question is open is not lost', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { work: '#111111', old: '#222222' })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    // Another session saves one while this one waits for the answer.
+    whileAsked = () => void store.set('favorites', { ...(store.get('favorites') as object), theirs: '#333333' })
+    expect((await $.command.run(typed('favorite remove old'))).text).toMatch(/Removed "old"/)
+    expect(store.get('favorites')).toEqual({ work: '#111111', theirs: '#333333' })
+    whileAsked = () => void store.set('favorites', { ...(store.get('favorites') as object), more: '#444444' })
+    expect((await $.command.run(typed('favorite save work'))).text).toMatch(/Saved/)
+    expect(store.get('favorites')).toEqual({ work: COLORS.blue, theirs: '#333333', more: '#444444' })
+
+    // The answer was about the color in the question. A color saved under that name since then is neither replaced nor deleted.
+    whileAsked = () => void store.set('favorites', { theirs: '#555555' })
+    expect((await $.command.run(typed('favorite remove theirs'))).text).toMatch(/Nothing was deleted.*#555555/)
+    whileAsked = () => void store.set('favorites', { theirs: '#666666' })
+    expect((await $.command.run(typed('favorite save theirs'))).text).toMatch(/Nothing was saved.*#666666/)
+    expect(store.get('favorites')).toEqual({ theirs: '#666666' })
+  } finally {
+    whileAsked = () => {}
+  }
+
+  await Promise.all([$.command.run(typed('favorite save one')), $.command.run(typed('favorite save two'))])
+  expect(store.get('favorites')).toEqual({ theirs: '#666666', one: COLORS.blue, two: COLORS.blue })
 })
