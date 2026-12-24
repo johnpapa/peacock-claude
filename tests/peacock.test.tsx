@@ -1916,3 +1916,13 @@ test('a backdrop turned on in a project with no color says it needs one', async 
   expect((await $.command.run(typed('backdrop aurora'))).text).not.toMatch(needs)
   expect((await $.command.run(typed('show backdrop'))).text).not.toMatch(needs)
 })
+
+test('a hint never offers the command that was just refused', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text)?.[1]
+  expect(await hint('blue green')).toBe('/peacock blue')
+  expect(await hint('blue, please')).toBe('/peacock blue')
+  expect(await hint('purpel please')).toBe('/peacock purple')
+  expect(await hint('sho messages')).toBe('/peacock show messages')
+})

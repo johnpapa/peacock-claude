@@ -15,6 +15,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - `/peacock clear` works in a project that has only a pet or a backdrop, and its question names everything it is about to forget. It used to delete the pet and backdrop without saying so.
 - `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character.
 - Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared.
+- `/peacock blue green` suggests `/peacock blue`. It used to suggest the same words again.
 
 ### Docs
 
