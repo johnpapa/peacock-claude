@@ -1821,3 +1821,16 @@ test('a damaged line from another session breaks no command and no board', async
   await board.unmount()
   expect(store.has('session:late')).toBe(false)
 })
+
+test('a damaged favorite is passed over, and the others still work', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { bad: 5, worse: { a: 1 }, junk: 'nope', good: '#123456' })
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  expect(await drawsIn(ui, '#123456')).toBe(true)
+  expect(await drawsIn(ui, COLORS.blue)).toBe(true)
+  await ui.unmount()
+  expect((await $.command.run(typed('favorite bad'))).text).toMatch(/No favorite named "bad". You have: good\./)
+  expect((await $.command.run(typed('favorites'))).text).not.toMatch(/bad|worse|junk/)
+  expect((await $.command.run(typed('favorite good'))).text).toMatch(/now uses "good" \(#123456\)/)
+})

@@ -10,6 +10,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - Two changes made at the same moment, such as one you type and one Claude runs, are both kept. The later one used to save over the earlier.
 - A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts.
 - A damaged session line no longer makes every command fail. The board leaves it out, and drops a closed session whose line is dated in the future.
+- One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work.
 
 ### Docs
 

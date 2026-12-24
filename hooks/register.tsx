@@ -243,6 +243,13 @@ const placesIn = (saved: unknown): Place[] => (Array.isArray(saved) ? saved.filt
 
 const savedPlaces = async ($: EngineInterface): Promise<Place[]> => placesIn(await $.store.get('places'))
 
+// The saved colors by name. A saved value that isn't a color is passed over, and stays saved as it is.
+async function readFavorites($: EngineInterface): Promise<Record<string, string>> {
+  const saved = (await $.store.get('favorites')) ?? {}
+
+  return Object.fromEntries(Object.entries(saved).filter((one): one is [string, string] => typeof one[1] === 'string' && parseColor(one[1]) !== undefined))
+}
+
 // Ask before anything is deleted. A dismissed question, or a run with nobody to ask, counts as no.
 async function sure($: EngineInterface, question: string, yes: string): Promise<boolean> {
   try {
@@ -885,7 +892,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'favorites' || verb === 'favorite') {
-    const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+    const favorites = await readFavorites($)
     const [first = '', ...more] = rest
     const names = Object.keys(favorites)
 
@@ -1295,7 +1302,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const current = await read($, look)
-    const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+    const favorites = await readFavorites($)
 
     const choose = async (name: string, color: string): Promise<void> => {
       const now = (await read($, look)) ?? (await resolveLook($))
