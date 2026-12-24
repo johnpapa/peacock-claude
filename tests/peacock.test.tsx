@@ -1834,3 +1834,30 @@ test('a damaged favorite is passed over, and the others still work', async ($, o
   expect((await $.command.run(typed('favorites'))).text).not.toMatch(/bad|worse|junk/)
   expect((await $.command.run(typed('favorite good'))).text).toMatch(/now uses "good" \(#123456\)/)
 })
+
+test('a gray, black or white project gets gray tints, not red ones', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('show messages page'))
+  // How far a color is from gray: 0 is gray, 255 is as strong as it gets.
+  const tinge = (hex: string): number => {
+    const parts = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
+
+    return Math.max(...parts) - Math.min(...parts)
+  }
+  const bubbles = async (color: string): Promise<string[]> => {
+    await $.command.run(typed(color))
+    const { light, dark } = (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+
+    return [light['bg-user-message']!, dark['bg-user-message']!, light['text-user-message']!, dark['text-user-message']!]
+  }
+
+  // The last three are gray to the eye, one step off in a channel.
+  for (const color of ['#808080', '#000000', '#ffffff', '#818080', '#fffefe', '#010100']) {
+    for (const tint of await bubbles(color)) {
+      expect(tinge(tint), `${color} drew ${tint}`).toBeLessThanOrEqual(4)
+    }
+  }
+  // A real color keeps its tint as it was.
+  expect((await bubbles('blue')).slice(0, 2)).toEqual(['#d0ddf1', '#243c60'])
+})

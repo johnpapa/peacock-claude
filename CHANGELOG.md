@@ -11,6 +11,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts.
 - A damaged session line no longer makes every command fail. The board leaves it out, and drops a closed session whose line is dated in the future.
 - One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work.
+- A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red.
 
 ### Docs
 

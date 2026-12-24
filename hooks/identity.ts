@@ -153,8 +153,16 @@ export const contrast = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** The color's hue at a saturation and lightness of your choosing: how a tint is made. */
-export const tone = (hex: string, s: number, l: number): `#${string}` => toHex(toHsl(hex)[0], s, l)
+// How far apart a color's strongest and weakest parts are, from 0 to 1. Below this it looks gray, and its hue means little.
+const GRAY_BELOW = 0.06
+
+/** The color's hue at a saturation and lightness of your choosing: how a tint is made. A gray has no hue, so its tint is gray too. */
+export const tone = (hex: string, s: number, l: number): `#${string}` => {
+  const [hue, own, light] = toHsl(hex)
+  const chroma = own * (1 - Math.abs(2 * light - 1))
+
+  return toHex(hue, s * Math.min(1, chroma / GRAY_BELOW), l)
+}
 
 /** The places Peacock can show a project's color. Accent and band are on by default. */
 export const PLACES = {
