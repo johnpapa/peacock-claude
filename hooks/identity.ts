@@ -70,11 +70,15 @@ export const parseColor = (text: string): string | undefined => {
   return own(COLORS, word) ? COLORS[word] : undefined
 }
 
-/** One visible character, or two code units for an emoji; undefined otherwise. */
-export const parseGlyph = (text: string): string | undefined => {
-  const chars = [...text.trim()]
+// The longest emoji joins about ten code points. A letter can carry any number of marks, so there has to be an end.
+const LONGEST_ICON = 16
 
-  return chars.length >= 1 && chars.length <= 2 ? chars.join('') : undefined
+/** One visible character, which for an emoji such as 👩‍💻 can be several joined ones, or two code points; undefined otherwise. */
+export const parseGlyph = (text: string): string | undefined => {
+  const word = text.trim()
+  const { length } = [...word]
+
+  return (length >= 1 && length <= 2) || (length <= LONGEST_ICON && [...new Intl.Segmenter().segment(word)].length === 1) ? word : undefined
 }
 
 /**

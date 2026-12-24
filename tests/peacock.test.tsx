@@ -1885,3 +1885,18 @@ test('clear counts the pet and the backdrop, and its question names what goes', 
   expect(asks.at(-1)).toMatch(/its color\? .*automatic color and icon/)
   expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
 })
+
+test('an emoji made of several joined ones is one icon', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+
+  for (const icon of ['👩‍💻', '👨‍👩‍👧', '🏴‍☠️', '1️⃣', '🧑🏽‍🚀', '❤️', '🇺🇸', '🚀', '★']) {
+    expect((await $.command.run(typed(`icon ${icon}`))).text, icon).toContain(`now shows ${icon}.`)
+    // It is read back from what was saved.
+    expect((await $.command.run(typed('status'))).text).toContain(`Icon: ${icon}`)
+  }
+  for (const many of ['abc', '🚀🚀🚀', '👩‍💻👩‍💻', `e${'\u0301'.repeat(40)}`]) {
+    expect((await $.command.run(typed(`icon ${many}`))).text, many).toMatch(/Give one character/)
+  }
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
+})
