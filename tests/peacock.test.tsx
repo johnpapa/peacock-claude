@@ -1765,3 +1765,18 @@ test('a favorite saved in another session while a question is open is not lost',
   await Promise.all([$.command.run(typed('favorite save one')), $.command.run(typed('favorite save two'))])
   expect(store.get('favorites')).toEqual({ theirs: '#666666', one: COLORS.blue, two: COLORS.blue })
 })
+
+test('two changes at the same moment are both kept', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await Promise.all([$.command.run(typed('blue')), $.command.run(typed('icon ★'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue, glyph: '★' })
+
+  // The person types one while Claude runs another.
+  await Promise.all([claudeRuns($, 'pet dog bold'), $.command.run(typed('green')), $.command.run(typed('backdrop bubbles'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, glyph: '★', pet: 'dog', petStrength: 'bold', scene: 'bubbles', strength: 'soft' })
+  expect(store.get('places')).toEqual(['accent', 'band', 'backdrop', 'pet'])
+
+  await Promise.all([$.command.run(typed('show page')), claudeRuns($, 'show messages'), $.command.run(typed('hide band'))])
+  expect(store.get('places')).toEqual(['accent', 'messages', 'page', 'backdrop', 'pet'])
+})
