@@ -267,7 +267,9 @@ async function storeFolder($: EngineInterface): Promise<string | undefined> {
 // first. It only fills in what isn't set here, and never changes the other copies' files. Once, so that what the
 // person clears later stays cleared.
 async function bringOver($: EngineInterface): Promise<void> {
-  if ((await $.store.get('brought')) === true) {
+  const brought = await $.store.get('brought')
+
+  if (brought === true) {
     return
   }
   const folder = await storeFolder($)
@@ -279,10 +281,25 @@ async function bringOver($: EngineInterface): Promise<void> {
     .filter(file => file.kind === 'file' && /^peacock_.+\.json$/.test(file.name))
     .sort((a, b) => b.mtimeMs - a.mtimeMs)
   const set = new Set(await $.store.keys())
+  // A file that can't be read is tried again the next time. The ones already read are not, so what the person has
+  // cleared since doesn't come back from them.
+  const read = new Set<unknown>(Array.isArray(brought) ? brought : [])
+  let isWhole = true
 
   // This copy's own file is in the list too. Everything in it is already set, so it adds nothing.
   for (const file of files) {
-    const theirs: unknown = JSON.parse(await $.fs.read(`${folder}/${file.name}`))
+    if (read.has(file.name)) {
+      continue
+    }
+    let theirs: unknown
+
+    try {
+      theirs = JSON.parse(await $.fs.read(`${folder}/${file.name}`))
+    } catch {
+      isWhole = false
+      continue
+    }
+    read.add(file.name)
 
     if (typeof theirs !== 'object' || theirs === null) {
       continue
@@ -294,7 +311,10 @@ async function bringOver($: EngineInterface): Promise<void> {
       }
     }
   }
-  await $.store.set('brought', true)
+
+  if (isWhole || read.size > 0) {
+    await $.store.set('brought', isWhole ? true : [...read])
+  }
 }
 
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.

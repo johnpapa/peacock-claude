@@ -8,6 +8,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question.
 - Two changes made at the same moment, such as one you type and one Claude runs, are both kept. The later one used to save over the earlier.
+- A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts.
 
 ### Docs
 

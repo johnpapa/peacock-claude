@@ -1780,3 +1780,24 @@ test('two changes at the same moment are both kept', async ($, on) => {
   await Promise.all([$.command.run(typed('show page')), claudeRuns($, 'show messages'), $.command.run(typed('hide band'))])
   expect(store.get('places')).toEqual(['accent', 'messages', 'page', 'backdrop', 'pet'])
 })
+
+test('a damaged file from one copy holds back no other copy, and what was cleared stays cleared', async ($, on) => {
+  const store = engine(on)
+  const files = {
+    'peacock_damaged-1.json': { mtimeMs: 3, text: '{ "look:' },
+    'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ 'look:/work/notes-web': { color: '#c2372f' } }) },
+  }
+  copies(on, files)
+  await $.session.start(start)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#c2372f' })
+
+  await $.command.run(typed('clear'))
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // The damaged one is still tried again, and once it is read there is nothing left to bring.
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
+  expect(store.get('brought')).toBe(true)
+})
