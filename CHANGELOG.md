@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- The board and the band show how long each session has been working, idle or waiting on you. The time starts over when the status changes. On the board, the sessions that need you are sorted with the longest wait at the top, and working is now blue in both places. Thanks to [Neo95Cola on X](https://x.com/Neo95Cola) for the idea. ([#123](https://github.com/johnpapa/peacock-claude/issues/123))
+
 ### Docs
 
 - The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. The Claude Code version you need, and how to update it, moved to its own Requirements section. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))

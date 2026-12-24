@@ -1,6 +1,8 @@
 export type Status = {
   status: 'busy' | 'waiting' | 'idle'
   waitingFor?: string
+  /** When the session entered this status, in milliseconds. Missing on a line an earlier version saved. */
+  since?: number
 }
 
 /** How one project looks: every session in the same folder shares it. */
@@ -22,6 +24,8 @@ declare module 'claude-code' {
       look: Shaped<Look | null>
       status: Shaped<Status>
       rows: Shaped<Row[]>
+      /** The time of the last check-in, which the board and the band count from. */
+      now: Shaped<number>
     }
   }
 }

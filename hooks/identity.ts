@@ -91,6 +91,24 @@ export const statusText = (s: { status: string; waitingFor?: string }): string =
   return s.status === 'busy' ? 'working' : 'idle'
 }
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+/** How long a status has lasted, in one unit, rounded down. Nothing when the start isn't known. */
+export const elapsedText = (since: number | undefined, now: number): string | undefined => {
+  if (typeof since !== 'number' || !Number.isFinite(since)) {
+    return undefined
+  }
+  const ms = now - since
+
+  if (ms < MINUTE_MS) {
+    return 'just now'
+  }
+
+  return ms < HOUR_MS ? `${Math.floor(ms / MINUTE_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`
+}
+
 const toHsl = (hex: string): [number, number, number] => {
   const n = parseInt(hex.slice(1), 16)
   const r = ((n >> 16) & 255) / 255

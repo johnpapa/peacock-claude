@@ -35,10 +35,10 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 
 ## What it does
 
-- **A band above the prompt** with the project's icon, its name, and whether the session is working, idle, or needs you (and what for).
+- **A band above the prompt** with the project's icon, its name, whether the session is working, idle, or needs you (and what for), and for how long.
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
-- **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first.
+- **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first, longest wait at the top.
 - **Ask in plain words**: say "make Peacock teal with a rocket icon" and Claude runs the `/peacock` commands for you. On to begin with; `/peacock ask off` turns it off. [See how](#ask-claude)
 - **Your own choices**, remembered per project across sessions.
 
@@ -228,7 +228,9 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold. In each group, the sessions waiting on you come first.
+`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold. In each group, the sessions waiting on you come first, longest wait at the top.
+
+At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. Needs you is orange, working is blue and idle is gray.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
 
@@ -400,7 +402,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 - An open side panel, such as the one `/peacock board` uses, covers the right side of the window. The pet sits next to the message box while there is room for it there. With no room, because of a panel or a small window, a small one sits at the end of the band, or by itself on top of the message box when the band is off. `beside` may show only the icon until you close the panel.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
-- The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status can be that far behind, and a session that stops checking in drops off after a minute.
+- The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status and time can be that far behind, and a session that stops checking in drops off after a minute.
 - Peacock for Claude can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
 - A row on the board can't switch you to that session.
 
@@ -448,7 +450,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
 - **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
-- **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
+- **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for and when that status started. The line is removed when the session ends.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
