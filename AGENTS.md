@@ -27,8 +27,25 @@ Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peaco
    ```
 
 3. Add a line to `CHANGELOG.md` under **Unreleased** in the same pull request: Added, Changed, Fixed or Docs, with a link to its issue.
-4. Open the pull request, wait for CI, then merge with a merge commit and delete the branch.
-5. For a contributor's pull request, always thank them in a comment on it, even if the changelog does too, and add them to Contributors in the README. Before merging, check that a commit names them as author or co-author, because GitHub lists only those people. If none does, as when an AI tool made the commits, squash and merge that one. If their work goes in through another pull request, add a `Co-authored-by` line for them to a commit there.
+4. Open the pull request with the checklist from `.github/pull_request_template.md` in its description. GitHub adds it only on the website, so copy it in when you use `gh` or the API. Tick only what is done, and keep it current as you push. For an item that doesn't apply, keep it, tick it and add `N/A:` with a short reason.
+5. Wait for CI and for every item to be ticked, then merge with a merge commit and delete the branch.
+6. For a contributor's pull request, always thank them in a comment on it, even if the changelog does too, and add them to Contributors in the README. Before merging, check that a commit names them as author or co-author, because GitHub lists only those people. If none does, as when an AI tool made the commits, squash and merge that one. If their work goes in through another pull request, add a `Co-authored-by` line for them to a commit there.
+
+## Try to break it
+
+Do this for every change, not only at the end:
+
+- **Planning:** list how the idea could fail, and settle those cases before writing code.
+- **Building:** try each case as you go. Turn every break you find into a test.
+- **Before merging:** try again as someone who wants it to fail. In the pull request, write what you tried and what you found.
+
+Places to start:
+
+- **Input:** nothing, the wrong word, very long text, emoji, odd capitals and spaces.
+- **Saved data:** missing, damaged, or written by an older version.
+- **Sessions:** many at once, one that ends partway, a restart, two changes at the same moment.
+- **Where it draws:** light and dark mode, a narrow window, an open side panel, reduced motion, the terminal, a thread of a Claude project.
+- **Combinations:** paused, no color set, everything on, everything hidden.
 
 ## Releases
 
