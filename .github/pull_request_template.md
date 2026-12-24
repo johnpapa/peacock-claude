@@ -1,0 +1,34 @@
+<!-- What changes, and why. Link the issue: Closes #123 -->
+
+## Checklist
+
+<!-- Tick only what is done. If an item doesn't apply, keep it, tick it and add "N/A:" with a short reason. -->
+
+**Code**
+
+- [ ] Does one thing, and I read the whole diff: it does what the issue asks, handles errors and has nothing unused or needlessly complex
+- [ ] Keeps working for people who already use it: saved choices and existing commands, or the break is explained above
+- [ ] Follows the product rules in `AGENTS.md`, and any code or art from someone else is allowed and listed in `THIRD-PARTY-NOTICES.md`
+
+**Tests and CI**
+
+- [ ] Tried to break it, as `AGENTS.md` describes, with what I tried and what I found written here
+- [ ] Tests added or updated, and a bug fix has a test that fails without it
+- [ ] `claude plugin validate . --strict` and `claude plugin test .` pass
+- [ ] CI passes on the latest commit
+
+**Security, performance and accessibility**
+
+- [ ] No secrets, new dependencies or network use, and any new file access or saved data is in the README's "What Peacock for Claude runs" and "Privacy" sections and in `SECURITY.md`
+- [ ] No needless work at startup, on each draw or in the 15-second check-in
+- [ ] Readable in light and dark mode, color is never the only signal, and motion stops when reduced motion is on
+
+**Docs**
+
+- [ ] `CHANGELOG.md` line under **Unreleased**, with a link to its issue
+- [ ] README updated
+- [ ] Screenshots updated, with alt text
+
+**Tried by hand**
+
+- [ ] Tried in the desktop app, and in a terminal if the change shows or runs there
