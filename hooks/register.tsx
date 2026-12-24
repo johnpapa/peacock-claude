@@ -613,6 +613,9 @@ async function statusBlock($: EngineInterface): Promise<string> {
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => ({ text: `${did}\n\n${await statusBlock($)}` })
 
+// Said when something is turned on that a project with no color doesn't draw.
+const NEEDS_COLOR = 'It shows once this project has a color, such as /peacock green.'
+
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
@@ -784,7 +787,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await $.ui.invalidate('ui.render')
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}`)
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${verb === 'show' && current.isPlain && named.includes('backdrop') ? ` ${NEEDS_COLOR}` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
@@ -852,7 +855,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const choices = `Scenes: ${Object.keys(SCENES).map(scene => `\`${scene}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
 
     if (first === '') {
-      const state = isShowing ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.` : `The backdrop is off. /peacock backdrop ${chosen.scene ?? DEFAULT_SCENE} turns it on.`
+      const state = isShowing ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.${current.isPlain ? ` ${NEEDS_COLOR}` : ''}` : `The backdrop is off. /peacock backdrop ${chosen.scene ?? DEFAULT_SCENE} turns it on.`
 
       return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
     }
@@ -888,7 +891,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${isGone ? `The waves backdrop is gone, so this is ${first} instead. ` : ''}${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
+    return done($, `${isGone ? `The waves backdrop is gone, so this is ${first} instead. ` : ''}${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.${current.isPlain ? ` ${NEEDS_COLOR}` : ''}`)
   }
 
   if (verb === 'surprise') {

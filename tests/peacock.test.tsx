@@ -1900,3 +1900,19 @@ test('an emoji made of several joined ones is one icon', async ($, on) => {
   }
   expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
 })
+
+test('a backdrop turned on in a project with no color says it needs one', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const needs = /shows? once this project has a color, such as \/peacock green/
+  expect((await $.command.run(typed('backdrop aurora'))).text).toMatch(needs)
+  expect((await $.command.run(typed('backdrop'))).text).toMatch(needs)
+  expect((await $.command.run(typed('show backdrop'))).text).toMatch(needs)
+  // A pet shows without a color, and hiding needs none.
+  expect((await $.command.run(typed('show pet'))).text).not.toMatch(needs)
+  expect((await $.command.run(typed('hide backdrop'))).text).not.toMatch(needs)
+
+  await $.command.run(typed('blue'))
+  expect((await $.command.run(typed('backdrop aurora'))).text).not.toMatch(needs)
+  expect((await $.command.run(typed('show backdrop'))).text).not.toMatch(needs)
+})
