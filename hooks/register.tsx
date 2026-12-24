@@ -130,6 +130,10 @@ type Saved = { color?: string; glyph?: string; scene?: string; strength?: string
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && typeof (value as Row).id === 'string' && typeof (value as Row).at === 'number'
 
+// A line the board can draw. One that lacks something, from a damaged file or another version, is left out.
+const ORDER = { waiting: 0, busy: 1, idle: 2 } as const
+const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof row.color === 'string' && parseColor(row.color) !== undefined && typeof row.glyph === 'string' && own(ORDER, row.status)
+
 let sessionId = ''
 
 // The version of the copy that is running, or '' if it can't be read. Read once at start, not each time it is shown:
@@ -505,15 +509,16 @@ async function beat($: EngineInterface): Promise<void> {
     }
     const row = await $.store.get(key)
 
-    if (!isRow(row) || now - row.at > STALE_MS) {
-      // A session that stopped checking in has closed or crashed.
+    if (!isRow(row) || !(Math.abs(now - row.at) <= STALE_MS)) {
+      // A session that stopped checking in has closed or crashed. One from the future was written before the clock was set back.
       await $.store.delete(key)
       continue
     }
-    seen.push(row)
+    if (isWholeRow(row)) {
+      seen.push(row)
+    }
   }
-  const order = { waiting: 0, busy: 1, idle: 2 } as const
-  seen.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name))
+  seen.sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name))
   await update($, rows, () => seen)
 }
 

@@ -1801,3 +1801,23 @@ test('a damaged file from one copy holds back no other copy, and what was cleare
   expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
   expect(store.get('brought')).toBe(true)
 })
+
+test('a damaged line from another session breaks no command and no board', async ($, on) => {
+  const store = engine(on)
+  store.set('session:x', { id: 'x', at: 999_999, status: 'idle' })
+  store.set('session:y', { id: 'y', at: 999_999, status: 'idle' })
+  store.set('session:z', { id: 'z', at: 999_999, status: 'gone', name: 'z', color: '#123456', glyph: '●', root: '/z' })
+  store.set('session:good', { id: 'good', at: 999_999, status: 'busy', name: 'good', color: '#123456', glyph: '●', root: '/good' })
+  // Written before the computer's clock was set back: its session is gone, but it would never look old.
+  store.set('session:late', { id: 'late', at: 9_000_000_000_000, status: 'busy', name: 'late', color: '#123456', glyph: '●', root: '/late' })
+  await $.session.start(start)
+  expect((await $.command.run(typed('blue'))).text).toMatch(/notes-web is now blue/)
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await board.find({ type: 'Text', text: /^good$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^late$/ })).toBeUndefined()
+  expect((await board.findAll({ type: 'Text', text: /^(working|idle)$/ })).length).toBe(2)
+  await board.unmount()
+  expect(store.has('session:late')).toBe(false)
+})
