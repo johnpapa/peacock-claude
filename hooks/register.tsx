@@ -1025,10 +1025,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, `${project} now shows ${glyph}.${fresh.isPlain ? ' It has no color yet: set one with a command such as /peacock green.' : ''}`)
   }
 
+  // A color is a whole command: words after it are what made it unknown, so the hint leaves them out.
   const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
 
   if (meant !== undefined) {
-    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${[meant, ...rest].join(' ')}? /peacock help lists every command.` }
+    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${(own(COLORS, meant) ? [meant] : [meant, ...rest]).join(' ')}? /peacock help lists every command.` }
   }
 
   return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }

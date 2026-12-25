@@ -1846,6 +1846,33 @@ test('a damaged favorite is passed over, and the others still work', async ($, o
   expect(store.get('favorites')).toEqual({ bad: '#123456', worse: { a: 1 }, junk: 'nope', good: '#123456' })
 })
 
+test('a gray, black or white project gets gray tints, not red ones', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('show messages page'))
+  // How far a color is from gray: 0 is gray, 255 is as strong as it gets.
+  const tinge = (hex: string): number => {
+    const parts = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
+
+    return Math.max(...parts) - Math.min(...parts)
+  }
+  const bubbles = async (color: string): Promise<string[]> => {
+    await $.command.run(typed(color))
+    const { light, dark } = (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+
+    return [light['bg-user-message']!, dark['bg-user-message']!, light['text-user-message']!, dark['text-user-message']!]
+  }
+
+  // The last three are gray to the eye, one step off in a channel.
+  for (const color of ['#808080', '#000000', '#ffffff', '#818080', '#fffefe', '#010100']) {
+    for (const tint of await bubbles(color)) {
+      expect(tinge(tint), `${color} drew ${tint}`).toBeLessThanOrEqual(4)
+    }
+  }
+  // A real color keeps its tint as it was.
+  expect((await bubbles('blue')).slice(0, 2)).toEqual(['#d0ddf1', '#243c60'])
+})
+
 test('clear names everything it will forget, and clears a project that has only a pet or a backdrop', async ($, on) => {
   const store = engine(on)
   const key = 'look:/work/notes-web'
@@ -1922,6 +1949,21 @@ test('clear deletes nothing when another session changed the project while the q
   expect(asks.at(-1)).toMatch(/every color, icon, backdrop and pet/)
 })
 
+test('an emoji made of several joined ones is one icon', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+
+  for (const icon of ['👩‍💻', '👨‍👩‍👧', '🏴‍☠️', '1️⃣', '🧑🏽‍🚀', '❤️', '🇺🇸', '🚀', '★']) {
+    expect((await $.command.run(typed(`icon ${icon}`))).text, icon).toContain(`now shows ${icon}.`)
+    // It is read back from what was saved.
+    expect((await $.command.run(typed('status'))).text).toContain(`Icon: ${icon}`)
+  }
+  for (const many of ['abc', '🚀🚀🚀', '👩‍💻👩‍💻', `e${'\u0301'.repeat(40)}`]) {
+    expect((await $.command.run(typed(`icon ${many}`))).text, many).toMatch(/Give one character/)
+  }
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
+})
+
 test('a backdrop turned on in a project with no color says it needs one', async ($, on) => {
   engine(on)
   await $.session.start(start)
@@ -1936,6 +1978,16 @@ test('a backdrop turned on in a project with no color says it needs one', async 
   await $.command.run(typed('blue'))
   expect((await $.command.run(typed('backdrop aurora'))).text).not.toMatch(needs)
   expect((await $.command.run(typed('show backdrop'))).text).not.toMatch(needs)
+})
+
+test('a hint never offers the command that was just refused', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text ?? '')?.[1]
+  expect(await hint('blue green')).toBe('/peacock blue')
+  expect(await hint('blue, please')).toBe('/peacock blue')
+  expect(await hint('purpel please')).toBe('/peacock purple')
+  expect(await hint('sho messages')).toBe('/peacock show messages')
 })
 
 test('a change that could not be saved does not stop the next one', async ($, on) => {
