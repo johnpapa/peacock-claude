@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back.
+
 ### Fixed
 
 - A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question.

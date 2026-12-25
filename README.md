@@ -206,7 +206,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock pet <pet> <level>` | Both at once, such as `/peacock pet dog bold` |
 | `/peacock hide pet` | Hides the pet. `/peacock show pet` brings it back |
 | **Icon** | |
-| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
+| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it. In a project with no color, the icon shows in the app's own text color and no color is turned on |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |

@@ -2005,3 +2005,57 @@ test('a change that could not be saved does not stop the next one', async ($, on
   expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
   expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green })
 })
+
+test('an icon in a project with no color shows without turning on a color', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  painted.length = 0
+  const said = (await $.command.run(typed('icon 🚀'))).text ?? ''
+  expect(said).toMatch(/now shows 🚀\. It has no color yet/)
+  expect(said).toMatch(/Color: none set for this project · Icon: 🚀/)
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '🚀' })
+  // The app's theme is never touched.
+  expect(painted.every(one => one === null)).toBe(true)
+
+  // The band and the marker show the icon and the name, with no color, no dot and no hex value.
+  await $.command.run(typed('show beside outline messages'))
+  const BESIDE = { plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 40, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } } as never
+  for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, BESIDE]) {
+    const ui = await $.ui.mount(place)
+    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /●|#[0-9a-f]{6}/ })).toBeUndefined()
+    for (const one of [...(await ui.findAll({ type: 'Text' })), ...(await ui.findAll({ type: 'Box' }))]) {
+      expect(one.props.color).toBeUndefined()
+      expect(one.props.borderColor).toBeUndefined()
+    }
+    await ui.unmount()
+  }
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBeUndefined()
+  expect(await board.find({ type: 'Text', text: '🚀' })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: '●' })).toBeUndefined()
+  await board.unmount()
+
+  // A color the person picks is what brings color, and the icon stays.
+  await $.command.run(typed('blue'))
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.blue)
+  await band.unmount()
+
+  // With automatic colors on, the project has its automatic color beside the chosen icon.
+  store.set('look:/work/notes-web', { glyph: '★' })
+  expect((await $.command.run(typed('auto on'))).text).toMatch(/Color: \w+ \(#[0-9a-f]{6}\) · Icon: ★/)
+})
+
+test('an icon that matches the automatic one still shows in every open session', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  // Another session picks the very icon this project would get by itself.
+  store.set('look:/work/notes-web', { glyph: autoLook('/work/notes-web').glyph })
+  await tick()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  await band.unmount()
+})

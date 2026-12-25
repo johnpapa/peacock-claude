@@ -195,11 +195,11 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
   const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
 
-  // A project has a look once the person sets a color or an icon for it, or when they turned automatic looks on.
-  // Until then it is plain: no color is drawn for it anywhere.
-  const wanted = color !== undefined || glyph !== undefined || (await isAuto($))
+  // A project has a color once the person sets one for it, or when they turned automatic looks on. Until then it is
+  // plain: no color is drawn for it anywhere. An icon they chose still shows, and brings no color nobody picked.
+  const isPlain = color === undefined && !(await isAuto($))
 
-  return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(wanted ? {} : { isPlain: true as const }) }
+  return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(isPlain ? { isPlain: true as const, ...(glyph === undefined ? {} : { hasIcon: true as const }) } : {}) }
 }
 
 const levelOf = (saved: unknown): Strength => (typeof saved === 'string' && isStrength(saved) ? saved : DEFAULT_STRENGTH)
@@ -569,7 +569,7 @@ function petSpot(scene: Pet): Spot {
   return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + PET_GAP, pane } : { isAway: true }
 }
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -606,7 +606,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const { scenery, guest } = await readDrawn($, current.root, lit)
   const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
   const lines = [
-    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain ? 'none set' : current.glyph}`,
+    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is off: on is how it starts.
@@ -995,9 +995,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: 'Give one character, such as /peacock icon ★' }
     }
     await editLook($, key, { glyph })
-    await apply($)
+    const fresh = await apply($)
 
-    return done($, `${project} now shows ${glyph}.`)
+    return done($, `${project} now shows ${glyph}.${fresh.isPlain ? ' It has no color yet: set one with a command such as /peacock green.' : ''}`)
   }
 
   // A color is a whole command: words after it are what made it unknown, so the hint leaves them out.
@@ -1246,8 +1246,9 @@ export const register: Register = on => {
     if (current === null || e.props.hasSurvey) {
       return next(e)
     }
-    // A project with no color has no band. Only its pet can be here.
-    const places = (await readPlaces($)).filter(place => !current.isPlain || place === 'pet')
+    // A project with no color has no band, unless the person gave it an icon. Its pet can be here either way.
+    const places = (await readPlaces($)).filter(place => !current.isPlain || place === 'pet' || (place === 'band' && current.hasIcon))
+    const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
     const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
     // With no room beside the message box for the pet, it sits here, small, at the end of the row.
@@ -1275,16 +1276,18 @@ export const register: Register = on => {
 
     return (
       <Box gap="sm" backgroundColor="transparent" {...outline}>
-        {!takesColor(current.glyph) && <Text color={current.color}>●</Text>}
-        <Text color={current.color}>{current.glyph}</Text>
+        {color !== undefined && !takesColor(current.glyph) && <Text color={color}>●</Text>}
+        <Text color={color}>{current.glyph}</Text>
         <Text bold>{current.name}</Text>
         <Text color={now.status === 'waiting' ? 'warning' : undefined} dimColor={now.status !== 'waiting'}>
           {statusText(now)}
         </Text>
         {/* The color's value, always in view and out of the way: the smallest text size, dimmed. */}
-        <Text dimColor size="caption">
-          {current.color}
-        </Text>
+        {color !== undefined && (
+          <Text dimColor size="caption">
+            {color}
+          </Text>
+        )}
         {small !== undefined && <Box flexGrow={1} />}
         {small}
       </Box>
@@ -1306,14 +1309,16 @@ export const register: Register = on => {
     }
     const current = await read($, look)
 
-    if (current === null || current.isPlain || !(await readPlaces($)).includes('beside')) {
+    if (current === null || (current.isPlain && !current.hasIcon) || !(await readPlaces($)).includes('beside')) {
       return next(e)
     }
+    const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
     // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
-    const icon = [...(takesColor(current.glyph) ? [] : [<Text color={current.color}>●</Text>]), <Text color={current.color}>{current.glyph}</Text>]
+    const hasDot = color !== undefined && !takesColor(current.glyph)
+    const icon = [...(hasDot ? [<Text color={color}>●</Text>] : []), <Text color={color}>{current.glyph}</Text>]
     // An emoji can take two columns. The icon, a blank, then the name.
-    const iconColumns = (takesColor(current.glyph) ? 0 : 2) + 2
+    const iconColumns = (hasDot ? 2 : 0) + 2
     const withName = iconColumns + 1 + current.name.length
 
     if (e.props.maxColumns < iconColumns) {
@@ -1323,7 +1328,7 @@ export const register: Register = on => {
     return (
       <Box gap="sm">
         {icon}
-        {e.props.maxColumns >= withName ? <Text color={current.color}>{current.name}</Text> : null}
+        {e.props.maxColumns >= withName ? <Text color={color}>{current.name}</Text> : null}
       </Box>
     )
   })
@@ -1372,13 +1377,13 @@ export const register: Register = on => {
     const list = await read($, rows)
     const paused = await isOff($)
     // Two groups: the sessions whose project has a look, then the ones with none set.
-    const lit = list.filter(row => !row.isPlain)
-    const plain = list.filter(row => row.isPlain)
+    const lit = list.filter(row => !row.isPlain || row.hasIcon)
+    const plain = list.filter(row => row.isPlain && !row.hasIcon)
     const line = (row: Row) => (
       <Box key={`board-${row.id}`} gap="sm">
-        {/* A project with no color set is listed plainly, with a small dot where its icon would be. */}
+        {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
         {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-        {row.isPlain ? <Text dimColor>·</Text> : <Text color={row.color}>{row.glyph}</Text>}
+        {row.isPlain && !row.hasIcon ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
         <Text bold={row.id === sessionId}>{row.name}</Text>
         <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
           {statusText(row)}
