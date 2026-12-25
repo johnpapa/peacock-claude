@@ -2059,3 +2059,67 @@ test('an icon that matches the automatic one still shows in every open session',
   expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   await band.unmount()
 })
+
+test('what was set and cleared while a copy has a damaged file stays cleared once the file is repaired', async ($, on) => {
+  const store = engine(on)
+  const files = { 'peacock_damaged-1.json': { mtimeMs: 1, text: '' } }
+  copies(on, files)
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('clear'))
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/notes-web': { color: '#1f8a4c' }, favorites: { sea: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(store.get('favorites')).toEqual({ sea: '#0a7c74' })
+})
+
+test('junk in one copy\'s file does not take the place of a healthy choice from another', async ($, on) => {
+  const store = engine(on)
+  const healthy = { 'look:/work/notes-web': { color: '#1f8a4c' }, favorites: { sea: '#0a7c74' }, places: ['band'], auto: true }
+  copies(on, {
+    'peacock_new-1.json': { mtimeMs: 2, text: JSON.stringify({ 'look:/work/notes-web': null, favorites: 5, places: 'x', auto: 'yes' }) },
+    'peacock_old-2.json': { mtimeMs: 1, text: JSON.stringify(healthy) },
+  })
+  await $.session.start(start)
+  for (const [key, value] of Object.entries(healthy)) {
+    expect(store.get(key), key).toEqual(value)
+  }
+})
+
+test('deleting a favorite never deletes a color its question did not name', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { work: '#111111', worse: 5 })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    // Another session gives the name this project's own color while the question is open.
+    whileAsked = () => void store.set('favorites', { work: COLORS.blue, worse: 5 })
+    expect((await $.command.run(typed('favorite remove work'))).text).toMatch(/Nothing was deleted/)
+  } finally {
+    whileAsked = () => {}
+  }
+  // A name with no color saved is left as it is.
+  expect((await $.command.run(typed('favorite remove worse'))).text).toMatch(/No favorite named "worse"/)
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue, worse: 5 })
+})
+
+test('a scene picked at the same moment as a strength keeps the strength', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await Promise.all([$.command.run(typed('backdrop strength bold')), claudeRuns($, 'backdrop bubbles')])
+  expect(store.get('look:/work/notes-web')).toEqual({ scene: 'bubbles', strength: 'bold' })
+})
+
+test('the reason a backdrop is not drawn follows the color as it is now', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('backdrop aurora'))
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold\. It shows once this project has a color/)
+  expect((await $.command.run(typed('status'))).text).toContain('Backdrop: aurora, bold (shows once the project has a color)')
+  // Another session sets a color, then clears it, and this one hasn't checked in since.
+  store.set('look:/work/notes-web', { color: COLORS.blue })
+  expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/once (this|the) project has a color/)
+  store.set('look:/work/notes-web', { scene: 'bubbles' })
+  expect((await $.command.run(typed('show backdrop'))).text).toMatch(/It shows once this project has a color/)
+})

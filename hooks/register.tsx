@@ -168,7 +168,19 @@ let saving: Promise<unknown> = Promise.resolve()
 function edit($: EngineInterface, key: string, change: (now: unknown) => unknown): Promise<void> {
   const turn = saving.then(async () => {
     const next = change(await $.store.get(key))
-    await (next === undefined ? $.store.delete(key) : $.store.set(key, next))
+
+    if (next !== undefined) {
+      await $.store.set(key, next)
+
+      return
+    }
+    await $.store.delete(key)
+    // While another copy's file waits to be read, `brought` lists what is settled here. What is cleared joins it.
+    const brought = await $.store.get('brought')
+
+    if (Array.isArray(brought) && !brought.includes(key)) {
+      await $.store.set('brought', [...brought, key])
+    }
   })
   saving = turn.catch(() => undefined)
 
@@ -184,6 +196,9 @@ const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): P
 // The choices that cover every project, next to each project's own under look:<folder>.
 const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
 const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
+// Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
+const isSound = (key: string, value: unknown): boolean =>
+  key === 'places' ? Array.isArray(value) : key.startsWith('look:') || key === 'favorites' ? typeof value === 'object' && value !== null && !Array.isArray(value) : typeof value === 'boolean'
 
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
@@ -329,7 +344,7 @@ async function bringOver($: EngineInterface): Promise<void> {
       continue
     }
     for (const [key, value] of Object.entries(theirs)) {
-      if (!settled.has(key) && isChoice(key)) {
+      if (!settled.has(key) && isChoice(key) && isSound(key, value)) {
         await $.store.set(key, value)
         settled.add(key)
       }
@@ -604,7 +619,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
   const { scenery, guest } = await readDrawn($, current.root, lit)
-  const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
+  const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}${current.isPlain ? ' (shows once the project has a color)' : ''}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
   const lines = [
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}`,
     // Said only when it is on: off is how Peacock starts.
@@ -800,11 +815,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (verb === 'show' && named.includes('backdrop') && (await readBackdrop($, current.root)).scene === undefined) {
       await editLook($, key, { scene: DEFAULT_SCENE })
     }
-    await apply($)
+    const fresh = await apply($)
     await $.ui.invalidate('ui.render')
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${verb === 'show' && current.isPlain && named.includes('backdrop') ? ` ${NEEDS_COLOR}` : ''}`)
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${verb === 'show' && fresh.isPlain && named.includes('backdrop') ? ` ${NEEDS_COLOR}` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
@@ -872,7 +887,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const choices = `Scenes: ${Object.keys(SCENES).map(scene => `\`${scene}\``).join(', ')}. Strengths: ${Object.keys(STRENGTHS).map(level => `\`${level}\``).join(', ')}.`
 
     if (first === '') {
-      const state = isShowing ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.${current.isPlain ? ` ${NEEDS_COLOR}` : ''}` : `The backdrop is off. /peacock backdrop ${chosen.scene ?? DEFAULT_SCENE} turns it on.`
+      const state = isShowing ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.${(await resolveLook($)).isPlain ? ` ${NEEDS_COLOR}` : ''}` : `The backdrop is off. /peacock backdrop ${chosen.scene ?? DEFAULT_SCENE} turns it on.`
 
       return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.` }
     }
@@ -891,10 +906,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
         return { text: `Peacock doesn't know the strength "${[second, ...extra].join(' ')}". Use ${Object.keys(STRENGTHS).join(', ')}, such as /peacock backdrop strength medium.` }
       }
       await editLook($, key, { strength: second })
-      await apply($)
+      const fresh = await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, isShowing ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. It is off: /peacock backdrop ${chosen.scene ?? DEFAULT_SCENE} turns it on.`)
+      return done($, isShowing ? `The backdrop is now ${second}.${fresh.isPlain ? ` ${NEEDS_COLOR}` : ''}` : `The backdrop will be ${second}. It is off: /peacock backdrop ${chosen.scene ?? DEFAULT_SCENE} turns it on.`)
     }
     // The scene, and a strength after it if given: /peacock backdrop aurora bold.
     if (!isScene(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
@@ -902,13 +917,18 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
       return { text: `Peacock doesn't know the backdrop "${rest.join(' ')}".${meant === undefined || isScene(first) ? '' : ` Did you mean /peacock backdrop ${meant}?`} ${choices}` }
     }
-    const strength = isStrength(second) ? second : chosen.strength
-    await editLook($, key, { scene: first, strength })
+    let strength: Strength = DEFAULT_STRENGTH
+    await edit($, key, now => {
+      const was = (now ?? {}) as Saved
+      strength = isStrength(second) ? second : levelOf(was.strength)
+
+      return { ...was, scene: first, strength }
+    })
     await editPlaces($, now => (now.includes('backdrop') ? now : [...now, 'backdrop']))
-    await apply($)
+    const fresh = await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${isGone ? `The waves backdrop is gone, so this is ${first} instead. ` : ''}${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.${current.isPlain ? ` ${NEEDS_COLOR}` : ''}`)
+    return done($, `${isGone ? `The waves backdrop is gone, so this is ${first} instead. ` : ''}${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.${fresh.isPlain ? ` ${NEEDS_COLOR}` : ''}`)
   }
 
   if (verb === 'surprise') {
@@ -938,7 +958,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
         return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
       }
       const removed = own(favorites, name) ? favorites[name] : undefined
-      if (first === 'remove' && removed !== undefined && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
+
+      if (first === 'remove' && removed === undefined) {
+        return { text: `No favorite named "${name}".` }
+      }
+      if (first === 'remove' && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
         return { text: 'Nothing was deleted.' }
       }
       if (first === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
@@ -949,7 +973,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       await edit($, 'favorites', saved => {
         const now = (saved ?? {}) as Record<string, string>
         const held = own(colorsIn(now), name) ? now[name] : undefined
-        changed = held !== removed && held !== current.color ? held : undefined
+        // Saving the color it already holds changes nothing, so that needs no question.
+        changed = held !== removed && !(first === 'save' && held === current.color) ? held : undefined
 
         if (changed !== undefined) {
           return now
@@ -962,7 +987,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
         return { text: `Nothing was ${first === 'save' ? 'saved' : 'deleted'}: another session just set "${name}" to ${changed}. Run it again to change that one.` }
       }
 
-      return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : removed === undefined ? `No favorite named "${name}".` : `Removed "${name}".` }
+      return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : `Removed "${name}".` }
     }
     const name = rest.join(' ').toLowerCase()
     const color = own(favorites, name) ? parseColor(favorites[name] ?? '') : undefined
