@@ -27,8 +27,9 @@
 
 - [ ] `CHANGELOG.md` line under **Unreleased**, with a link to its issue
 - [ ] README updated
-- [ ] Screenshots updated, with alt text
+- [ ] README screenshots updated, with alt text
 
-**Tried by hand**
+**Seen and tried**
 
+- [ ] Screenshots or a recording of any UI change are in this description: before and after, in light and dark mode
 - [ ] Tried in the desktop app, and in a terminal if the change shows or runs there
