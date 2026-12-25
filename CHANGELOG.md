@@ -8,6 +8,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. The Claude Code version you need, and how to update it, moved to its own Requirements section. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))
 - Every pull request has a checklist of what has to be done before it merges: code, tests, CI, security, performance, accessibility, docs and a try in the desktop app. ([#125](https://github.com/johnpapa/peacock-claude/issues/125))
+- CI and the README's Develop section validate with `--strict`, as `AGENTS.md` asks, so a validation warning now fails the check. ([#127](https://github.com/johnpapa/peacock-claude/issues/127))
 
 ## v0.6.1, 2026-12-23
 
