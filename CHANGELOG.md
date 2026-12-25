@@ -18,6 +18,9 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - `/peacock clear` asks about everything it forgets. It named only the color and the icon, then deleted the project's backdrop and pet too. The question now lists what the project has, and a project with only a pet or a backdrop can be cleared: it used to say there was nothing to clear. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock blue green` suggests `/peacock blue`. It used to suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Docs
 

@@ -70,11 +70,15 @@ export const parseColor = (text: string): string | undefined => {
   return own(COLORS, word) ? COLORS[word] : undefined
 }
 
-/** One visible character, or two code units for an emoji; undefined otherwise. */
-export const parseGlyph = (text: string): string | undefined => {
-  const chars = [...text.trim()]
+// The longest emoji joins about ten code points. A letter can carry any number of marks, so there has to be an end.
+const LONGEST_ICON = 16
 
-  return chars.length >= 1 && chars.length <= 2 ? chars.join('') : undefined
+/** One visible character, which for an emoji such as 👩‍💻 can be several joined ones, or two code points; undefined otherwise. */
+export const parseGlyph = (text: string): string | undefined => {
+  const word = text.trim()
+  const { length } = [...word]
+
+  return (length >= 1 && length <= 2) || (length <= LONGEST_ICON && [...new Intl.Segmenter().segment(word)].length === 1) ? word : undefined
 }
 
 /**
@@ -153,8 +157,16 @@ export const contrast = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-/** The color's hue at a saturation and lightness of your choosing: how a tint is made. */
-export const tone = (hex: string, s: number, l: number): `#${string}` => toHex(toHsl(hex)[0], s, l)
+// How far apart a color's strongest and weakest parts are, from 0 to 1. Below this it looks gray, and its hue means little.
+const GRAY_BELOW = 0.06
+
+/** The color's hue at a saturation and lightness of your choosing: how a tint is made. A gray has no hue, so its tint is gray too. */
+export const tone = (hex: string, s: number, l: number): `#${string}` => {
+  const [hue, own, light] = toHsl(hex)
+  const chroma = own * (1 - Math.abs(2 * light - 1))
+
+  return toHex(hue, s * Math.min(1, chroma / GRAY_BELOW), l)
+}
 
 /** The places Peacock can show a project's color. Accent and band are on by default. */
 export const PLACES = {
