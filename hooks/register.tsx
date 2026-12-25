@@ -59,7 +59,7 @@ const NEXT: Record<string, string> = {
   ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
-  clear: "forget this project's color and icon",
+  clear: 'forget what you set for this project',
 }
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
@@ -113,7 +113,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
     ['/peacock resume', 'bring the colors back'],
     ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
-    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, places and favorites. Peacock is left paused; this cannot be undone'],
+    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
 ]
 
@@ -707,7 +707,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'clear' && value === 'all') {
-    if (!(await sure($, 'Clear everything Peacock has saved, in every project? That is every color and icon you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
+    if (!(await sure($, 'Clear everything Peacock has saved, in every project? That is every color, icon, backdrop and pet you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
       return { text: 'Nothing was cleared.' }
     }
     for (const one of await $.store.keys()) {

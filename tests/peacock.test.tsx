@@ -1889,6 +1889,10 @@ test('clear counts the pet and the backdrop, and its question names what goes', 
   await $.command.run(typed('clear'))
   expect(asks.at(-1)).toMatch(/its color\? .*automatic color and icon/)
   expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+  // Clear all names them too.
+  await $.command.run(typed('clear all'))
+  expect(asks.at(-1)).toMatch(/every color, icon, backdrop and pet/)
+  await $.command.run(typed('resume'))
   // A strength saved before any scene was picked counts as the backdrop's.
   await $.command.run(typed('backdrop strength bold'))
   await $.command.run(typed('clear'))
@@ -1930,7 +1934,7 @@ test('a backdrop turned on in a project with no color says it needs one', async 
 test('a hint never offers the command that was just refused', async ($, on) => {
   engine(on)
   await $.session.start(start)
-  const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text)?.[1]
+  const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text ?? '')?.[1]
   expect(await hint('blue green')).toBe('/peacock blue')
   expect(await hint('blue, please')).toBe('/peacock blue')
   expect(await hint('purpel please')).toBe('/peacock purple')
