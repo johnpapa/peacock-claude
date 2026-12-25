@@ -4,6 +4,12 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Fixed
+
+- A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- Two changes made at the same moment, such as one you type and one Claude runs, are both kept. The later one used to save over the earlier. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock clear` deletes nothing if another session changed the project while its question was open. It used to delete the new choices too. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+
 ### Docs
 
 - The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. The Claude Code version you need, and how to update it, moved to its own Requirements section. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))

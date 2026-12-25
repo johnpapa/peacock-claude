@@ -22,6 +22,10 @@ const painted: unknown[] = []
 // What the person answers when the mod asks before deleting, and every question it asked.
 let saysYes = true
 const asks: string[] = []
+// What another session does while a question waits for its answer.
+let whileAsked: () => void = () => {}
+// Whether saving fails, as on a full disk.
+let refusesSaves = false
 // Every line the mod wrote to the chat.
 const logs: string[] = []
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
@@ -85,6 +89,7 @@ const engine = (on: TestOn) => {
   on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
     const asked = (e as unknown as { questions: { question: string; options: { label: string }[] }[] }).questions
     asks.push(asked[0]!.question)
+    whileAsked()
 
     return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
   })
@@ -114,6 +119,9 @@ const engine = (on: TestOn) => {
   })
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => {
+    if (refusesSaves) {
+      throw new Error('ENOSPC')
+    }
     store.set(e.key, e.value)
 
     return { value: undefined }
@@ -1732,4 +1740,105 @@ test('the prompt box offers the pets and their strengths', async ($, on) => {
   expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'penguin', 'redpanda', 'strength', 'off'])
   expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
   expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'strength', 'off'])
+})
+
+test('a favorite saved in another session while a question is open is not lost', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { work: '#111111', old: '#222222' })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    // Another session saves one while this one waits for the answer.
+    whileAsked = () => void store.set('favorites', { ...(store.get('favorites') as object), theirs: '#333333' })
+    expect((await $.command.run(typed('favorite remove old'))).text).toMatch(/Removed "old"/)
+    expect(store.get('favorites')).toEqual({ work: '#111111', theirs: '#333333' })
+    whileAsked = () => void store.set('favorites', { ...(store.get('favorites') as object), more: '#444444' })
+    expect((await $.command.run(typed('favorite save work'))).text).toMatch(/Saved/)
+    expect(store.get('favorites')).toEqual({ work: COLORS.blue, theirs: '#333333', more: '#444444' })
+
+    // The answer was about the color in the question. A color saved under that name since then is neither replaced nor deleted.
+    whileAsked = () => void store.set('favorites', { theirs: '#555555' })
+    expect((await $.command.run(typed('favorite remove theirs'))).text).toMatch(/Nothing was deleted.*#555555/)
+    whileAsked = () => void store.set('favorites', { theirs: '#666666' })
+    expect((await $.command.run(typed('favorite save theirs'))).text).toMatch(/Nothing was saved.*#666666/)
+    expect(store.get('favorites')).toEqual({ theirs: '#666666' })
+  } finally {
+    whileAsked = () => {}
+  }
+
+  await Promise.all([$.command.run(typed('favorite save one')), $.command.run(typed('favorite save two'))])
+  expect(store.get('favorites')).toEqual({ theirs: '#666666', one: COLORS.blue, two: COLORS.blue })
+})
+
+test('two changes at the same moment are both kept', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await Promise.all([$.command.run(typed('blue')), $.command.run(typed('icon ★'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue, glyph: '★' })
+
+  // The person types one while Claude runs another.
+  await Promise.all([claudeRuns($, 'pet dog bold'), $.command.run(typed('green')), $.command.run(typed('backdrop bubbles'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, glyph: '★', pet: 'dog', petStrength: 'bold', scene: 'bubbles', strength: 'soft' })
+  expect(store.get('places')).toEqual(['accent', 'band', 'backdrop', 'pet'])
+
+  await Promise.all([$.command.run(typed('show page')), claudeRuns($, 'show messages'), $.command.run(typed('hide band'))])
+  expect(store.get('places')).toEqual(['accent', 'messages', 'page', 'backdrop', 'pet'])
+})
+
+test('clear deletes nothing when another session changed the project while the question was open', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    whileAsked = () => void store.set(key, { color: COLORS.blue, pet: 'dog' })
+    expect((await $.command.run(typed('clear'))).text).toMatch(/Nothing was cleared: .*changed while the question was open/)
+  } finally {
+    whileAsked = () => {}
+  }
+  expect(store.get(key)).toEqual({ color: COLORS.blue, pet: 'dog' })
+  // Asked again, with nothing changed meanwhile, it clears.
+  expect((await $.command.run(typed('clear'))).text).toMatch(/is forgotten/)
+  expect(store.has(key)).toBe(false)
+})
+
+test('a change that could not be saved does not stop the next one', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+
+  try {
+    refusesSaves = true
+    await $.command.run(typed('blue')).catch(() => undefined)
+    expect(store.has('look:/work/notes-web')).toBe(false)
+  } finally {
+    refusesSaves = false
+  }
+
+  expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green })
+})
+
+test('deleting a favorite never deletes a color its question did not name', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { work: '#111111' })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    // Another session gives the name this project's own color while the question is open.
+    whileAsked = () => void store.set('favorites', { work: COLORS.blue })
+    expect((await $.command.run(typed('favorite remove work'))).text).toMatch(/Nothing was deleted/)
+  } finally {
+    whileAsked = () => {}
+  }
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue })
+})
+
+test('a scene picked at the same moment as a strength keeps the strength', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await Promise.all([$.command.run(typed('backdrop strength bold')), claudeRuns($, 'backdrop bubbles')])
+  expect(store.get('look:/work/notes-web')).toEqual({ scene: 'bubbles', strength: 'bold' })
 })
