@@ -9,10 +9,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question.
 - Two changes made at the same moment, such as one you type and one Claude runs, are both kept. The later one used to save over the earlier.
 - A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts.
-- A damaged session line no longer makes every command fail. The board leaves it out, and drops a closed session whose line is dated in the future.
+- A damaged session line no longer makes every command fail. The board leaves that line out, and drops a closed session whose line is dated in the future.
 - One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work.
 - A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red.
-- `/peacock clear` works in a project that has only a pet or a backdrop, and its question names everything it is about to forget. It used to delete the pet and backdrop without saying so.
+- `/peacock clear` asks about everything it forgets. It named only the color and the icon, then deleted the project's backdrop and pet too. The question now lists what the project has, and a project with only a pet or a backdrop can be cleared: it used to say there was nothing to clear. If another session changes the project while the question is open, nothing is deleted.
 - `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character.
 - Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared.
 - `/peacock blue green` suggests `/peacock blue`. It used to suggest the same words again.

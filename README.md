@@ -259,7 +259,7 @@ Three ways back:
 | You want | Type | What is kept |
 | --- | --- | --- |
 | Claude's own look in every project | `/peacock pause` | Everything. `/peacock resume` brings it back |
-| This project back to the color and icon Peacock for Claude picks | `/peacock clear` | Your places and favorites, and every other project |
+| This project as if you had set nothing for it: no color, icon, backdrop or pet of its own | `/peacock clear` | Your places and favorites, and every other project |
 | A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Only whether you turned [asking Claude](#ask-claude) off |
 
 `/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock for Claude running.
@@ -447,7 +447,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
-- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
+- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.

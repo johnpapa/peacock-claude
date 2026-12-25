@@ -59,7 +59,7 @@ const NEXT: Record<string, string> = {
   ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
-  clear: 'forget what you set for this project',
+  clear: "forget this project's color, icon, backdrop and pet",
 }
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
@@ -127,12 +127,26 @@ const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'row
 
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
 
+// What the person set for a project, in words, so that clear asks about all it will delete. Each saved field has its
+// word here: a new field without one doesn't type-check.
+const SAVED_AS: Record<keyof Saved, string> = { color: 'color', glyph: 'icon', scene: 'backdrop', strength: 'backdrop', pet: 'pet', petStrength: 'pet' }
+
+function savedWords(saved: Saved): string[] {
+  // A cat or dog saved as the scene, from when they were scenes, is a pet and its strength is the pet's.
+  const wasScene = typeof saved.scene === 'string' && isPet(saved.scene)
+  const words = (Object.keys(SAVED_AS) as (keyof Saved)[]).filter(field => saved[field] !== undefined).map(field => (wasScene && SAVED_AS[field] === 'backdrop' ? 'pet' : SAVED_AS[field]))
+
+  return [...new Set(words)]
+}
+
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && typeof (value as Row).id === 'string' && typeof (value as Row).at === 'number'
 
-// A line the board can draw. One that lacks something, from a damaged file or another version, is left out.
-const ORDER = { waiting: 0, busy: 1, idle: 2 } as const
-const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof row.color === 'string' && parseColor(row.color) !== undefined && typeof row.glyph === 'string' && own(ORDER, row.status)
+// A line the board can draw. One that lacks something, from a damaged file, is left out.
+const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof row.color === 'string' && parseColor(row.color) !== undefined && typeof row.glyph === 'string'
+
+// The board's order. A status this version doesn't know, saved by a newer one, reads as idle, so it sorts as idle.
+const rank = (row: Row): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
 
 let sessionId = ''
 
@@ -169,6 +183,7 @@ const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): P
 
 // The choices that cover every project, next to each project's own under look:<folder>.
 const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
+const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
 
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
@@ -244,11 +259,10 @@ const placesIn = (saved: unknown): Place[] => (Array.isArray(saved) ? saved.filt
 const savedPlaces = async ($: EngineInterface): Promise<Place[]> => placesIn(await $.store.get('places'))
 
 // The saved colors by name. A saved value that isn't a color is passed over, and stays saved as it is.
-async function readFavorites($: EngineInterface): Promise<Record<string, string>> {
-  const saved = (await $.store.get('favorites')) ?? {}
+const colorsIn = (saved: unknown): Record<string, string> =>
+  Object.fromEntries(Object.entries(saved ?? {}).filter((one): one is [string, string] => typeof one[1] === 'string' && parseColor(one[1]) !== undefined))
 
-  return Object.fromEntries(Object.entries(saved).filter((one): one is [string, string] => typeof one[1] === 'string' && parseColor(one[1]) !== undefined))
-}
+const readFavorites = async ($: EngineInterface): Promise<Record<string, string>> => colorsIn(await $.store.get('favorites'))
 
 // Ask before anything is deleted. A dismissed question, or a run with nobody to ask, counts as no.
 async function sure($: EngineInterface, question: string, yes: string): Promise<boolean> {
@@ -291,15 +305,14 @@ async function bringOver($: EngineInterface): Promise<void> {
   const files = (await $.fs.list(folder))
     .filter(file => file.kind === 'file' && /^peacock_.+\.json$/.test(file.name))
     .sort((a, b) => b.mtimeMs - a.mtimeMs)
-  const set = new Set(await $.store.keys())
-  // A file that can't be read is tried again the next time. The ones already read are not, so what the person has
-  // cleared since doesn't come back from them.
-  const read = new Set<unknown>(Array.isArray(brought) ? brought : [])
+  // A file that can't be read is tried again the next time. Until then this remembers the files that were read and the
+  // choices already settled here, so nothing the person has cleared since comes back.
+  const settled = new Set<unknown>([...(await $.store.keys()), ...(Array.isArray(brought) ? brought : [])])
   let isWhole = true
 
-  // This copy's own file is in the list too. Everything in it is already set, so it adds nothing.
+  // This copy's own file is in the list too. Everything in it is already settled, so it adds nothing.
   for (const file of files) {
-    if (read.has(file.name)) {
+    if (settled.has(file.name)) {
       continue
     }
     let theirs: unknown
@@ -310,22 +323,21 @@ async function bringOver($: EngineInterface): Promise<void> {
       isWhole = false
       continue
     }
-    read.add(file.name)
+    settled.add(file.name)
 
     if (typeof theirs !== 'object' || theirs === null) {
       continue
     }
     for (const [key, value] of Object.entries(theirs)) {
-      if (!set.has(key) && (key.startsWith('look:') || SHARED.includes(key))) {
+      if (!settled.has(key) && isChoice(key)) {
         await $.store.set(key, value)
-        set.add(key)
+        settled.add(key)
       }
     }
   }
+  const isFile = (name: unknown): boolean => files.some(file => file.name === name)
 
-  if (isWhole || read.size > 0) {
-    await $.store.set('brought', isWhole ? true : [...read])
-  }
+  await $.store.set('brought', isWhole ? true : [...settled].filter(one => isFile(one) || isChoice(String(one))))
 }
 
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
@@ -525,7 +537,7 @@ async function beat($: EngineInterface): Promise<void> {
       seen.push(row)
     }
   }
-  seen.sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name))
+  seen.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
   await update($, rows, () => seen)
 }
 
@@ -722,26 +734,31 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, 'Everything Peacock saved is cleared: every project\'s color and icon, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
+    return done($, 'Everything Peacock saved is cleared: every project\'s color, icon, backdrop and pet, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
   }
 
   if (verb === 'clear') {
-    const parts = [
-      ...(saved.color === undefined ? [] : ['its color']),
-      ...(saved.glyph === undefined ? [] : ['its icon']),
-      // The cat and dog were once scenes, and an old project can still have one saved as its scene.
-      ...((typeof saved.scene === 'string' && !isPet(saved.scene)) || (saved.scene === undefined && saved.strength !== undefined) ? ['its backdrop'] : []),
-      ...(saved.pet === undefined ? [] : ['its pet']),
-    ]
+    const mine = savedWords(saved)
 
-    if (parts.length === 0) {
+    if (mine.length === 0) {
       return { text: `There is nothing to clear: you have set nothing for ${project}.` }
     }
-    if (!(await sure($, `Forget everything you set for ${current.name}: ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}?${(await isAuto($)) ? ' It gets its automatic color and icon again.' : ''} It cannot be undone.`, 'Clear this project'))) {
+    if (!(await sure($, `Forget everything you set for ${current.name}: its ${mine.join(', ').replace(/, ([^,]*)$/, ' and $1')}?${(await isAuto($)) ? ' Its color and icon will be the automatic ones.' : ''} It cannot be undone.`, 'Clear this project'))) {
       return { text: 'Nothing was cleared.' }
     }
-    await $.store.delete(key)
+    // The yes was about what the question named. If another session changed it since, nothing is deleted.
+    let isSame = true
+    await edit($, key, now => {
+      isSame = JSON.stringify(now ?? {}) === JSON.stringify(saved)
+
+      return isSame ? undefined : now
+    })
+
+    if (!isSame) {
+      return { text: `Nothing was cleared: what is set for ${project} changed while the question was open. Run /peacock clear again to see what it would forget now.` }
+    }
     const fresh = await apply($)
+    await $.ui.invalidate('ui.render')
 
     return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${fresh.glyph} ${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
   }
@@ -931,7 +948,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       let changed: string | undefined
       await edit($, 'favorites', saved => {
         const now = (saved ?? {}) as Record<string, string>
-        changed = own(now, name) && now[name] !== removed && now[name] !== current.color ? now[name] : undefined
+        const held = own(colorsIn(now), name) ? now[name] : undefined
+        changed = held !== removed && held !== current.color ? held : undefined
 
         if (changed !== undefined) {
           return now

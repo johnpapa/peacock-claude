@@ -1335,7 +1335,7 @@ test('a damaged file from another copy stops nothing, and is tried again next ti
   store.set('look:/work/notes-web', { color: '#5c63d6' })
   await $.session.start(start)
   expect((await $.command.run(typed('status'))).text).toContain('#5c63d6')
-  expect(store.has('brought')).toBe(false)
+  expect(store.get('brought')).not.toBe(true)
 
   files['peacock_github-2.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
   await $.session.start(start)
@@ -1800,9 +1800,10 @@ test('a damaged file from one copy holds back no other copy, and what was cleare
   await $.session.start(start)
   expect(store.has('look:/work/notes-web')).toBe(false)
 
-  // The damaged one is still tried again, and once it is read there is nothing left to bring.
-  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
+  // The damaged one is still tried again. Once it is read it brings what is new, and still not what was cleared.
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/notes-web': { color: '#1f8a4c' }, 'look:/work/other': { color: '#0a7c74' } })
   await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
   expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
   expect(store.get('brought')).toBe(true)
 })
@@ -1811,6 +1812,7 @@ test('a damaged line from another session breaks no command and no board', async
   const store = engine(on)
   store.set('session:x', { id: 'x', at: 999_999, status: 'idle' })
   store.set('session:y', { id: 'y', at: 999_999, status: 'idle' })
+  // A newer version could save a status this one doesn't know: it reads as idle.
   store.set('session:z', { id: 'z', at: 999_999, status: 'gone', name: 'z', color: '#123456', glyph: '●', root: '/z' })
   store.set('session:good', { id: 'good', at: 999_999, status: 'busy', name: 'good', color: '#123456', glyph: '●', root: '/good' })
   // Written before the computer's clock was set back: its session is gone, but it would never look old.
@@ -1822,7 +1824,7 @@ test('a damaged line from another session breaks no command and no board', async
   expect(await board.find({ type: 'Text', text: /^good$/ })).toBeDefined()
   expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await board.find({ type: 'Text', text: /^late$/ })).toBeUndefined()
-  expect((await board.findAll({ type: 'Text', text: /^(working|idle)$/ })).length).toBe(2)
+  expect((await board.findAll({ type: 'Text', text: /^(working|idle)$/ })).length).toBe(3)
   await board.unmount()
   expect(store.has('session:late')).toBe(false)
 })
@@ -1838,6 +1840,10 @@ test('a damaged favorite is passed over, and the others still work', async ($, o
   expect((await $.command.run(typed('favorite bad'))).text).toMatch(/No favorite named "bad". You have: good\./)
   expect((await $.command.run(typed('favorites'))).text).not.toMatch(/bad|worse|junk/)
   expect((await $.command.run(typed('favorite good'))).text).toMatch(/now uses "good" \(#123456\)/)
+  // Its name is free to save over or remove, without a word about another session.
+  expect((await $.command.run(typed('favorite save bad'))).text).toMatch(/Saved #123456 as "bad"/)
+  expect((await $.command.run(typed('favorite remove worse'))).text).toMatch(/No favorite named "worse"/)
+  expect(store.get('favorites')).toMatchObject({ bad: '#123456', good: '#123456' })
 })
 
 test('a gray, black or white project gets gray tints, not red ones', async ($, on) => {
@@ -1867,37 +1873,80 @@ test('a gray, black or white project gets gray tints, not red ones', async ($, o
   expect((await bubbles('blue')).slice(0, 2)).toEqual(['#d0ddf1', '#243c60'])
 })
 
-test('clear counts the pet and the backdrop, and its question names what goes', async ($, on) => {
+test('clear names everything it will forget, and clears a project that has only a pet or a backdrop', async ($, on) => {
   const store = engine(on)
-  await $.session.start(start)
-  await $.command.run(typed('pet cat'))
-  asks.length = 0
-  expect((await $.command.run(typed('clear'))).text).toMatch(/Everything you set for notes-web is forgotten/)
-  expect(store.has('look:/work/notes-web')).toBe(false)
-  expect(asks.at(-1)).toContain('its pet?')
-  expect(asks.at(-1)).not.toMatch(/color|icon|backdrop/)
+  const key = 'look:/work/notes-web'
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
-  await $.command.run(typed('blue'))
-  await $.command.run(typed('backdrop firefly'))
-  await $.command.run(typed('pet dog'))
-  await $.command.run(typed('clear'))
-  expect(asks.at(-1)).toContain('its color, its backdrop and its pet?')
-  // It goes back to an automatic look only where those are on.
-  expect(asks.at(-1)).not.toMatch(/pick a color/)
-  await $.command.run(typed('auto on'))
-  await $.command.run(typed('blue'))
-  await $.command.run(typed('clear'))
-  expect(asks.at(-1)).toMatch(/its color\? .*automatic color and icon/)
+  // The question names the pet and the backdrop too, and a no keeps them all.
+  for (const args of ['blue', 'icon ★', 'backdrop aurora bold', 'pet cat']) {
+    await $.command.run(typed(args))
+  }
+  const before = store.get(key)
+  const places = store.get('places')
+  saysYes = false
+  expect((await $.command.run(typed('clear'))).text).toBe('Nothing was cleared.')
+  expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its color, icon, backdrop and pet? It cannot be undone.')
+  expect(store.get(key)).toEqual(before)
+
+  // A yes forgets what it named. The places are shared by every project, so they stay.
+  saysYes = true
+  expect((await $.command.run(typed('clear'))).text).toMatch(/Everything you set for notes-web is forgotten/)
+  expect(store.has(key)).toBe(false)
+  expect(store.get('places')).toEqual(places)
+  expect(painted.at(-1)).toBeNull()
+
+  // Any one choice is enough to clear, and only that one is named.
+  const cases: [Record<string, unknown>, string][] = [
+    [{ color: '#2f6fd0' }, 'color'],
+    [{ glyph: '★' }, 'icon'],
+    [{ scene: 'aurora', strength: 'soft' }, 'backdrop'],
+    [{ strength: 'bold' }, 'backdrop'],
+    [{ pet: 'cat' }, 'pet'],
+    // The cat was once a scene, and that is still saved beside the pet it became: it is no backdrop.
+    [{ scene: 'cat', strength: 'soft', pet: 'cat', petStrength: 'soft' }, 'pet'],
+  ]
+
+  for (const [saved, named] of cases) {
+    store.set(key, saved)
+    await $.command.run(typed('clear'))
+    expect(asks.at(-1)).toBe(`Forget everything you set for notes-web: its ${named}? It cannot be undone.`)
+    expect(store.has(key)).toBe(false)
+  }
+
+  // With nothing set, nothing is asked.
+  const asked = asks.length
   expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+  expect(asks.length).toBe(asked)
+
+  // With automatic colors on, the question says what the project goes back to.
+  store.set('auto', true)
+  store.set(key, { pet: 'cat' })
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its pet? Its color and icon will be the automatic ones. It cannot be undone.')
+})
+
+test('clear deletes nothing when another session changed the project while the question was open', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    whileAsked = () => void store.set(key, { color: COLORS.blue, pet: 'dog' })
+    expect((await $.command.run(typed('clear'))).text).toMatch(/Nothing was cleared: .*changed while the question was open/)
+  } finally {
+    whileAsked = () => {}
+  }
+  expect(store.get(key)).toEqual({ color: COLORS.blue, pet: 'dog' })
+  // Asked again, it names the pet too.
+  expect((await $.command.run(typed('clear'))).text).toMatch(/is forgotten/)
+  expect(asks.at(-1)).toContain('its color and pet?')
+  expect(store.has(key)).toBe(false)
+
   // Clear all names them too.
   await $.command.run(typed('clear all'))
   expect(asks.at(-1)).toMatch(/every color, icon, backdrop and pet/)
-  await $.command.run(typed('resume'))
-  // A strength saved before any scene was picked counts as the backdrop's.
-  await $.command.run(typed('backdrop strength bold'))
-  await $.command.run(typed('clear'))
-  expect(asks.at(-1)).toContain('its backdrop?')
-  expect(store.has('look:/work/notes-web')).toBe(false)
 })
 
 test('an emoji made of several joined ones is one icon', async ($, on) => {
