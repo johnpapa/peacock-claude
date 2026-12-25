@@ -700,6 +700,24 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   }
 })
 
+test('the aurora moves no mask on the desktop, and phones keep the masked drawing', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const props = { scene: `peacock-aurora-bold-${COLORS.green!.slice(1)}`, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } }
+  const source = async (surface: 'desktop' | 'mobile'): Promise<string> => {
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface, props } as never)
+    const drawn = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+
+    return String(drawn?.props.source)
+  }
+  // A mask inside a moving arc is drawn again, blurs and all, each time anything in the window changes.
+  const desktop = (await source('desktop')).replace(/<pattern.*?<\/pattern>/g, '')
+  expect(desktop).toContain('fill="url(#arc3)"')
+  expect(desktop).not.toMatch(/mask="|filter="/)
+  expect(await source('mobile')).toContain('class="b3" mask="url(#ends)"')
+})
+
 test('backdrop shapes stay in view when a project thread cuts off the sides of the scene', async () => {
   // In a measured thread, x from about 204 to 1396 of the 1600-wide scene was in view; a narrow one showed about 570 to 1030.
   const at = {
