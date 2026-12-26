@@ -267,7 +267,7 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
   const help = await $.command.run(typed('help'))
 
-  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
     expect(help.text).toContain(word)
   }
 
@@ -958,6 +958,9 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
+  // All is offered as the first word after show or hide, and not after a place.
+  expect((await offer('/peacock hide a')).map(row => row.text)).toEqual(['accent', 'all'])
+  expect((await offer('/peacock show band a')).map(row => row.text)).toEqual(['accent'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })
@@ -2068,4 +2071,67 @@ test('the reason a backdrop is not drawn follows the color as it is now', async 
   expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/once (this|the) project has a color/)
   store.set('look:/work/notes-web', { scene: 'bubbles' })
   expect((await $.command.run(typed('show backdrop'))).text).toMatch(/It shows once this project has a color/)
+})
+
+test('hide all turns every place off and show all turns every place on, in every project', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const every = ['accent', 'band', 'outline', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'beside']
+  await run('blue')
+  await run('show messages page')
+
+  // Every place goes off and nothing is drawn. The color stays, and the reply gives the way back to what was on.
+  const hid = await run('hide all')
+  expect(hid).toMatch(/Turned off every place, in every project, so nothing from Peacock for Claude shows now\. Your colors and other choices are kept\. \/peacock show accent band messages page turns on what was on\./)
+  expect(hid).toContain('Places on: none')
+  expect(store.get('places')).toEqual([])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect(painted.at(-1)).toBeNull()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  await band.unmount()
+
+  // The line the reply gives puts them back.
+  await run('show accent band messages page')
+  expect(store.get('places')).toEqual(['accent', 'band', 'messages', 'page'])
+
+  // A second hide all has nothing to put back, so it names the two places Peacock for Claude starts with.
+  await run('hide all')
+  expect(await run('hide all')).toMatch(/\/peacock show accent band turns on the two it starts with/)
+  expect(store.get('places')).toEqual([])
+
+  // Show all turns on every place, in the order they are listed. A project with no pet is told how to pick one.
+  const shown = await run('show ALL')
+  expect(shown).toMatch(/Turned on every place, in every project\. notes-web has no pet yet/)
+  expect(shown).toContain('Places off: none')
+  expect(store.get('places')).toEqual(every)
+  expect(painted.at(-1)).not.toBeNull()
+
+  // All beside another word changes nothing: it isn't known which was meant.
+  for (const words of ['hide all band', 'hide band all', 'show all all', 'hide everything', 'hide none']) {
+    expect(await run(words), words).toMatch(/Peacock can't color ".*Or \/peacock (show|hide) all for every place\./)
+    expect(store.get('places')).toEqual(every)
+  }
+
+  // Paused, neither changes anything, as with any place.
+  await run('pause')
+  expect(await run('hide all')).toMatch(/Peacock is paused/)
+  expect(store.get('places')).toEqual(every)
+  await run('resume')
+
+  // Claude can run it, and a change made at the same moment is kept after it.
+  expect(await claudeRuns($, 'hide all')).toMatch(/Turned off every place/)
+  await Promise.all([$.command.run(typed('hide all')), $.command.run(typed('show band'))])
+  expect(store.get('places')).toEqual(['band'])
+})
+
+test('show all in a project with no color says the backdrop needs one, and places never saved count as the first two', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // Nothing saved yet: what was on is the two places it starts with.
+  expect((await $.command.run(typed('hide all'))).text).toMatch(/\/peacock show accent band turns on what was on/)
+  expect(store.get('places')).toEqual([])
+  expect((await $.command.run(typed('show all'))).text).toMatch(/It shows once this project has a color/)
 })

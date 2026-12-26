@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
+
 ### Changed
 
 - `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
