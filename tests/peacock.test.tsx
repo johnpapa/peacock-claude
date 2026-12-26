@@ -586,6 +586,22 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'docs-site', 'notes-web', 'win-app'])
   // The project's icon and title, what it needs, and for how long.
   expect(shown.slice(shown.indexOf('shop') - 1, shown.indexOf('shop') + 4)).toEqual(['★', 'shop', 'needs your permission', '2m', 'Add refunds'])
+  // At the right, where to find it, in place of the button that opens one in the desktop app. This session needs neither.
+  expect(shown[shown.indexOf('Add refunds') + 1]).toBe('Terminal')
+  expect(shown.filter(text => /^(Terminal|VS Code|Background)$/.test(text))).toHaveLength(4)
+  const placed = async (more: object) => {
+    files['3.json'] = session('o-wait', { cwd: '/work/shop', name: 'Add refunds', nameSource: 'auto', ...more })
+    const found = await texts()
+
+    return /^(Terminal|VS Code|Background)$/.exec(found[found.indexOf('Add refunds') + 1] ?? '')?.[0]
+  }
+  expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
+  expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
+  expect(await placed({ kind: 'bg' })).toBe('Background')
+  // The desktop app is the usual place, and one this version doesn't know goes unsaid.
+  expect(await placed({ entrypoint: 'claude-desktop', hostSessionId: 'local_1' })).toBeUndefined()
+  expect(await placed({ entrypoint: 'claude-somewhere' })).toBeUndefined()
+  expect(await placed({ entrypoint: 7, kind: null })).toBeUndefined()
   expect(shown.at(-1)).toBe('Every Claude Code session open on this computer, updated every 15 seconds. Sessions and threads in the cloud are not listed.')
 
   // One closes and another starts waiting: the next check-in shows it. None of it is saved.

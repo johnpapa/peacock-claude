@@ -141,6 +141,7 @@ const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'id
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
 // What the board shows of Claude Code's own list of sessions, as one string, so the board draws again when it changes.
 const openList = atom({ plugin: 'peacock', key: 'openList' } as const, '', { shape: 'open-list-1' })
+const isElsewhereOpen = atom({ plugin: 'peacock', key: 'isElsewhereOpen' } as const, false, { shape: 'is-elsewhere-open-1' })
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
@@ -617,9 +618,15 @@ type Listed = {
   label: string
   /** The desktop app's id for it, which opening it takes. A session in a terminal has none. */
   appId?: string
+  /** Where it runs. */
+  where?: string
   /** What the board needs to list it when it doesn't check in. Missing when the file doesn't say, or a script runs it. */
   open?: Status & { cwd: string }
 }
+
+// Where a session runs, in the words the board uses. A place this version doesn't know goes unsaid.
+const DESKTOP = 'Desktop app'
+const whereOf = (kind: unknown, entrypoint: unknown): string | undefined => (kind === 'bg' || kind === 'background' ? 'Background' : entrypoint === 'cli' ? 'Terminal' : entrypoint === 'claude-vscode' ? 'VS Code' : entrypoint === 'claude-desktop' ? DESKTOP : undefined)
 
 const STATUSES: readonly unknown[] = ['waiting', 'busy', 'idle']
 const WHY_MAX = 40
@@ -641,7 +648,7 @@ async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
       continue
     }
     try {
-      const { sessionId: id, name, nameSource, startedAt, hostSessionId, cwd, entrypoint, status: state, statusUpdatedAt, waitingFor } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
+      const { sessionId: id, name, nameSource, startedAt, hostSessionId, cwd, kind, entrypoint, status: state, statusUpdatedAt, waitingFor } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
 
       // A session that crashed leaves its file behind, so one that was resumed can have two. The later start is the live one.
       if (typeof id !== 'string' || typeof startedAt !== 'number' || Number.isNaN(new Date(startedAt).getTime()) || startedAt < (newest.get(id) ?? -Infinity)) {
@@ -658,6 +665,7 @@ async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
       found.set(id, {
         label: title || `started ${started}`,
         appId: appIdOf(hostSessionId),
+        where: whereOf(kind, entrypoint),
         ...(isKnown && {
           open: {
             cwd,
@@ -2115,6 +2123,16 @@ export const register: Register = on => {
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && (await canOpen($))
     const lastOpened = canOpenRows ? await readOpened($) : null
+    // In the desktop app, the sessions that run somewhere else can't be opened from here, so they wait in a part of their own.
+    const hereWhere = labels.get(sessionId)?.where ?? (e.surface === 'desktop' ? DESKTOP : undefined)
+    const isElsewhere = (row: Row): boolean => {
+      const where = labels.get(row.id)?.where
+
+      return e.surface === 'desktop' && row.id !== sessionId && where !== undefined && where !== DESKTOP
+    }
+    const elsewhere = list.filter(isElsewhere)
+    const waitsElsewhere = elsewhere.filter(row => row.status === 'waiting').length
+    const isOpen = await read($, isElsewhereOpen)
     const line = (row: Row) => {
       // The session the board is open in has a slim bar down its left edge, in its project's color, and says so in words for
       // when the color can't be seen. With no color set, the bar is the app's own gray.
@@ -2122,7 +2140,7 @@ export const register: Register = on => {
       // The status and its time have no color of their own.
       const said = statusLook(row)
       const lasted = elapsedText(row.since, now)
-      const { label, appId } = labels.get(row.id) ?? {}
+      const { label, appId, where } = labels.get(row.id) ?? {}
       // What came of a press stands in for the title for a few seconds, so the row stays as tall as it was. Only a
       // failure, which can be long, gets a line of its own.
       const pressed = lastOpened?.id === row.id ? lastOpened : undefined
@@ -2160,8 +2178,8 @@ export const register: Register = on => {
                   times line up at the right edge. */}
               <Box gap="sm" flexGrow={1} justifyContent="space-between">
                 {/* The group's name says working or idle. What a waiting session needs is said here, unless its activity
-                    below says it better. The empty box keeps the time at the right. */}
-                <Box flexShrink={1}>{row.status === 'waiting' && row.doing === undefined && <Text {...said}>{statusText(row)}</Text>}</Box>
+                    below says it better. The part for other places has no such groups. The empty box keeps the time at the right. */}
+                <Box flexShrink={1}>{(isElsewhere(row) || (row.status === 'waiting' && row.doing === undefined)) && <Text {...said}>{statusText(row)}</Text>}</Box>
                 {lasted !== undefined && (
                   <Box flexShrink={0}>
                     <Text {...said} tabular>
@@ -2203,6 +2221,12 @@ export const register: Register = on => {
                   <Button key={`open-${row.id}`} label="Open →" dimColor onPress={() => openBeside($, row.id, appId, row.name)} />
                 </Box>
               )}
+              {/* The app can't open this one, so where to find it stands in the button's place, as plain words. */}
+              {!isHere && appId === undefined && where !== undefined && where !== hereWhere && (
+                <Box flexShrink={0}>
+                  <Text dimColor>{where}</Text>
+                </Box>
+              )}
             </Box>
             {isFailed && <Text>{pressed?.text}</Text>}
             {row.doing?.question !== undefined && row.doing.question.options.length > 0 && (
@@ -2220,15 +2244,15 @@ export const register: Register = on => {
     // session runs an older version with nothing to show, and what the button saves, until it has been used once.
     const notes = [
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...(isDetailed && list.some(row => row.doing === undefined && !row.canTell) ? ['Nothing new on a row? Type /reload-plugins in that session.'] : []),
-      ...((await $.store.get('details')) === undefined && list.length > 0 ? ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.'] : []),
+      ...(isDetailed && list.some(row => row.doing === undefined && !row.canTell && (isOpen || !isElsewhere(row))) ? ['Nothing new on a row? Type /reload-plugins in that session.'] : []),
+      ...((await $.store.get('details')) === undefined && list.length > 0 ? [`Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.${(await readPlaces($)).includes('nudges') ? ' Turning it on also brings nudges: a card when another session needs you.' : ''}`] : []),
       // Which sessions these are. Without Claude Code's own list, only the ones that check in can be known.
       `${labels.size === 0 ? 'Every session that runs Peacock for Claude' : 'Every Claude Code session open'} on this ${isCloud ? 'cloud computer' : 'computer'}, updated every 15 seconds.${isCloud ? '' : ' Sessions and threads in the cloud are not listed.'}`,
     ]
-    // Said before a press, once, on the first group's line and right above the buttons, so it takes no line of its own.
-    const first = Math.min(...list.map(rank))
+    // Said before a press, once, on the line of the first group with a button and right above it, so it takes no line of its own.
+    const first = Math.min(...list.filter(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined).map(rank))
     const group = (title: string, place: number) => {
-      const members = list.filter(row => rank(row) === place)
+      const members = list.filter(row => rank(row) === place && !isElsewhere(row))
 
       return (
         members.length > 0 && (
@@ -2261,6 +2285,19 @@ export const register: Register = on => {
         {group('Needs you', 0)}
         {group('Working', 1)}
         {group('Idle', 2)}
+        {elsewhere.length > 0 && (
+          <Box flexDirection="column" gap="sm">
+            <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
+              {/* Closed, it still says that one of them waits, so none waits unseen. */}
+              <Text>
+                <Text dimColor>{`Outside the desktop app: ${elsewhere.length}`}</Text>
+                {waitsElsewhere > 0 && ` · ${waitsElsewhere} ${waitsElsewhere === 1 ? 'needs' : 'need'} you`}
+              </Text>
+              <Button key="board-elsewhere" label={isOpen ? 'Hide' : 'Show'} onPress={() => update($, isElsewhereOpen, now => !now)} />
+            </Box>
+            {isOpen && elsewhere.map(line)}
+          </Box>
+        )}
         <Box flexDirection="column">
           {notes.map(note => (
             <Text dimColor>{note}</Text>
