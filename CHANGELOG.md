@@ -6,6 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
+- **`snowflakes` backdrop:** snowflakes in the project's color, drifting slowly down beside the conversation. `/peacock backdrop snowflakes` turns it on. ([#151](https://github.com/johnpapa/peacock-claude/issues/151))
 - `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
 
 ### Changed

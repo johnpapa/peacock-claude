@@ -646,7 +646,7 @@ const NEEDS_COLOR = 'It shows once this project has a color, such as /peacock gr
 
 /** Said when a project has no backdrop to show: what to pick, and why when the one it had is gone. */
 const noScene = (project: string, gone?: string): string =>
-  `${gone === undefined ? '' : `The ${gone} backdrop is gone. `}${project} has no backdrop yet: pick one with ${Object.keys(SCENES).map(scene => `/peacock backdrop ${scene}`).join(' or ')}.`
+  `${gone === undefined ? '' : `The ${gone} backdrop is gone. `}${project} has no backdrop yet: pick one with ${Object.keys(SCENES).map(scene => `/peacock backdrop ${scene}`).join(', ').replace(/, (?=[^,]*$)/, ' or ')}.`
 
 /** For a color with other words around it: asks which was meant, naming each color typed. Undefined when there is none. */
 const whichColor = (words: string[]): string | undefined => {
