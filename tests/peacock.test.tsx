@@ -24,6 +24,10 @@ let saysYes = true
 const asks: string[] = []
 // What time it is for the mod.
 let clock = 1_000_000
+// What another session does while a question waits for its answer.
+let whileAsked: () => void = () => {}
+// Whether saving fails, as on a full disk.
+let refusesSaves = false
 // Every line the mod wrote to the chat.
 const logs: string[] = []
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
@@ -56,6 +60,9 @@ let manifest: string | undefined
 // Any other file the mod can read, by its path.
 let disk: (path: string) => string | undefined = () => undefined
 
+// The temporary folder the desktop app starts a session in, until it moves the session to the project.
+let movedFrom: string | undefined
+
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
@@ -80,14 +87,16 @@ const engine = (on: TestOn) => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
   on('session.id', () => ({ value: 's-1' }))
-  on('session.repo', () => ({ value: { root: '/work/notes-web', remote: null, internal: false, name: null } }))
-  on('session.cwd', () => ({ value: '/work/notes-web/src' }))
+  movedFrom = undefined
+  on('session.repo', () => ({ value: movedFrom === undefined ? { root: '/work/notes-web', remote: null, internal: false, name: null } : null }) as never)
+  on('session.cwd', () => ({ value: movedFrom ?? '/work/notes-web/src' }))
   on('session.surfaces', () => ({ value: ['desktop'] }))
   on('clock.now', () => ({ value: clock }))
   // The person's answer to an "are you sure?" question: the first option is yes.
   on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
     const asked = (e as unknown as { questions: { question: string; options: { label: string }[] }[] }).questions
     asks.push(asked[0]!.question)
+    whileAsked()
 
     return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
   })
@@ -117,6 +126,9 @@ const engine = (on: TestOn) => {
   })
   on('store.get', (_, e) => ({ value: store.get(e.key) }))
   on('store.set', (_, e) => {
+    if (refusesSaves) {
+      throw new Error('ENOSPC')
+    }
     store.set(e.key, e.value)
 
     return { value: undefined }
@@ -262,7 +274,7 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
   const help = await $.command.run(typed('help'))
 
-  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
     expect(help.text).toContain(word)
   }
 
@@ -302,6 +314,7 @@ test('the accent is the color as chosen, and pause and resume undo and restore i
 
 test('an emoji icon gets a dot in the color, on the band and the board', async ($, on) => {
   const store = engine(on)
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
 
@@ -323,8 +336,176 @@ test('an emoji icon gets a dot in the color, on the band and the board', async (
 
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await board.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
+  // This session's row is filled with the color, so only the other one needs the dot.
+  const dots = await board.findAll({ type: 'Text', text: '●' })
+  expect(dots.map(dot => dot.props.color)).toEqual(['#c9661a'])
   await board.unmount()
+})
+
+test('the board fills the row of the session you are in, and only that one', async ($, on) => {
+  const store = engine(on)
+  // Another session in the same project: the same name, icon, color and status.
+  store.set('session:s-2', { id: 's-2', name: 'notes-web', root: '/work/notes-web', color: '#f9e64f', glyph: '○', status: 'idle', at: 999_000 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // How the board marks this session: the fill, and the color of the words on it.
+  const marked = async () => {
+    await $.command.run(typed('board'))
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const names = await board.findAll({ type: 'Text', text: /^notes-web$/ })
+    const words = await board.findAll({ type: 'Text', text: /^notes-web \(this session\)$/ })
+    const said = await board.findAll({ type: 'Text', text: /^(idle|just now)$/ })
+    const fills = (await board.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor !== undefined)
+    await board.unmount()
+    // The name and the word are one run of text, so they stay together when a narrow panel wraps them.
+    expect(names).toHaveLength(2)
+    expect(names.filter(name => name.props.bold === true)).toHaveLength(1)
+    expect(words).toHaveLength(1)
+    expect(fills).toHaveLength(1)
+    // The status and its time are on the fill too, so they take the same readable color.
+    const inked = words[0]?.props.color
+    expect(said.filter(word => word.props.color === inked).map(word => word.text)).toEqual(['idle', 'just now'])
+
+    return { fill: fills[0]?.props.backgroundColor, ink: words[0]?.props.color }
+  }
+  // With no color set, the app's own text colors, so it works in light and dark mode.
+  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
+  // An icon alone brings no color with it.
+  await $.command.run(typed('icon ★'))
+  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
+
+  // The exact color, with words on it that can be read, however light or dark it is.
+  for (const color of ['#f9e64f', '#2f6fd0', '#000000', '#ffffff', '#777777']) {
+    await $.command.run(typed(color))
+    const { fill, ink } = await marked()
+    expect(fill).toBe(color)
+    expect(contrast(color, ink as string)).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+test('the board says what each session is working on, and nothing breaks when it can\'t', async ($, on) => {
+  const store = engine(on)
+  const row = (id: string) => store.set(`session:${id}`, { id, name: 'notes-web', root: '/work/notes-web', color: '#2f6fd0', glyph: '○', status: 'idle', at: 999_000 })
+  ;['s-2', 's-3', 's-4', 's-5', 's-6'].forEach(row)
+  const reads: string[] = []
+  const session = (sessionId: string, more: object) => JSON.stringify({ sessionId, startedAt: 1_000, ...more })
+  const files: Record<string, string> = {
+    '11.json': session('s-1', { name: 'Fix the login page', nameSource: 'auto' }),
+    '12.json': session('s-2', { name: ` Write\n the \u001b notes ${'🚀'.repeat(200)}`, nameSource: 'user' }),
+    // Not a title: the app made it from the folder's name.
+    '13.json': session('s-3', { name: 'notes-web-5e', nameSource: 'derived' }),
+    // Left behind by a crash, then resumed: the later start wins, whichever is read first.
+    '14.json': session('s-4', { name: 'Newer', startedAt: 2_000 }),
+    '15.json': session('s-4', { name: 'Older' }),
+    // Cut short, not a session, and of the wrong shape.
+    '16.json': '{"sessionId":"s-5","na',
+    '17.json': 'null',
+    '18.json': JSON.stringify({ sessionId: 's-6', name: 7, startedAt: 'soon' }),
+    // A key sits beside each file. It is never opened.
+    '11.abc123.key': 'secret',
+  }
+  let isThere = true
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', (_, e) => {
+    if (!isThere || (e as { path: string }).path !== '/home/ada/.claude/sessions') {
+      throw new Error('ENOENT')
+    }
+
+    return { value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) } as never
+  })
+  disk = path => {
+    reads.push(path)
+
+    return files[path.slice('/home/ada/.claude/sessions/'.length)]
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('board'))
+  const texts = async (): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+
+    return found
+  }
+  const shown = await texts()
+  expect(shown).toContain('Fix the login page')
+  expect(shown.find(text => text.startsWith('Write the notes 🚀'))).toHaveLength('Write the notes '.length + 64 * 2)
+  expect(shown).toContain('Newer')
+  expect(shown).not.toContain('Older')
+  expect(shown).not.toContain('notes-web-5e')
+  expect(shown.filter(text => text.startsWith('started '))).toHaveLength(1)
+  expect(shown.filter(text => text === 'notes-web')).toHaveLength(6)
+  expect(reads.filter(path => path.endsWith('.key'))).toEqual([])
+  // Titles are read as the board draws. None is saved.
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/login page|Newer/)
+
+  // A Claude Code that keeps no such files: the rows are there, without the second line.
+  isThere = false
+  const bare = await texts()
+  expect(bare.filter(text => text === 'notes-web')).toHaveLength(6)
+  expect(bare).not.toContain('Fix the login page')
+})
+
+test('when a session file is missing, damaged or changed, the board loses only that title', async ($, on) => {
+  const store = engine(on)
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status: 'waiting', waitingFor: 'input needed', at: 999_000 })
+  const good = JSON.stringify({ sessionId: 's-1', name: 'Fix the login page', nameSource: 'auto', startedAt: 1_000 })
+  // What the folder holds, and what reading the other session's file gives; undefined when it can't be read.
+  let folder: () => unknown = () => [{ name: '1.json' }, { name: '2.json' }]
+  let other: string | undefined
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', (_, e) => {
+    if (!(e as { path: string }).path.endsWith('/.claude/sessions')) {
+      throw new Error('ENOENT')
+    }
+
+    return { value: folder() } as never
+  })
+  disk = path => (path.endsWith('/1.json') ? good : other)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('board'))
+  const lines = async (): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+    // Whatever happens to the titles, both rows and their statuses are there.
+    expect(found).toContain('notes-web (this session)')
+    expect(found).toContain('payments-api')
+    expect(found).toContain('needs you: input needed')
+
+    return found
+  }
+  const bare = ['Peacock on', '○', 'payments-api', 'needs you: input needed', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
+  const titled = [...bare.slice(0, 8), 'Fix the login page', ...bare.slice(8)]
+  const damaged: Record<string, string | undefined> = {
+    'cannot be read': undefined,
+    empty: '',
+    'half written': '{"sessionId":"s-2","name":"Add ref',
+    'not an object': '[]',
+    'a word': '"s-2"',
+    'the id has another name': JSON.stringify({ id: 's-2', name: 'Add refunds', startedAt: 1_000 }),
+    'the id is a number': JSON.stringify({ sessionId: 2, name: 'Add refunds', startedAt: 1_000 }),
+    'the start is a date in words': JSON.stringify({ sessionId: 's-2', name: 'Add refunds', startedAt: '2026-12-26T16:00:00Z' }),
+    'the start is no real date': JSON.stringify({ sessionId: 's-2', startedAt: 1e300 }),
+    'a session that is not on the board': JSON.stringify({ sessionId: 's-9', name: 'Closed long ago', startedAt: 1_000 }),
+  }
+
+  for (const [what, text] of Object.entries(damaged)) {
+    other = text
+    expect([what, await lines()]).toEqual([what, titled])
+  }
+  // A title that is gone, blank or of another kind leaves the start time.
+  for (const name of [undefined, '', '  \n', 7, { text: 'Add refunds' }]) {
+    other = JSON.stringify({ sessionId: 's-2', name, startedAt: 1_000 })
+    expect((await lines()).filter(text => text.startsWith('started '))).toHaveLength(1)
+  }
+  // The folder is empty, or gone.
+  for (const gone of [() => [], () => { throw new Error('ENOENT') }]) {
+    folder = gone
+    expect(await lines()).toEqual(bare)
+  }
 })
 
 test('every built-in color stands out in light mode and in dark mode', () => {
@@ -638,55 +819,81 @@ test('the backdrop is off until a scene is picked, then rides with the colors, s
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('green'))
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
-  expect((await $.command.run(typed('backdrop'))).text).toMatch(/The backdrop is off/)
+  expect((await $.command.run(typed('backdrop'))).text).toContain(PICK_ONE)
 
-  expect((await $.command.run(typed('backdrop aurora'))).text).toMatch(/aurora backdrop, soft/)
+  expect((await $.command.run(typed('backdrop bubbles'))).text).toMatch(/bubbles backdrop, soft/)
   const hex = COLORS.green!.slice(1)
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-soft-${hex}` })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-bubbles-soft-${hex}` })
 
-  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: aurora, bold/)
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold[\s\S]*Backdrop: bubbles, bold/)
   // Bold frosts the app's panels less, so the scene shows through them.
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-bubbles-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
 
   expect((await $.command.run(typed('backdrop firefly'))).text).toMatch(/firefly backdrop, bold/)
   expect((await $.command.run(typed('backdrop strength loud'))).text).toMatch(/doesn't know the strength/)
   expect((await $.command.run(typed('backdrop bubbls'))).text).toMatch(/Did you mean \/peacock backdrop bubbles/)
 
-  expect((await $.command.run(typed('backdrop aurora medium'))).text).toMatch(/aurora backdrop, medium/)
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-medium-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+  expect((await $.command.run(typed('backdrop bubbles medium'))).text).toMatch(/bubbles backdrop, medium/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-bubbles-medium-${hex}`, glass: { blur: 6, opacity: 0.5 } })
   expect((await $.command.run(typed('backdrop off'))).text).toMatch(/Turned off the backdrop/)
+  expect((await $.command.run(typed('backdrop'))).text).toMatch(/The backdrop is off\. \/peacock backdrop bubbles turns it on/)
   expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toBeUndefined()
 })
 
-test('waves is gone: a project that used it, or picked no scene, gets aurora at the same strength', async ($, on) => {
+const PICK_ONE = 'notes-web has no backdrop yet: pick one with /peacock backdrop bubbles, /peacock backdrop firefly or /peacock backdrop snowflakes.'
+
+test('there is no backdrop until one is picked, and show backdrop says how to pick', async ($, on) => {
   const store = engine(on)
-  const hex = COLORS.green!.slice(1)
-  store.set('places', ['accent', 'band', 'backdrop'])
-  store.set('look:/work/notes-web', { color: COLORS.green, scene: 'waves', strength: 'bold' })
-  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
-  expect((await $.command.run(typed('status'))).text).toContain('- Backdrop: aurora, bold')
-
-  // The old command still answers, with a strength or without, and says why it isn't waves.
-  await $.command.run(typed('backdrop bubbles'))
-  expect((await $.command.run(typed('backdrop waves medium'))).text).toMatch(/waves backdrop is gone, so this is aurora instead\. notes-web now has the aurora backdrop, medium/)
-  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'aurora', strength: 'medium' })
-  expect((await $.command.run(typed('backdrop waves'))).text).toMatch(/aurora backdrop, medium/)
-  // It is offered nowhere.
-  expect((await $.command.run(typed('help'))).text).not.toContain('waves')
-  expect((await $.command.run(typed('backdrop'))).text).not.toContain('waves')
-
-  // Turned on without picking a scene.
+  const backdrop = (): unknown => (painted.at(-1) as { backdrop?: unknown }).backdrop
   store.set('look:/work/notes-web', { color: COLORS.green })
-  await $.command.run(typed('hide backdrop'))
-  await $.command.run(typed('show backdrop'))
-  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-aurora-soft-${hex}` })
+  await $.session.start(start)
+
+  for (const args of ['show backdrop', 'show all', 'backdrop', 'backdrop strength bold']) {
+    expect((await $.command.run(typed(args))).text, args).toContain(PICK_ONE)
+    expect(backdrop(), args).toBeUndefined()
+  }
+  expect((await $.command.run(typed('status'))).text).not.toContain('Backdrop:')
+  // Hiding asks for nothing.
+  expect((await $.command.run(typed('hide backdrop'))).text).not.toContain('no backdrop yet')
+
+  // Picking one turns it on, at the strength given before. Then there is nothing left to ask.
+  expect((await $.command.run(typed('backdrop firefly'))).text).toMatch(/Backdrop: firefly, bold/)
+  expect((await $.command.run(typed('show backdrop'))).text).not.toContain('no backdrop yet')
+  expect(backdrop()).toBeDefined()
 })
+
+for (const gone of ['waves', 'aurora']) {
+  test(`${gone} is gone: a project that used it shows no backdrop, keeps its pet, and is told what to pick`, async ($, on) => {
+    const store = engine(on)
+    const hex = COLORS.green!.slice(1)
+    const saved = { color: COLORS.green, scene: gone, strength: 'medium', pet: 'dog' }
+    const backdrop = (): unknown => (painted.at(-1) as { backdrop?: { scene: string } }).backdrop?.scene
+    store.set('places', ['accent', 'band', 'backdrop', 'pet'])
+    store.set('look:/work/notes-web', saved)
+    await $.session.start(start)
+    expect(backdrop()).toBe(`peacock-dog-bold-${hex}`)
+
+    for (const args of ['backdrop', 'show backdrop']) {
+      expect((await $.command.run(typed(args))).text, args).toContain(`The ${gone} backdrop is gone. ${PICK_ONE}`)
+    }
+    // Asking for it by name, in any capitals and with any strength, says so and changes nothing.
+    for (const args of [gone, gone.toUpperCase(), `${gone} bold`, `${gone} loud`]) {
+      expect((await $.command.run(typed(`backdrop ${args}`))).text, args).toMatch(new RegExp(`^The ${gone} backdrop is gone, so nothing changed\\. Scenes: \`bubbles\`, \`firefly\``))
+    }
+    expect(store.get('look:/work/notes-web')).toEqual(saved)
+    // It is offered nowhere.
+    expect((await $.command.run(typed('help'))).text).not.toContain(gone)
+
+    // Another scene takes its place, at the strength it had.
+    await $.command.run(typed('backdrop bubbles'))
+    expect(backdrop()).toBe(`peacock-bubbles-medium-dog-bold-${hex}`)
+  })
+}
 
 test('the backdrop scene is drawn on the desktop and phone, and in light and dark mode', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  const scene = `peacock-aurora-medium-${COLORS.green!.slice(1)}`
+  const scene = `peacock-bubbles-medium-${COLORS.green!.slice(1)}`
   const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { scene, plugin: 'peacock', glass: { blur: 16, opacity: 0.7 } } } as never)
   const drawn = await ui.find({ type: 'Svg' })
   expect(drawn).toBeDefined()
@@ -703,12 +910,46 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   }
 })
 
+// Each snowflake in a drawing: where it is, how long it takes to fall, how far into the fall it starts, and its size.
+const flakes = (svg: string): { x: number; y: number; fall: number; delay: number; scale: number }[] =>
+  [...svg.matchAll(/<g transform="translate\((\d+) 0\)"><g class="fall" style="transform:translateY\((\d+)px\);animation-duration:(\d+)s;animation-delay:-([\d.]+)s">.*?scale\(([\d.]+)\)/g)].map(m => ({ x: Number(m[1]), y: Number(m[2]), fall: Number(m[3]), delay: Number(m[4]), scale: Number(m[5]) }))
+
+test('snowflakes fall slowly, start all over the window, and stand still in the same places', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  expect((await $.command.run(typed('backdrop snowflakes bold'))).text).toMatch(/snowflakes backdrop, bold/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-snowflakes-bold-${COLORS.green!.slice(1)}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((await $.command.run(typed('backdrop snowflake'))).text).toMatch(/Did you mean \/peacock backdrop snowflakes/)
+  // The longest name the theme can carry, with a pet.
+  const drawn = { scenery: { scene: 'snowflakes', strength: 'medium' }, guest: { pet: 'redpanda', strength: 'medium' }, color: COLORS.green! } as const
+  expect(sceneName(drawn).length).toBeLessThan(65)
+  expect(parseSceneName(sceneName(drawn))).toEqual(drawn)
+
+  for (const isThread of [false, true]) {
+    const all = flakes(sceneSvg('snowflakes', 'soft', COLORS.green!, isThread))
+    expect(all.length).toBe(16)
+    for (const { y, fall, delay } of all) {
+      expect(fall).toBeGreaterThan(30)
+      // Where the fall has got to when the scene opens is where the flake stands with no motion, so nothing jumps.
+      expect(Math.abs((delay / fall) * 1080 - 40 - y)).toBeLessThan(1)
+    }
+    expect(sceneSvg('snowflakes', 'soft', COLORS.green!, isThread)).toContain('@media (prefers-reduced-motion: reduce){.fall,.drift{animation:none}}')
+    // With no motion there are some in each third of the window.
+    for (const top of [0, 333, 666]) {
+      expect(all.filter(({ y }) => y >= top && y < top + 334).length).toBeGreaterThan(3)
+    }
+  }
+})
+
 test('backdrop shapes stay in view when a project thread cuts off the sides of the scene', async () => {
   // In a measured thread, x from about 204 to 1396 of the 1600-wide scene was in view; a narrow one showed about 570 to 1030.
   const at = {
     bubbles: [...sceneSvg('bubbles', 'bold', COLORS.green!, true).matchAll(/<circle class="b" cx="(\d+)"[^>]* r="(\d+)"/g)].map(m => ({ x: Number(m[1]), reach: Number(m[2]) })),
     // A firefly's wings reach about 20 units at scale 1, and it drifts up to 24.
     firefly: [...sceneSvg('firefly', 'bold', COLORS.green!, true).matchAll(/<g transform="translate\((\d+) \d+\) rotate\(-?\d+\) scale\(([\d.]+)\)"/g)].map(m => ({ x: Number(m[1]), reach: 20 * Number(m[2]) + 24 })),
+    // A snowflake's arms reach 10 at scale 1, and it drifts up to 16.
+    snowflakes: flakes(sceneSvg('snowflakes', 'bold', COLORS.green!, true)).map(({ x, scale }) => ({ x, reach: 10 * scale + 16 })),
   }
 
   for (const shapes of Object.values(at)) {
@@ -740,6 +981,10 @@ test('in an ordinary session the backdrop shapes keep to the open sides, clear o
   const spots = [...sceneSvg('bubbles', 'bold', COLORS.green!).matchAll(/<circle class="b" cx="(\d+)"/g)].map(m => Number(m[1]))
   expect(bugs.filter(x => x > 1394).length).toBe(2)
   expect(spots.filter(x => x > 1394 || x < 200).length).toBe(10)
+  // So do most snowflakes, and the ones that fall behind the text are small.
+  const snow = flakes(sceneSvg('snowflakes', 'bold', COLORS.green!))
+  expect(snow.filter(({ x }) => x > 1394 || x < 200).length).toBe(11)
+  expect(snow.filter(({ x, scale }) => x > 460 && x < 1394 && scale > 0.8)).toEqual([])
 })
 
 test('the pets move in short bursts, with rests between', async () => {
@@ -838,6 +1083,45 @@ test('favorites are listed one per line', async ($, on) => {
   expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /peacock favorite <name>.')
 })
 
+test('favorites does everything favorite does', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  // Without a name, save changes nothing and says what is missing.
+  expect((await $.command.run(typed('favorites save'))).text).toMatch(/Give a name/)
+  expect(store.has('favorites')).toBe(false)
+  expect((await $.command.run(typed('favorites save  Client   Work '))).text).toMatch(/Saved .* as "client work"/)
+  expect(store.get('favorites')).toEqual({ 'client work': COLORS.blue })
+
+  // With nothing after it, either word lists.
+  const list = (await $.command.run(typed('favorites'))).text
+  expect(list).toMatch(/^Your favorites:/)
+  expect((await $.command.run(typed('favorite'))).text).toBe(list)
+  expect((await $.command.run(typed('favorites  '))).text).toBe(list)
+
+  await $.command.run(typed('teal'))
+  expect((await $.command.run(typed('favorites client work'))).text).toMatch(/now uses "client work"/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect((await $.command.run(typed('favorites nope'))).text).toBe('No favorite named "nope". You have: client work.')
+
+  // Deleting and replacing still ask first, typed or from Claude.
+  await $.command.run(typed('teal'))
+  asks.length = 0
+
+  try {
+    saysYes = false
+    expect((await $.command.run(typed('favorites remove client work'))).text).toBe('Nothing was deleted.')
+    expect(await claudeRuns($, 'favorites save client work')).toMatch(/Nothing was saved/)
+    expect(asks).toHaveLength(2)
+    expect(store.get('favorites')).toEqual({ 'client work': COLORS.blue })
+  } finally {
+    saysYes = true
+  }
+
+  expect((await $.command.run(typed('favorites remove client work'))).text).toBe('Removed "client work".')
+  expect(store.get('favorites')).toEqual({})
+})
+
 test('/preen is a second name for /peacock, sharing its hint', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -911,7 +1195,9 @@ test('a command that changes something says what it did, then shows the status',
   const status = async (): Promise<string> => (await $.command.run(typed('status'))).text ?? ''
 
   const shown = (await $.command.run(typed('show page'))).text ?? ''
-  expect(shown).toBe(`Turned on page.\n\n${await status()}`)
+  // The line about having no color stays first, above what the command did.
+  const [noColor, ...block] = (await status()).split('\n\n')
+  expect(shown).toBe([noColor, 'Turned on page.', ...block].join('\n\n'))
   expect(shown).toContain('- Places on: accent, band, page')
 
   const colored = (await $.command.run(typed('teal'))).text ?? ''
@@ -953,6 +1239,9 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
+  // All is offered as the first word after show or hide, and not after a place.
+  expect((await offer('/peacock hide a')).map(row => row.text)).toEqual(['accent', 'all'])
+  expect((await offer('/peacock show band a')).map(row => row.text)).toEqual(['accent'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })
@@ -1042,7 +1331,7 @@ test('a project has no color until one is set', async ($, on) => {
   await band.unmount()
   expect(painted.at(-1)).toBeNull()
 
-  expect((await $.command.run(typed(''))).text).toMatch(/notes-web has no color yet/)
+  expect((await $.command.run(typed(''))).text).toMatch(/^\*\*⚠️ This project has no color/)
   expect((await $.command.run(typed('status'))).text).toMatch(/Color: none set for this project/)
   expect((await $.command.run(typed('favorite save work'))).text).toMatch(/has no color to save yet/)
   expect(store.has('favorites')).toBe(false)
@@ -1204,7 +1493,8 @@ test('the board puts the longest wait first, then working, then idle, each with 
   const after = (name: string) => texts[texts.indexOf(name) + 2]
   expect(after('b-long')).toBe('1h')
   expect(after('a-short')).toBe('2m')
-  expect(after('c-older')).toBe('')
+  // The next word is the next row's icon.
+  expect(after('c-older')).toBe('▲')
   expect(after('e-busy')).toBe('6m')
   expect(after('d-idle')).toBe('3h')
   await board.unmount()
@@ -1228,7 +1518,8 @@ test('a damaged start time or a status from a newer version keeps the longest wa
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   expect(texts.filter(text => /^[a-f]-/.test(text))).toEqual(['e-long', 'c-short', 'f-ahead', 'a-text', 'b-null', 'd-newer'])
-  expect(texts[texts.indexOf('a-text') + 2]).toBe('')
+  // No time: the next word is the next row's icon.
+  expect(texts[texts.indexOf('a-text') + 2]).toBe('▲')
   expect(texts[texts.indexOf('f-ahead') + 2]).toBe('just now')
   await board.unmount()
 })
@@ -1473,7 +1764,7 @@ test('a damaged file from another copy stops nothing, and is tried again next ti
   store.set('look:/work/notes-web', { color: '#5c63d6' })
   await $.session.start(start)
   expect((await $.command.run(typed('status'))).text).toContain('#5c63d6')
-  expect(store.has('brought')).toBe(false)
+  expect(store.get('brought')).not.toBe(true)
 
   files['peacock_github-2.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
   await $.session.start(start)
@@ -1567,7 +1858,7 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
   expect(await inBand()).toBe(0)
   expect((await $.command.run(typed('show band'))).text).toMatch(/band/)
   // A scene that fills the window stays as it is.
-  expect(await source('aurora')).toBe(sceneSvg('aurora', 'bold', COLORS.green!))
+  expect(await source('bubbles')).toBe(sceneSvg('bubbles', 'bold', COLORS.green!))
   await beside(160, 29)
   expect((await (await band()).findAll({ type: 'Svg' })).length).toBe(0)
 })
@@ -1601,22 +1892,22 @@ test('a pet has its own setting and shows with a backdrop or without one', async
   expect(backdrop()).toEqual({ scene: `peacock-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
   // On a backdrop, each with its own strength. The frost follows the backdrop.
   expect((await $.command.run(typed('pet strength bold'))).text).toMatch(/The dog is now bold/)
-  expect((await $.command.run(typed('backdrop aurora medium'))).text).toMatch(/^- Backdrop: aurora, medium · Pet: dog, bold$/m)
-  expect(backdrop()).toEqual({ scene: `peacock-aurora-medium-dog-bold-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+  expect((await $.command.run(typed('backdrop bubbles medium'))).text).toMatch(/^- Backdrop: bubbles, medium · Pet: dog, bold$/m)
+  expect(backdrop()).toEqual({ scene: `peacock-bubbles-medium-dog-bold-${hex}`, glass: { blur: 6, opacity: 0.5 } })
   // One at a time: another pet replaces it and keeps the strength.
   await $.command.run(typed('pet cat'))
-  expect(backdrop()).toEqual({ scene: `peacock-aurora-medium-cat-bold-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+  expect(backdrop()).toEqual({ scene: `peacock-bubbles-medium-cat-bold-${hex}`, glass: { blur: 6, opacity: 0.5 } })
 
   // Each hides and comes back without the other.
   await $.command.run(typed('hide pet'))
-  expect(backdrop()).toEqual({ scene: `peacock-aurora-medium-${hex}`, glass: { blur: 6, opacity: 0.5 } })
+  expect(backdrop()).toEqual({ scene: `peacock-bubbles-medium-${hex}`, glass: { blur: 6, opacity: 0.5 } })
   expect((await $.command.run(typed('pet'))).text).toMatch(/hidden\. \/peacock show pet brings back the cat/)
   expect((await $.command.run(typed('show pet'))).text).not.toMatch(/has no pet/)
   await $.command.run(typed('hide backdrop'))
   expect(backdrop()).toEqual({ scene: `peacock-cat-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
   expect((await $.command.run(typed('pet off'))).text).toMatch(/Hid the pet/)
   expect(backdrop()).toBeUndefined()
-  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'aurora', strength: 'medium', pet: 'cat', petStrength: 'bold' })
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'bubbles', strength: 'medium', pet: 'cat', petStrength: 'bold' })
 
   // Words it doesn't know change nothing.
   expect((await $.command.run(typed('pet dgo'))).text).toMatch(/doesn't know the pet "dgo"/)
@@ -1686,17 +1977,17 @@ test('a pet starts at bold, and keeps any strength the person gave it', async ($
   const pet = async (): Promise<string | undefined> => /^- .*Pet: (.*)$/m.exec(String((await $.command.run(typed('status'))).text))?.[1]
   store.set('places', ['accent', 'backdrop', 'pet'])
   // A pet with no saved strength, one saved at soft, and a cat carried over from when it was a soft backdrop.
-  store.set('look:/work/notes-web', { color: COLORS.green, pet: 'penguin' })
+  store.set('look:/work/notes-web', { color: COLORS.green, scene: 'bubbles', pet: 'penguin' })
   await $.session.start(start)
   expect(await pet()).toBe('penguin, bold')
   // A backdrop still starts at soft.
-  expect((await $.command.run(typed('status'))).text).toMatch(/Backdrop: aurora, soft · Pet: penguin, bold/)
+  expect((await $.command.run(typed('status'))).text).toMatch(/Backdrop: bubbles, soft · Pet: penguin, bold/)
 
   // Every pet starts at bold, and the starting strength is not saved as if the person had chosen it.
   for (const name of Object.keys(PETS)) {
     await $.command.run(typed(`pet ${name}`))
     expect(await pet()).toMatch(/, bold$/)
-    expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, pet: name })
+    expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, scene: 'bubbles', pet: name })
   }
   // A strength the person gave stays, also when they change pets.
   await $.command.run(typed('pet dog soft'))
@@ -1775,9 +2066,11 @@ test('a project that had the cat or dog as its backdrop looks the same, and othe
   await $.session.start(start)
   expect(backdrop()).toBeUndefined()
 
-  // It had no other backdrop. Asking for one gives it the first scene, and the pet can sit on it.
-  await $.command.run(typed('show pet backdrop'))
-  expect(backdrop()).toEqual({ scene: `peacock-aurora-bold-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  // It had no other backdrop, so it is asked to pick one, and the pet can sit on it.
+  expect((await $.command.run(typed('show pet backdrop'))).text).toContain(PICK_ONE)
+  expect(backdrop()).toEqual({ scene: `peacock-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
+  await $.command.run(typed('backdrop bubbles'))
+  expect(backdrop()).toEqual({ scene: `peacock-bubbles-bold-dog-bold-${hex}`, glass: { blur: 0, opacity: 0.4 } })
 })
 
 test('a cat or dog saved while the backdrop was off is kept as the pet, and stays hidden', async ($, on) => {
@@ -1805,7 +2098,7 @@ test('every scene and pet can be named to the app and read back, in 64 character
       }
     }
   }
-  for (const bad of ['peacock-dog-bold-cat-bold-1f8a4c', 'peacock-dog-bold-aurora-soft-1f8a4c', 'peacock-aurora-loud-1f8a4c', 'peacock-waves-soft-1f8a4c', 'peacock-aurora-soft-dog-1f8a4c']) {
+  for (const bad of ['peacock-dog-bold-cat-bold-1f8a4c', 'peacock-dog-bold-bubbles-soft-1f8a4c', 'peacock-bubbles-loud-1f8a4c', 'peacock-waves-soft-1f8a4c', 'peacock-aurora-soft-1f8a4c', 'peacock-bubbles-soft-dog-1f8a4c']) {
     expect(parseSceneName(bad)).toBeUndefined()
   }
 })
@@ -1877,5 +2170,552 @@ test('the prompt box offers the pets and their strengths', async ($, on) => {
   const offer = async (text: string): Promise<string[]> => (await prompt.autocomplete({ text, cursor: text.length, token: '', start: text.length })).suggestions.map(row => row.text)
   expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'penguin', 'redpanda', 'strength', 'off'])
   expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
-  expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'strength', 'off'])
+  expect(await offer('/peacock backdrop ')).toEqual(['bubbles', 'firefly', 'snowflakes', 'strength', 'off'])
+})
+
+test('a favorite saved in another session while a question is open is not lost', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { work: '#111111', old: '#222222' })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    // Another session saves one while this one waits for the answer.
+    whileAsked = () => void store.set('favorites', { ...(store.get('favorites') as object), theirs: '#333333' })
+    expect((await $.command.run(typed('favorite remove old'))).text).toMatch(/Removed "old"/)
+    expect(store.get('favorites')).toEqual({ work: '#111111', theirs: '#333333' })
+    whileAsked = () => void store.set('favorites', { ...(store.get('favorites') as object), more: '#444444' })
+    expect((await $.command.run(typed('favorite save work'))).text).toMatch(/Saved/)
+    expect(store.get('favorites')).toEqual({ work: COLORS.blue, theirs: '#333333', more: '#444444' })
+
+    // The answer was about the color in the question. A color saved under that name since then is neither replaced nor deleted.
+    whileAsked = () => void store.set('favorites', { theirs: '#555555' })
+    expect((await $.command.run(typed('favorite remove theirs'))).text).toMatch(/Nothing was deleted.*#555555/)
+    whileAsked = () => void store.set('favorites', { theirs: '#666666' })
+    expect((await $.command.run(typed('favorite save theirs'))).text).toMatch(/Nothing was saved.*#666666/)
+    expect(store.get('favorites')).toEqual({ theirs: '#666666' })
+  } finally {
+    whileAsked = () => {}
+  }
+
+  await Promise.all([$.command.run(typed('favorite save one')), $.command.run(typed('favorite save two'))])
+  expect(store.get('favorites')).toEqual({ theirs: '#666666', one: COLORS.blue, two: COLORS.blue })
+})
+
+test('two changes at the same moment are both kept', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await Promise.all([$.command.run(typed('blue')), $.command.run(typed('icon ★'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue, glyph: '★' })
+
+  // The person types one while Claude runs another.
+  await Promise.all([claudeRuns($, 'pet dog bold'), $.command.run(typed('green')), $.command.run(typed('backdrop bubbles'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, glyph: '★', pet: 'dog', petStrength: 'bold', scene: 'bubbles', strength: 'soft' })
+  expect(store.get('places')).toEqual(['accent', 'band', 'backdrop', 'pet'])
+
+  await Promise.all([$.command.run(typed('show page')), claudeRuns($, 'show messages'), $.command.run(typed('hide band'))])
+  expect(store.get('places')).toEqual(['accent', 'messages', 'page', 'backdrop', 'pet'])
+})
+
+test('a damaged file from one copy holds back no other copy, and what was cleared stays cleared', async ($, on) => {
+  const store = engine(on)
+  const files = {
+    'peacock_damaged-1.json': { mtimeMs: 3, text: '{ "look:' },
+    'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ 'look:/work/notes-web': { color: '#c2372f' } }) },
+  }
+  copies(on, files)
+  await $.session.start(start)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#c2372f' })
+
+  await $.command.run(typed('clear'))
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // The damaged one is still tried again. Once it is read it brings what is new, and still not what was cleared.
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/notes-web': { color: '#1f8a4c' }, 'look:/work/other': { color: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
+  expect(store.get('brought')).toBe(true)
+})
+
+test('a damaged line from another session breaks no command and no board', async ($, on) => {
+  const store = engine(on)
+  store.set('session:x', { id: 'x', at: 999_999, status: 'idle' })
+  store.set('session:y', { id: 'y', at: 999_999, status: 'idle' })
+  // A newer version could save a status this one doesn't know: it reads as idle.
+  store.set('session:z', { id: 'z', at: 999_999, status: 'gone', name: 'z', color: '#123456', glyph: '●', root: '/z' })
+  store.set('session:good', { id: 'good', at: 999_999, status: 'busy', name: 'good', color: '#123456', glyph: '●', root: '/good' })
+  // Written before the computer's clock was set back: its session is gone, but it would never look old.
+  store.set('session:late', { id: 'late', at: 9_000_000_000_000, status: 'busy', name: 'late', color: '#123456', glyph: '●', root: '/late' })
+  await $.session.start(start)
+  expect((await $.command.run(typed('blue'))).text).toMatch(/notes-web is now blue/)
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await board.find({ type: 'Text', text: /^good$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^late$/ })).toBeUndefined()
+  expect((await board.findAll({ type: 'Text', text: /^(working|idle)$/ })).length).toBe(3)
+  await board.unmount()
+  expect(store.has('session:late')).toBe(false)
+})
+
+test('a damaged favorite is passed over, and the others still work', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { bad: 5, worse: { a: 1 }, junk: 'nope', good: '#123456' })
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  expect(await drawsIn(ui, '#123456')).toBe(true)
+  expect(await drawsIn(ui, COLORS.blue)).toBe(true)
+  await ui.unmount()
+  expect((await $.command.run(typed('favorite bad'))).text).toMatch(/No favorite named "bad". You have: good\./)
+  expect((await $.command.run(typed('favorites'))).text).not.toMatch(/bad|worse|junk/)
+  expect((await $.command.run(typed('favorite good'))).text).toMatch(/now uses "good" \(#123456\)/)
+  // Its name is free to save over, without a word about another session. One nobody named is left as it is.
+  expect((await $.command.run(typed('favorite save bad'))).text).toMatch(/Saved #123456 as "bad"/)
+  expect((await $.command.run(typed('favorite remove worse'))).text).toMatch(/No favorite named "worse"/)
+  expect(store.get('favorites')).toEqual({ bad: '#123456', worse: { a: 1 }, junk: 'nope', good: '#123456' })
+})
+
+test('a gray, black or white project gets gray tints, not red ones', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('show messages page'))
+  // How far a color is from gray: 0 is gray, 255 is as strong as it gets.
+  const tinge = (hex: string): number => {
+    const parts = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
+
+    return Math.max(...parts) - Math.min(...parts)
+  }
+  const bubbles = async (color: string): Promise<string[]> => {
+    await $.command.run(typed(color))
+    const { light, dark } = (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+
+    return [light['bg-user-message']!, dark['bg-user-message']!, light['text-user-message']!, dark['text-user-message']!]
+  }
+
+  // The last three are gray to the eye, one step off in a channel.
+  for (const color of ['#808080', '#000000', '#ffffff', '#818080', '#fffefe', '#010100']) {
+    for (const tint of await bubbles(color)) {
+      expect(tinge(tint), `${color} drew ${tint}`).toBeLessThanOrEqual(4)
+    }
+  }
+  // A real color keeps its tint as it was.
+  expect((await bubbles('blue')).slice(0, 2)).toEqual(['#d0ddf1', '#243c60'])
+})
+
+test('clear names everything it will forget, and clears a project that has only a pet or a backdrop', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // The question names the pet and the backdrop too, and a no keeps them all.
+  for (const args of ['blue', 'icon ★', 'backdrop bubbles bold', 'pet cat']) {
+    await $.command.run(typed(args))
+  }
+  const before = store.get(key)
+  const places = store.get('places')
+  saysYes = false
+  expect((await $.command.run(typed('clear'))).text).toBe('Nothing was cleared.')
+  expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its color, icon, backdrop and pet? It cannot be undone.')
+  expect(store.get(key)).toEqual(before)
+
+  // A yes forgets what it named. The places are shared by every project, so they stay.
+  saysYes = true
+  expect((await $.command.run(typed('clear'))).text).toMatch(/Everything you set for notes-web is forgotten/)
+  expect(store.has(key)).toBe(false)
+  expect(store.get('places')).toEqual(places)
+  expect(painted.at(-1)).toBeNull()
+
+  // Any one choice is enough to clear, and only that one is named.
+  const cases: [Record<string, unknown>, string][] = [
+    [{ color: '#2f6fd0' }, 'color'],
+    [{ glyph: '★' }, 'icon'],
+    [{ scene: 'bubbles', strength: 'soft' }, 'backdrop'],
+    [{ strength: 'bold' }, 'backdrop'],
+    [{ pet: 'cat' }, 'pet'],
+    // The cat was once a scene, and that is still saved beside the pet it became: it is no backdrop.
+    [{ scene: 'cat', strength: 'soft', pet: 'cat', petStrength: 'soft' }, 'pet'],
+  ]
+
+  for (const [saved, named] of cases) {
+    store.set(key, saved)
+    await $.command.run(typed('clear'))
+    expect(asks.at(-1)).toBe(`Forget everything you set for notes-web: its ${named}? It cannot be undone.`)
+    expect(store.has(key)).toBe(false)
+  }
+
+  // With nothing set, nothing is asked.
+  const asked = asks.length
+  expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+  expect(asks.length).toBe(asked)
+
+  // With automatic colors on, the question says what the project goes back to.
+  store.set('auto', true)
+  store.set(key, { pet: 'cat' })
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its pet? Its color and icon will be the automatic ones. It cannot be undone.')
+})
+
+test('clear deletes nothing when another session changed the project while the question was open', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    whileAsked = () => void store.set(key, { color: COLORS.blue, pet: 'dog' })
+    expect((await $.command.run(typed('clear'))).text).toMatch(/Nothing was cleared: .*changed while the question was open/)
+  } finally {
+    whileAsked = () => {}
+  }
+  expect(store.get(key)).toEqual({ color: COLORS.blue, pet: 'dog' })
+  // Asked again, it names the pet too.
+  expect((await $.command.run(typed('clear'))).text).toMatch(/is forgotten/)
+  expect(asks.at(-1)).toContain('its color and pet?')
+  expect(store.has(key)).toBe(false)
+
+  // Clear all names them too.
+  await $.command.run(typed('clear all'))
+  expect(asks.at(-1)).toMatch(/every color, icon, backdrop and pet/)
+})
+
+test('an emoji made of several joined ones is one icon', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+
+  for (const icon of ['👩‍💻', '👨‍👩‍👧', '🏴‍☠️', '1️⃣', '🧑🏽‍🚀', '❤️', '🇺🇸', '🚀', '★']) {
+    expect((await $.command.run(typed(`icon ${icon}`))).text, icon).toContain(`now shows ${icon}.`)
+    // It is read back from what was saved.
+    expect((await $.command.run(typed('status'))).text).toContain(`Icon: ${icon}`)
+  }
+  for (const many of ['abc', '🚀🚀🚀', '👩‍💻👩‍💻', `e${'\u0301'.repeat(40)}`]) {
+    expect((await $.command.run(typed(`icon ${many}`))).text, many).toMatch(/Give one character/)
+  }
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
+})
+
+test('while a project has no color, each reply about what shows opens with a line that says so', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const warns = /^\*\*⚠️ This project has no color, so some changes won't show until you set one\.\*\*/
+  const say = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const commands = ['', 'status', 'show', 'show messages page', 'hide page', 'backdrop bubbles', 'backdrop', 'backdrop strength bold', 'show backdrop', 'pet cat', 'icon ★', 'icon reset', 'auto off', 'resume']
+
+  for (const args of commands) {
+    const text = await say(args)
+    expect(text).toMatch(warns)
+    expect(text.split('⚠️').length).toBe(2)
+  }
+  // Clearing the color brings the line back at once.
+  await say('blue')
+  expect(await say('clear')).toMatch(warns)
+
+  // An answer that changed nothing, and the full help, don't carry it.
+  for (const args of ['help', 'shw', 'blue green', 'show nowhere', 'icon', 'backdrop nowhere']) {
+    expect(await say(args)).not.toMatch(/⚠️/)
+  }
+
+  // Paused, nothing shows with a color or without, so a color is not the advice.
+  expect(await say('pause')).not.toMatch(/⚠️/)
+  expect(await say('status')).not.toMatch(/⚠️/)
+  await say('resume')
+
+  // The same with every place off. Turning places on brings it back.
+  expect(await say('hide all')).not.toMatch(/⚠️/)
+  expect(await say('status')).not.toMatch(/⚠️/)
+  expect(await say('show all')).toMatch(warns)
+
+  // It goes with the first color, set or automatic.
+  expect(await say('auto on')).not.toMatch(/⚠️/)
+  await say('auto off')
+  for (const args of ['blue', ...commands]) {
+    expect(await say(args)).not.toMatch(/⚠️/)
+  }
+})
+
+test('the no color line is drawn above the status, on the desktop and in the terminal', async ($, on) => {
+  engine(on)
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
+  await $.session.start(start)
+
+  for (const args of ['status', 'show messages']) {
+    const text = (await $.command.run(typed(args))).text ?? ''
+    for (const surface of ['desktop', 'terminal'] as const) {
+      const ui = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args, text: `peacock: ${text}`, isErrored: false }, surface } as never)
+      expect(await ui.find({ type: 'Text', text: /^\*\*⚠️ This project has no color/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
+      await ui.unmount()
+    }
+  }
+})
+
+test('a hint never offers the command that was just refused', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text ?? '')?.[1]
+  expect(await hint('purpel please')).toBe('/peacock purple')
+  expect(await hint('sho messages')).toBe('/peacock show messages')
+})
+
+test('a color with other words asks which color was meant', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  const said = async (args: string) => (await $.command.run(typed(args))).text ?? ''
+  const one = (color: string) => `Did you mean /peacock ${color}? Type the color with no other words.`
+  const several = (list: string) => `A project has one color at a time. Did you mean ${list}?`
+
+  for (const [args, reply] of [
+    ['blue green', several('/peacock blue or /peacock green')],
+    ['color blue green', several('/peacock blue or /peacock green')],
+    ['BLUE,  green   and #808080', several('/peacock blue, /peacock green or /peacock #808080')],
+    ['red orange green teal blue pink', several('/peacock red, /peacock orange, /peacock green or /peacock teal')],
+    ['blue blue', one('blue')],
+    ['blue, please', one('blue')],
+    ['make it blue', one('blue')],
+    ['color light blue', one('blue')],
+    ['#808080 or so', one('#808080')],
+  ] as const) {
+    expect(await said(args)).toBe(reply)
+  }
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // A mistyped command still comes first, and with no color to name the reply is as before.
+  expect(await said('bakdrop blue')).toMatch(/Did you mean \/peacock backdrop blue\?/)
+  expect(await said('color zzzz zzzz')).toMatch(/doesn't know the color "zzzz zzzz"/)
+  expect(await said('blue')).toContain('is now blue')
+})
+
+test('a change that could not be saved does not stop the next one', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+
+  try {
+    refusesSaves = true
+    await $.command.run(typed('blue')).catch(() => undefined)
+    expect(store.has('look:/work/notes-web')).toBe(false)
+  } finally {
+    refusesSaves = false
+  }
+
+  expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green })
+})
+
+test('an icon in a project with no color shows without turning on a color', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  painted.length = 0
+  const said = (await $.command.run(typed('icon 🚀'))).text ?? ''
+  expect(said).toMatch(/now shows 🚀\./)
+  expect(said).toMatch(/Color: none set for this project · Icon: 🚀/)
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '🚀' })
+  // The app's theme is never touched.
+  expect(painted.every(one => one === null)).toBe(true)
+
+  // The band and the marker show the icon and the name, with no color, no dot and no hex value.
+  await $.command.run(typed('show beside outline messages'))
+  const BESIDE = { plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 40, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } } as never
+  for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, BESIDE]) {
+    const ui = await $.ui.mount(place)
+    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /●|#[0-9a-f]{6}/ })).toBeUndefined()
+    for (const one of [...(await ui.findAll({ type: 'Text' })), ...(await ui.findAll({ type: 'Box' }))]) {
+      expect(one.props.color).toBeUndefined()
+      expect(one.props.borderColor).toBeUndefined()
+    }
+    await ui.unmount()
+  }
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // On the board this session's row is filled with the app's own text color, so what is on it takes the opposite one.
+  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBe('inverseText')
+  expect(await board.find({ type: 'Text', text: '●' })).toBeUndefined()
+  await board.unmount()
+
+  // A color the person picks is what brings color, and the icon stays.
+  await $.command.run(typed('blue'))
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.blue)
+  await band.unmount()
+
+  // With automatic colors on, the project has its automatic color beside the chosen icon.
+  store.set('look:/work/notes-web', { glyph: '★' })
+  expect((await $.command.run(typed('auto on'))).text).toMatch(/Color: \w+ \(#[0-9a-f]{6}\) · Icon: ★/)
+})
+
+test('an icon that matches the automatic one still shows in every open session', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  // Another session picks the very icon this project would get by itself.
+  store.set('look:/work/notes-web', { glyph: autoLook('/work/notes-web').glyph })
+  await tick()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  await band.unmount()
+})
+
+test('what was set and cleared while a copy has a damaged file stays cleared once the file is repaired', async ($, on) => {
+  const store = engine(on)
+  const files = { 'peacock_damaged-1.json': { mtimeMs: 1, text: '' } }
+  copies(on, files)
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('clear'))
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/notes-web': { color: '#1f8a4c' }, favorites: { sea: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(store.get('favorites')).toEqual({ sea: '#0a7c74' })
+})
+
+test('junk in one copy\'s file does not take the place of a healthy choice from another', async ($, on) => {
+  const store = engine(on)
+  const healthy = { 'look:/work/notes-web': { color: '#1f8a4c' }, favorites: { sea: '#0a7c74' }, places: ['band'], auto: true }
+  copies(on, {
+    'peacock_new-1.json': { mtimeMs: 2, text: JSON.stringify({ 'look:/work/notes-web': null, favorites: 5, places: 'x', auto: 'yes' }) },
+    'peacock_old-2.json': { mtimeMs: 1, text: JSON.stringify(healthy) },
+  })
+  await $.session.start(start)
+  for (const [key, value] of Object.entries(healthy)) {
+    expect(store.get(key), key).toEqual(value)
+  }
+})
+
+test('deleting a favorite never deletes a color its question did not name', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { work: '#111111' })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+
+  try {
+    // Another session gives the name this project's own color while the question is open.
+    whileAsked = () => void store.set('favorites', { work: COLORS.blue })
+    expect((await $.command.run(typed('favorite remove work'))).text).toMatch(/Nothing was deleted/)
+  } finally {
+    whileAsked = () => {}
+  }
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue })
+})
+
+test('a scene picked at the same moment as a strength keeps the strength', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await Promise.all([$.command.run(typed('backdrop strength bold')), claudeRuns($, 'backdrop bubbles')])
+  expect(store.get('look:/work/notes-web')).toEqual({ scene: 'bubbles', strength: 'bold' })
+})
+
+test('the no color line follows the color as it is now', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('backdrop bubbles'))
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/⚠️[^]*now bold\./)
+  expect((await $.command.run(typed('status'))).text).toMatch(/⚠️[^]*Backdrop: bubbles, bold$/)
+  // Another session sets a color, then clears it, and this one hasn't checked in since.
+  store.set('look:/work/notes-web', { color: COLORS.blue })
+  expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/⚠️/)
+  store.set('look:/work/notes-web', { scene: 'bubbles' })
+  expect((await $.command.run(typed('show backdrop'))).text).toMatch(/⚠️/)
+})
+
+test('hide all turns every place off and show all turns every place on, in every project', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const every = ['accent', 'band', 'outline', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'beside']
+  await run('blue')
+  await run('show messages page')
+
+  // Every place goes off and nothing is drawn. The color stays, and the reply gives the way back to what was on.
+  const hid = await run('hide all')
+  expect(hid).toMatch(/Turned off every place, in every project, so nothing from Peacock for Claude shows now\. Your colors and other choices are kept\. \/peacock show accent band messages page turns on what was on\./)
+  expect(hid).toContain('Places on: none')
+  expect(store.get('places')).toEqual([])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect(painted.at(-1)).toBeNull()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
+  await band.unmount()
+
+  // The line the reply gives puts them back.
+  await run('show accent band messages page')
+  expect(store.get('places')).toEqual(['accent', 'band', 'messages', 'page'])
+
+  // A second hide all has nothing to put back, so it names the two places Peacock for Claude starts with.
+  await run('hide all')
+  expect(await run('hide all')).toMatch(/\/peacock show accent band turns on the two it starts with/)
+  expect(store.get('places')).toEqual([])
+
+  // Show all turns on every place, in the order they are listed. A project with no pet is told how to pick one.
+  const shown = await run('show ALL')
+  expect(shown).toMatch(/Turned on every place, in every project\. notes-web has no pet yet/)
+  expect(shown).toContain('Places off: none')
+  expect(store.get('places')).toEqual(every)
+  expect(painted.at(-1)).not.toBeNull()
+
+  // All beside another word changes nothing: it isn't known which was meant.
+  for (const words of ['hide all band', 'hide band all', 'show all all', 'hide everything', 'hide none']) {
+    expect(await run(words), words).toMatch(/Peacock can't color ".*Or \/peacock (show|hide) all for every place\./)
+    expect(store.get('places')).toEqual(every)
+  }
+
+  // Paused, neither changes anything, as with any place.
+  await run('pause')
+  expect(await run('hide all')).toMatch(/Peacock is paused/)
+  expect(store.get('places')).toEqual(every)
+  await run('resume')
+
+  // Claude can run it, and a change made at the same moment is kept after it.
+  expect(await claudeRuns($, 'hide all')).toMatch(/Turned off every place/)
+  await Promise.all([$.command.run(typed('hide all')), $.command.run(typed('show band'))])
+  expect(store.get('places')).toEqual(['band'])
+})
+
+test('show all in a project with no color says the backdrop needs one, and places never saved count as the first two', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // Nothing saved yet: what was on is the two places it starts with.
+  expect((await $.command.run(typed('hide all'))).text).toMatch(/\/peacock show accent band turns on what was on/)
+  expect(store.get('places')).toEqual([])
+  expect((await $.command.run(typed('show all'))).text).toMatch(/^\*\*⚠️ This project has no color/)
+})
+
+test('a session that starts in a temporary folder uses the project it moves to', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+
+  // The app moves the session, and the first thing sent is a command.
+  movedFrom = undefined
+  const first = (await $.command.run(typed('blue'))).text ?? ''
+  expect(first).toContain('notes-web is now blue')
+  expect(first).toMatch(/Color: blue/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect([...store.keys()].filter(key => key.includes('spare'))).toEqual([])
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.blue })
+})
+
+test('a session that moved shows its project when the first message is sent, with no command', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+  expect(store.get('session:s-1')).toMatchObject({ name: 'spare-jusJK2', isPlain: true })
+
+  movedFrom = undefined
+  await $.session.state({ status: 'working' } as never)
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
+})
+
+test('the board opened first in a session that moved lists it under its project', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+
+  movedFrom = undefined
+  await $.command.run(typed('board'))
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
+  expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
 })

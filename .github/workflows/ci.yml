@@ -66,7 +66,7 @@ jobs:
 
       - name: Validate the plugin
         if: steps.changes.outputs.code == 'true'
-        run: claude plugin validate .
+        run: claude plugin validate . --strict
 
       - name: Run the tests
         if: steps.changes.outputs.code == 'true'

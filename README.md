@@ -114,6 +114,8 @@ Nothing changes when you install Peacock for Claude: a project has no color unti
 
 Then `/peacock` lists everything else.
 
+Until the project has a color, only an icon or a pet you pick shows. Other changes, such as `/peacock show messages`, are saved but wait for a color, and a line at the top of each reply says so.
+
 ## Update
 
 Peacock for Claude does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
@@ -188,16 +190,18 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock favorite save <name>` | Saves the current color under a name, for use in any project. Asks before replacing a saved color |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
-| `/peacock favorites` | Lists your saved colors |
+| `/peacock favorites` | Lists your saved colors. `favorite` and `favorites` do the same, so `/peacock favorites save <name>` works too |
 | **Places** | |
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
+| `/peacock hide all` | Turns every place off, in every project. Your colors are kept, and the reply gives the command that turns back on what was on |
+| `/peacock show all` | Turns every place on |
 | **Backdrop** | |
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
-| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `aurora`, `bubbles` or `firefly`. [See them](#backdrop) |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `bubbles`, `firefly` or `snowflakes`. [See them](#backdrop) |
 | `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
-| `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
+| `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop bubbles bold` |
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
 | **Pet** | |
 | `/peacock pet` | Says which pet the project has, whether it shows, and the choices |
@@ -206,7 +210,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock pet <pet> <level>` | Both at once, such as `/peacock pet dog bold` |
 | `/peacock hide pet` | Hides the pet. `/peacock show pet` brings it back |
 | **Icon** | |
-| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
+| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it. In a project with no color, the icon shows in the app's own text color and no color is turned on |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
@@ -217,7 +221,7 @@ A command that changes something says what it did and then shows the status, the
 | **Turn off and undo** | |
 | `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
-| `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
+| `/peacock clear` | Forgets everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock for Claude has saved, in every project, and leaves Peacock for Claude paused. Asks first |
 
 ### Status
@@ -228,9 +232,11 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold. In each group, the sessions waiting on you come first, longest wait at the top.
+`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the row of the session you are in is filled with its color and says **(this session)**. In each group, the sessions waiting on you come first, longest wait at the top.
 
-At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. Needs you is orange, working is blue and idle is gray.
+Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
+
+At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. Needs you is orange, working is blue and idle is gray, except on the filled row, where every word is black or white.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
 
@@ -241,7 +247,7 @@ Name Peacock in your request, and Claude runs the command for you:
 | You say | Claude runs |
 | --- | --- |
 | "make Peacock teal with a rocket icon" | `/peacock color teal`, then `/peacock icon 🚀` |
-| "use the aurora backdrop in Peacock" | `/peacock backdrop aurora` |
+| "use the bubbles backdrop in Peacock" | `/peacock backdrop bubbles` |
 | "give me a Peacock dog" | `/peacock pet dog` |
 | "give me a Peacock red panda" | `/peacock pet redpanda` |
 | "what is set in Peacock right now?" | `/peacock status` |
@@ -261,7 +267,7 @@ Three ways back:
 | You want | Type | What is kept |
 | --- | --- | --- |
 | Claude's own look in every project | `/peacock pause` | Everything. `/peacock resume` brings it back |
-| This project back to the color and icon Peacock for Claude picks | `/peacock clear` | Your places and favorites, and every other project |
+| This project as if you had set nothing for it: no color, icon, backdrop or pet of its own | `/peacock clear` | Your places and favorites, and every other project |
 | A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Only whether you turned [asking Claude](#ask-claude) off |
 
 `/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock for Claude running.
@@ -300,7 +306,7 @@ With `/peacock auto on`, a project with no color chosen gets one of these automa
 
 ## Places
 
-A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`.
+A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`. `/peacock hide all` and `/peacock show all` change every place at once.
 
 | Place | What gets the color | Default |
 | --- | --- | --- |
@@ -336,15 +342,17 @@ Here is one session with every place on except `page`, in dark mode and light mo
 
 The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop app only: the terminal and VS Code have no backdrop, and the mobile app draws none of Peacock for Claude yet ([#8](https://github.com/johnpapa/peacock-claude/issues/8)).
 
-It is off to begin with. Pick a scene to turn it on:
+It is off to begin with, and a project shows none until you pick one for it. If you use `/peacock show backdrop` first, the reply names the choices. Pick a scene to turn it on:
 
 | Scene | What it is |
 | --- | --- |
-| `aurora` | Glowing arcs of light swaying across the top. The one you get if you turn the backdrop on without picking |
 | `bubbles` | Bubbles floating up, most of them beside the text |
 | `firefly` | A few fireflies with glowing tails, the boldest |
+| `snowflakes` | Snowflakes drifting down, most of them beside the text |
 
-![Mockups of the Claude desktop app with each backdrop, the cat and the dog, in teal at bold, light mode on the left and dark mode on the right: aurora, bubbles, firefly, a kitten sitting beside the message box, a Cavapoo puppy lying beside it, and the puppy under the aurora](docs/screenshots/backdrop-scenes.png)
+![Mockups of the Claude desktop app with two of the backdrops, the cat and the dog, in teal at bold, light mode on the left and dark mode on the right: bubbles, firefly, a kitten sitting beside the message box, and a Cavapoo puppy lying beside it](docs/screenshots/backdrop-scenes.png)
+
+![Mockups of the Claude desktop app with the snowflakes backdrop in teal at bold: light mode on the left, dark mode on the right](docs/screenshots/backdrop-snowflakes.png)
 
 `/peacock backdrop strength` sets how strong any scene draws: `soft` (the default), `medium` or `bold`. Each project keeps its own scene and strength. Every scene works in light mode and dark mode, and moves slowly; with reduced motion turned on, it stands still.
 
@@ -396,9 +404,9 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 - Colored words, such as links, headings and tool rows, take a lighter or darker shade of your color where it would be hard to read. See [How your color shows](#how-your-color-shows).
 - Everything draws in the desktop app. The terminal and VS Code draw a smaller set: the band with its colored outline, and the project's color in headings, the color dot and the icon. The terminal also draws the `messages` bar beside your messages, and `beside`. The backdrop, the pet and most other places show only in the desktop app.
 - The mobile app shows none of it yet: no band and no colors. Commands still run there, and their replies show as plain text.
-- In a thread of a Claude project, the band and the `beside` marker don't show, and Claude Code refuses a typed `/peacock`. Ask Claude in plain words instead, such as "make Peacock teal". The app draws the backdrop bigger than the thread and cuts off its sides. There, `firefly`, `bubbles` and the pets sit further in than in an ordinary session, so they stay in view. In a narrow thread, your text can pass in front of the pet. Messages forwarded from the project chat keep the app's own look. A cloud thread also starts with no color, because your choices are saved on the machine each session runs on. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
+- In a thread of a Claude project, the band and the `beside` marker don't show, and Claude Code refuses a typed `/peacock`. Ask Claude in plain words instead, such as "make Peacock teal". The app draws the backdrop bigger than the thread and cuts off its sides. There, `firefly`, `bubbles`, `snowflakes` and the pets sit further in than in an ordinary session, so they stay in view. In a narrow thread, your text can pass in front of the pet. Messages forwarded from the project chat keep the app's own look. A cloud thread also starts with no color, because your choices are saved on the machine each session runs on. ([#66](https://github.com/johnpapa/peacock-claude/issues/66))
 - Permission prompts keep the app's own look.
-- The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly` and `bubbles`, whose shapes sit mostly beside the text; closing the sidebar or widening the window brings them back. A pet doesn't blur: without room beside the message box it moves to the band, or on top of the message box when the band is off. A pet with no backdrop leaves the page as the app draws it, with no tint. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
+- The desktop app frosts its sidebar and the conversation, so a backdrop shows clearly only in the open space beside them. When the window has no room beside the conversation, the scene shows as a soft blur behind it. That matters most for `firefly`, `bubbles` and `snowflakes`, whose shapes sit mostly beside the text; closing the sidebar or widening the window brings them back. A pet doesn't blur: without room beside the message box it moves to the band, or on top of the message box when the band is off. A pet with no backdrop leaves the page as the app draws it, with no tint. `medium` and `bold` frost the panels less than the app does, so the scene shows through more; `soft` keeps the app's own frost, for the most readable text.
 - An open side panel, such as the one `/peacock board` uses, covers the right side of the window. The pet sits next to the message box while there is room for it there. With no room, because of a panel or a small window, a small one sits at the end of the band, or by itself on top of the message box when the band is off. `beside` may show only the icon until you close the panel.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
@@ -409,7 +417,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 ## Develop
 
 ```bash
-claude plugin validate .
+claude plugin validate . --strict
 ```
 
 ```bash
@@ -443,13 +451,14 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
+- **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 
 ## Privacy
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
-- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`).
+- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
 - **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for and when that status started. The line is removed when the session ends.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.

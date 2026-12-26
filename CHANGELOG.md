@@ -7,11 +7,39 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Added
 
 - The board and the band show how long each session has been working, idle or waiting on you. The time starts over when the status changes. On the board, the sessions that need you are sorted with the longest wait at the top, and working is now blue in both places. Thanks to [Neo95Cola on X](https://x.com/Neo95Cola) for the idea. ([#123](https://github.com/johnpapa/peacock-claude/issues/123))
+- **`snowflakes` backdrop:** snowflakes in the project's color, drifting slowly down beside the conversation. `/peacock backdrop snowflakes` turns it on. ([#151](https://github.com/johnpapa/peacock-claude/issues/151))
+- `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
+
+### Changed
+
+- The board fills the whole row of the session you are in with its color, and says "(this session)". It was only in bold, which was hard to spot. Under each name is the session's title, or when it started if it has no title yet, so you can tell two sessions in one project apart. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
+- The `aurora` backdrop is gone. `bubbles` and `firefly` stay. A project that used `aurora`, or `waves` before it, shows no backdrop until you pick one of those, and `/peacock backdrop aurora` says so. ([#149](https://github.com/johnpapa/peacock-claude/issues/149))
+- There is no default backdrop. A project shows none until you pick one for it, and `/peacock show backdrop` names the choices. It used to draw `aurora` in every project where you hadn't picked. ([#149](https://github.com/johnpapa/peacock-claude/issues/149))
+- `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- In a project with no color, replies and the status open with a bold line that says some changes won't show until you set one, and how. It used to say so only for the backdrop, so `/peacock show messages` looked as if it did nothing. The line goes away once the project has a color. ([#143](https://github.com/johnpapa/peacock-claude/issues/143))
+
+### Fixed
+
+- A new desktop app session uses your project from its first moment. For up to 15 seconds it could use a temporary folder the app starts sessions in, so a color, icon or other choice was saved there ("spare-jusJK2 is now blue"), nothing changed on screen, and the board listed the session under "off". ([#153](https://github.com/johnpapa/peacock-claude/pull/153))
+- A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock favorites save <name>` saves the color. With the plural, `save`, `remove` and a favorite's name were ignored and you got the list. `favorite` and `favorites` now do the same. ([#139](https://github.com/johnpapa/peacock-claude/issues/139))
+- Two changes made at the same moment, such as one you type and one Claude runs, are both kept. The later one used to save over the earlier. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock clear` deletes nothing if another session changed the project while its question was open. It used to delete the new choices too. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- A damaged session line no longer makes every command fail. The board leaves that line out, and drops a closed session whose line is dated in the future. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock clear` asks about everything it forgets. It named only the color and the icon, then deleted the project's backdrop and pet too. The question now lists what the project has, and a project with only a pet or a backdrop can be cleared: it used to say there was nothing to clear. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock blue green` asks whether you meant `/peacock blue` or `/peacock green`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Docs
 
+- The pull request checklist asks for screenshots or a recording of any UI change, in the pull request itself. ([#133](https://github.com/johnpapa/peacock-claude/issues/133))
 - The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. The Claude Code version you need, and how to update it, moved to its own Requirements section. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))
 - Every pull request has a checklist of what has to be done before it merges: code, tests, CI, security, performance, accessibility, docs and a try in the desktop app. ([#125](https://github.com/johnpapa/peacock-claude/issues/125))
+- CI and the README's Develop section validate with `--strict`, as `AGENTS.md` asks, so a validation warning now fails the check. ([#127](https://github.com/johnpapa/peacock-claude/issues/127))
 
 ## v0.6.1, 2026-12-23
 

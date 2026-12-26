@@ -6,9 +6,9 @@ import { COLORS, tone } from './identity'
 // the strength of the shapes switch with the app's mode inside the SVG itself.
 
 export const SCENES = {
-  aurora: 'soft bands of light drifting across the top',
   bubbles: 'a few bubbles floating up at the open sides',
   firefly: 'fireflies with glowing tails, the boldest',
+  snowflakes: 'snowflakes drifting down at the open sides',
 } as const
 
 export type Scene = keyof typeof SCENES
@@ -33,7 +33,8 @@ export const STRENGTHS = {
 
 export type Strength = keyof typeof STRENGTHS
 
-export const DEFAULT_SCENE: Scene = 'aurora'
+// Scenes there once were. A project that has one saved shows no backdrop until the person picks another.
+export const GONE_SCENES: readonly string[] = ['waves', 'aurora']
 export const DEFAULT_STRENGTH: Strength = 'soft'
 // A pet sits beside the text, not behind it, so it starts strong. At soft it looks faded.
 export const DEFAULT_PET_STRENGTH: Strength = 'bold'
@@ -61,7 +62,7 @@ export type Guest = { pet: Pet; strength: Strength }
 export type Drawn = { scenery?: Scenery; guest?: Guest; color: string }
 
 // The name the theme carries for it: letters, digits and dashes only, so the color goes without its #. At most 64 characters.
-// peacock-aurora-soft-0a7c74, peacock-dog-bold-0a7c74 or peacock-aurora-soft-dog-bold-0a7c74.
+// peacock-bubbles-soft-0a7c74, peacock-dog-bold-0a7c74 or peacock-bubbles-soft-dog-bold-0a7c74.
 export const sceneName = ({ scenery, guest, color }: Drawn): string =>
   ['peacock', ...(scenery === undefined ? [] : [scenery.scene, scenery.strength]), ...(guest === undefined ? [] : [guest.pet, guest.strength]), color.replace('#', '').toLowerCase()].join('-')
 
@@ -112,48 +113,6 @@ function bubbles(c: string, gain: number, isThread: boolean): { css: string; bod
   return { css, body }
 }
 
-function aurora(c: string, gain: number): { css: string; body: string } {
-  // Soft arcs of light across the sky, as an aurora: a bright, sharper lower edge, a glow fading upward, and faded
-  // ends, so nothing has a hard line. Each arc sways and leans in a few seconds, and its light swells and dims.
-  const o = pair(0.62, gain)
-  const css =
-    `.r{opacity:${o.light}}@media (prefers-color-scheme: dark){.r{opacity:${o.dark}}}` +
-    `.c1{animation:sway1 7s ease-in-out infinite alternate}.c2{animation:sway2 9s ease-in-out infinite alternate}.c3{animation:sway3 8s ease-in-out infinite alternate}` +
-    `.b1{animation:swell 3.5s ease-in-out infinite alternate}.b2{animation:swell 4.5s ease-in-out infinite alternate-reverse}.b3{animation:swell 4s ease-in-out infinite alternate}` +
-    `@keyframes sway1{from{transform:translate(-280px,20px) skewX(12deg)}to{transform:translate(280px,-30px) skewX(-12deg)}}` +
-    `@keyframes sway2{from{transform:translate(300px,-20px) skewX(-11deg)}to{transform:translate(-300px,30px) skewX(11deg)}}` +
-    `@keyframes sway3{from{transform:translate(-240px,-25px) skewX(-10deg)}to{transform:translate(260px,25px) skewX(10deg)}}` +
-    `@keyframes swell{from{opacity:0.35}to{opacity:1}}`
-  // An arc's lower edge is a curve from (x0, y0) bowing to (x1, y1); its upper edge follows it, h higher.
-  const curtain = (x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string => {
-    const mx = (x0 + x1) / 2
-    const my = (y0 + y1) / 2 + bow
-    const edge = (lift: number): string => `${x0} ${y0 - lift} Q ${mx} ${my - lift} ${x1} ${y1 - lift}`
-
-    return `M ${edge(0)} L ${x1} ${y1 - h} Q ${mx} ${my - h} ${x0} ${y0 - h} Z`
-  }
-  // Each arc twice: a tall, very soft glow, and a thin band along its lower edge that is brighter and less blurred.
-  const one = (n: number, x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string =>
-    `<g class="r c${n}"><g class="b${n}" mask="url(#ends)">` +
-    `<path d="${curtain(x0, y0, x1, y1, bow, h)}" fill="url(#glow)" filter="url(#soft)"/>` +
-    `<path d="${curtain(x0, y0, x1, y1, bow, 70)}" fill="url(#edge)" filter="url(#crisp)"/>` +
-    `</g></g>`
-  const body =
-    `<defs>` +
-    `<linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.45" stop-color="${c}" stop-opacity="0.55"/><stop offset="0.85" stop-color="${c}"/><stop offset="1" stop-color="${c}"/></linearGradient>` +
-    `<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0.2"/><stop offset="0.75" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.6"/></linearGradient>` +
-    `<linearGradient id="fadeEnds" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.22" stop-color="#fff"/><stop offset="0.78" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
-    `<mask id="ends" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeEnds)"/></mask>` +
-    `<filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>` +
-    `<filter id="crisp" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>` +
-    `</defs>` +
-    one(1, -200, 560, 1100, 230, 130, 380) +
-    one(2, 600, 170, 1800, 470, 120, 320) +
-    one(3, 250, 400, 1400, 360, -110, 260)
-
-  return { css, body }
-}
-
 // One firefly: glass wings, a dark body, and a tail lit in the project's color.
 const bug = (x: number, y: number, scale: number, turn: number, c: string, extra: string): string =>
   `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${scale})"${extra}>` +
@@ -187,6 +146,55 @@ function firefly(c: string, gain: number, isThread: boolean, hasPet: boolean): {
       : `<g class="ff">${bug(1440, low, 2.4, -18, c, '')}</g>` +
         `<g class="ff ff2 far" filter="url(#far)">${bug(260, 700, 1.4, 30, c, '')}</g>` +
         `<g class="ff ff3 far" filter="url(#far)">${bug(1500, 260, 1.2, -40, c, '')}</g>`)
+
+  return { css, body }
+}
+
+// A snowflake's six arms, reaching 10 from its middle, as one path: branches on a big one, none on a small one.
+const flake = (hasBranches: boolean): string =>
+  [0, 60, 120, 180, 240, 300]
+    .map(turn => {
+      const angle = (turn * Math.PI) / 180
+      const at = (x: number, y: number): string => `${Math.round((x * Math.cos(angle) - y * Math.sin(angle)) * 10) / 10} ${Math.round((x * Math.sin(angle) + y * Math.cos(angle)) * 10) / 10}`
+      const branches = hasBranches ? `M${at(-3, -9)}L${at(0, -6.4)}L${at(3, -9)}M${at(-2, -5.2)}L${at(0, -3.4)}L${at(2, -5.2)}` : ''
+
+      return `M0 0L${at(0, -10)}${branches}`
+    })
+    .join('')
+const FLAKE = { big: flake(true), small: flake(false) }
+
+function snowflakes(c: string, gain: number, isThread: boolean): { css: string; body: string } {
+  // Most at the open sides of the text, a few small ones in the middle. Each is x, y, size and seconds to fall: the
+  // big ones look nearer, so they fall faster. The y is where it is when the scene opens, and where it stays with
+  // reduced motion on.
+  const spots: [number, number, number, number][] = isThread ? [
+    [265, 130, 15, 44], [330, 330, 8, 62], [300, 520, 20, 36], [355, 690, 10, 56], [240, 850, 13, 48],
+    [1330, 70, 9, 58], [1305, 230, 19, 38], [1345, 420, 13, 47], [1250, 590, 8, 64], [1360, 760, 16, 42], [1275, 930, 10, 54],
+    [480, 180, 7, 66], [640, 620, 9, 60], [790, 340, 7, 68], [940, 800, 8, 63], [1100, 480, 7, 66],
+  ] : [
+    [60, 130, 15, 44], [130, 330, 8, 62], [95, 520, 20, 36], [160, 690, 10, 56], [30, 850, 13, 48],
+    [1580, 70, 9, 58], [1490, 230, 19, 38], [1530, 420, 13, 47], [1420, 590, 8, 64], [1560, 760, 16, 42], [1450, 930, 10, 54],
+    // Two in the gap between the list of sessions and the text.
+    [310, 450, 12, 50], [390, 790, 8, 60],
+    [480, 180, 7, 66], [790, 620, 8, 60], [1100, 380, 7, 68],
+  ]
+  const o = pair(0.42, gain)
+  const css =
+    `.s{fill:none;stroke:${c};stroke-linecap:round;stroke-linejoin:round;stroke-opacity:${o.light}}@media (prefers-color-scheme: dark){.s{stroke-opacity:${o.dark}}}` +
+    `.fall{animation:fall 40s linear infinite}@keyframes fall{from{transform:translateY(-40px)}to{transform:translateY(1040px)}}` +
+    `.drift{animation:drift 9s ease-in-out infinite alternate}@keyframes drift{from{transform:translateX(-16px) rotate(-35deg)}to{transform:translateX(16px) rotate(35deg)}}` +
+    `@media (prefers-reduced-motion: reduce){.fall,.drift{animation:none}}`
+  const body = spots
+    .map(([x, y, size, fall], n) => {
+      const isBig = size > 9
+      const start = num((-fall * (y + 40)) / 1080)
+
+      return (
+        `<g transform="translate(${x} 0)"><g class="fall" style="transform:translateY(${y}px);animation-duration:${fall}s;animation-delay:${start}s">` +
+        `<g class="drift" style="animation-delay:-${(n * 5) % 18}s"><path class="s" transform="scale(${size / 10})" stroke-width="${num(isBig ? 1.1 : 1.6)}" d="${isBig ? FLAKE.big : FLAKE.small}"/></g></g></g>`
+      )
+    })
+    .join('')
 
   return { css, body }
 }
@@ -422,7 +430,7 @@ function penguin(c: string, gain: number, isThread: boolean, spot: Spot, isAlone
   return pet(c, gain, isThread, spot, isAlone, css, body, '52 58 296 347', PET_WIDTH.penguin)
 }
 
-const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean) => { css: string; body: string }> = { aurora, bubbles, firefly }
+const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean) => { css: string; body: string }> = { bubbles, firefly, snowflakes }
 const PET = { cat, dog, penguin, redpanda }
 
 const made = new Map<string, string>()
