@@ -188,10 +188,11 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
   return toHex(hue, s * Math.min(1, chroma / GRAY_BELOW), l)
 }
 
-/** The places Peacock can show a project's color. Accent and band are on by default. */
+/** The places Peacock can show a project's color. Accent, band and icon are on by default. */
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
+  icon: 'the project\'s icon, wherever it shows: the band, the board and beside the prompt; when off, a dot in the project\'s color takes its place',
   outline: 'a border in the project\'s color around the band, the row above the prompt; it needs band on',
   messages: 'your own message bubbles in the chat',
   border: 'a border in the project\'s color around your own message bubbles',
@@ -205,7 +206,7 @@ export const PLACES = {
 
 export type Place = keyof typeof PLACES
 
-export const DEFAULT_PLACES: Place[] = ['accent', 'band']
+export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon']
 
 export const isPlace = (word: string): word is Place => own(PLACES, word)
 

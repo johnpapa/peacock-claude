@@ -312,6 +312,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | --- | --- | --- |
 | `accent` | Links, slash commands, switches and buttons | On |
 | `band` | The row above the message box: icon, project name, status and the color's hex value | On |
+| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, a dot in the project's color takes its place, and the icon you chose is kept | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
 | `messages` | Your own message bubbles in the chat. In the terminal, a bar in the color down the left of each message you send | Off |
 | `border` | A border around your own message bubbles | Off |
@@ -324,7 +325,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 
 Your choice of places is the same in every project.
 
-To begin with, only `accent` and `band` are on, so three things take the color:
+To begin with, only `accent`, `band` and `icon` are on, so three things take the color:
 
 - **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
 - **The slash command** in the chat (`/peacock`).
