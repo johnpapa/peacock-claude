@@ -10,7 +10,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **`snowflakes` backdrop:** snowflakes in the project's color, drifting slowly down beside the conversation. `/peacock backdrop snowflakes` turns it on. ([#151](https://github.com/johnpapa/peacock-claude/issues/151))
 - `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
 
-- `icon` is a place, on to begin with. `/peacock hide icon` hides the icons in every project: on the band, the board, the `beside` marker and in replies. A dot in the project's color takes the icon's place, and the icons you chose are kept. ([#154](https://github.com/johnpapa/peacock-claude/pull/154))
+- `icon` is a place, on to begin with. `/peacock hide icon` hides the icons in every project: on the band, the board, the `beside` marker and in replies. Nothing takes the icon's place: the project's name moves over and takes the color, so you can still tell projects apart. The icons you chose are kept. ([#154](https://github.com/johnpapa/peacock-claude/pull/154), [#157](https://github.com/johnpapa/peacock-claude/pull/157))
 
 ### Changed
 
