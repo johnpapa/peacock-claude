@@ -292,14 +292,18 @@ async function pressNudge($: EngineInterface, key: string, press: number | 'open
 const called = new Map<string, number | 'settled'>()
 // How long a pet calls out for. Its movement ends a little sooner, so the change to the resting pet isn't seen.
 const CALL_MS = 4_000
-const call = (pet: Parameters<typeof petCallSvg>[0], color: string) => petCallSvg(pet, 'bold', color)
+const call = (pet: Parameters<typeof petCallSvg>[0], color: string) => petCallSvg(pet, 'bold', color, ICON_WIDTH / ICON_HEIGHT)
 
 // The room kept at a card's left edge for its arrow, in cells.
 const ARROW_ROOM = 4
+// The place every card's pet or dot is drawn in, in points, so the names after it line up whatever the pet.
+const ICON_WIDTH = 34
+const ICON_HEIGHT = 26
+const dotSvg = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}"><circle cx="${ICON_WIDTH / 2}" cy="${ICON_HEIGHT / 2}" r="5" fill="${color}"/></svg>`
 // Which card the person opened, by its key. Not set, the first one is open. Null, they closed them all.
 let openedNudge: string | null | undefined
 // How many cards are drawn at once. The rest are a count, so a busy day can't push the message box off the window.
-const MAX_NUDGES = 5
+const MAX_NUDGES = 3
 
 // The one that is open among those on show, if any.
 const openNudge = (shown: readonly Ask[]): Ask | undefined => (shown.length < 2 ? shown[0] : openedNudge === null ? undefined : (shown.find(ask => ask.key === openedNudge) ?? shown[0]))
@@ -340,33 +344,40 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     const where = canOpenAny && ask.appId !== undefined ? 'open it to answer' : 'answer it in its own session'
 
     return (
-      <Box flexDirection="column" gap="sm" borderStyle="round" {...(ask.color === undefined ? {} : { borderColor: ask.color })} paddingX={1}>
-        {/* Who waits and for what, on one line, with what can always be done at its right end. */}
-        <Box gap="sm" alignItems="flex-start">
+      // A card is a filled row with a bar in its project's color down its left edge. The band below it keeps its own
+      // look, so what can be hidden with a press never reads as the band.
+      <Box flexDirection="row" gap={1} backgroundColor="userMessageBackground">
+        <Box width={1} flexShrink={0} {...(ask.color === undefined ? { backgroundColor: 'promptBorder' } : { backgroundColor: ask.color })} />
+        <Box flexDirection="column" gap="sm" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
+        {/* Who waits and for what, with what can always be done at its right end. In a narrow window that drops to a line of its own. */}
+        <Box gap="sm" alignItems="flex-start" flexWrap="wrap">
           {/* The arrow that opens and closes a card is at the far left, where lists have it, apart from what acts on the session. */}
           {/* Every card in a stack keeps the arrow's place, also one with nothing to open, so the pets and names line up. */}
           {shown.length > 1 && (
             <Box width={ARROW_ROOM} flexShrink={0} justifyContent="center">
-              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▾' : '▸'} plain dimColor onPress={() => pressNudge($, ask.key, 'more')} />}
+              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▼' : '▶\uFE0E'} plain onPress={() => pressNudge($, ask.key, 'more')} />}
             </Box>
           )}
           {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
           {pet !== undefined && Svg !== undefined ? (
             calls ? (
-              <Svg source={call(pet, ask.color ?? PLAIN_PET).source} alt={`A small ${petLabel(pet)} that says psst`} height={26} width={Math.round(26 * call(pet, ask.color ?? PLAIN_PET).ratio)} />
+              <Svg source={call(pet, ask.color ?? PLAIN_PET).source} alt={`A small ${petLabel(pet)} that says psst`} height={ICON_HEIGHT} width={Math.round(ICON_HEIGHT * call(pet, ask.color ?? PLAIN_PET).ratio)} />
             ) : (
-              <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} />
+              <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={ICON_HEIGHT} width={ICON_WIDTH} />
             )
           ) : ask.color !== undefined && icons ? (
-            <Text color={ask.color}>●</Text>
+            Svg !== undefined ? (
+              <Svg source={dotSvg(ask.color)} alt="A dot in the project's color" height={ICON_HEIGHT} width={ICON_WIDTH} />
+            ) : (
+              <Text color={ask.color}>●</Text>
+            )
           ) : null}
-          <Box gap="sm" flexShrink={1} minWidth={0} flexWrap="wrap">
+          <Box gap="sm" flexGrow={1} flexShrink={1} minWidth={18} flexWrap="wrap">
             <Text bold>{ask.name}</Text>
             {ask.title !== undefined && <Text dimColor>{ask.title}</Text>}
             <Text>{says(ask)}</Text>
             {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
           </Box>
-          <Box flexGrow={1} />
           <Box gap="sm" flexShrink={0}>
             {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
             <Button key={`peacock-nudge-hide-${at}`} label="Hide" dimColor onPress={() => pressNudge($, ask.key, 'hide')} />
@@ -383,6 +394,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
         {isOpen && question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
         {isOpen && question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
+        </Box>
       </Box>
     )
   }
@@ -1781,7 +1793,14 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'peacock' }, ($, e) => runPeacock($, e.args))
+  on('command.run', { command: 'peacock' }, async ($, e) => {
+    // A command is the person writing here too. The app doesn't send it as a message, so it is counted here.
+    if (!(await read($, spoken))) {
+      await update($, spoken, () => true)
+    }
+
+    return runPeacock($, e.args)
+  })
 
   // Claude's calls run one at a time: two changes made at once would each save over the other.
   let last: Promise<unknown> = Promise.resolve()

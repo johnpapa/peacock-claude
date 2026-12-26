@@ -2159,8 +2159,8 @@ test('showing nudges by name turns session activity on and says so, and showing 
 test('a nudge never shows what it should not: a new session, this session, a stale or damaged line, a paused mod', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
-  await $.command.run(typed('green'))
-  await $.command.run(typed('show nudges'))
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  store.set('details', true)
   const row = { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } }
   const shows = async (): Promise<boolean> => {
     await tick()
@@ -2173,7 +2173,8 @@ test('a nudge never shows what it should not: a new session, this session, a sta
   store.set('session:s-2', row)
   // A session the person hasn't written in yet stays as the app drew it.
   expect(await shows()).toBe(false)
-  await $.prompt.submit({ text: 'hello' } as never)
+  // A command is writing in it too: the app doesn't send one as a message, so a session used only for commands counts.
+  await $.command.run(typed('status'))
   expect(await shows()).toBe(true)
   // Its session stopped checking in: left by a crash.
   store.set('session:s-2', { ...row, at: clock - 61_000 })
@@ -2221,9 +2222,10 @@ test('a nudge says what a session waits for, and only a question with one pick g
     const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
     const texts = await nudgeTexts(band)
     const buttons = (await band.findAll({ type: 'Button' })).map(node => node.props.label)
+    const dots = (await band.findAll({ type: 'Svg' })).filter(node => String(node.props.alt).startsWith('A dot')).length
     await band.unmount()
 
-    return { texts, buttons }
+    return { texts, buttons, dots }
   }
   // Permission is asked for there, never given from here: nothing but Hide.
   let seen = await card({ text: 'Asks to run a command: install the test packages' })
@@ -2257,12 +2259,12 @@ test('a nudge says what a session waits for, and only a question with one pick g
   expect(seen.texts).toContain('It asks 2 more after this, so answer it in its own session.')
   // A project with no color has no border color and no dot. One with a color has a dot, unless icons are hidden.
   seen = await card({ text: 'Asks: Which?', question: simulator }, { isPlain: true })
-  expect(seen.texts).not.toContain('●')
+  expect(seen.dots).toBe(0)
   seen = await card({ text: 'Asks: Which?', question: simulator })
-  expect(seen.texts).toContain('●')
+  expect(seen.dots).toBe(1)
   await $.command.run(typed('hide icon'))
   seen = await card({ text: 'Asks: Which?', question: simulator })
-  expect(seen.texts).not.toContain('●')
+  expect(seen.dots).toBe(0)
   // Very long, with control characters: cut and cleaned by the time it is drawn.
   seen = await card({ text: 'Asks: x', question: { id: 'q', text: `Deploy${' now'.repeat(400)}\u001b[31m`, options: [`A${'b'.repeat(500)}`, ' ', 'Ok'], canAnswer: true } })
   expect(seen.texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
@@ -2287,7 +2289,7 @@ test('several waiting sessions are a card each in its own color, one open at a t
       names: texts.filter(text => names.includes(text)),
       texts,
       buttons: (await band.findAll({ type: 'Button' })).map(node => node.props.label),
-      borders: (await band.findAll({ type: 'Box' })).filter(node => node.props.borderStyle === 'round').map(node => node.props.borderColor),
+      borders: (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 1 && node.props.flexShrink === 0).map(node => node.props.backgroundColor),
     }
     await band.unmount()
 
@@ -2305,18 +2307,18 @@ test('several waiting sessions are a card each in its own color, one open at a t
   expect(new Set(seen.borders.slice(0, 3)).size).toBe(3)
   // The first is open. One that has nothing more to say has no More.
   expect(seen.texts).toContain('To edit cart.ts')
-  expect(seen.buttons).toEqual(['▾', 'Hide', '▸', 'Hide', 'Hide'])
+  expect(seen.buttons).toEqual(['▼', 'Hide', '▶\uFE0E', 'Hide', 'Hide'])
   // More on another opens that one and closes the first, so only one is ever open.
   await press('peacock-nudge-more-1')
   seen = await look()
   expect(seen.texts).not.toContain('To edit cart.ts')
   expect(seen.texts).toContain('Which simulator should I use?')
-  expect(seen.buttons).toEqual(['▸', 'Hide', '▾', 'Hide', 'iPhone 16', 'iPad Air', 'Hide'])
+  expect(seen.buttons).toEqual(['▶\uFE0E', 'Hide', '▼', 'Hide', 'iPhone 16', 'iPad Air', 'Hide'])
   // Less closes it, and then none is open. It stays that way at later looks.
   await press('peacock-nudge-more-1')
   await tick()
   seen = await look()
-  expect(seen.buttons).toEqual(['▸', 'Hide', '▸', 'Hide', 'Hide'])
+  expect(seen.buttons).toEqual(['▶\uFE0E', 'Hide', '▶\uFE0E', 'Hide', 'Hide'])
   expect(seen.names).toEqual(['shop', 'web', 'api'])
   // An answer from the second card goes to that session and no other.
   await press('peacock-nudge-more-1')
@@ -2344,13 +2346,13 @@ test('several waiting sessions are a card each in its own color, one open at a t
   store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 999_000, doing: { text: 'Asks to edit cart.ts' } })
   await tick()
   expect((await look()).names).toEqual(['shop'])
-  // A crowd: five cards at most, and the rest are a count.
-  for (let at = 0; at < 6; at++) {
+  // A crowd: three cards at most, and the rest are a count.
+  for (let at = 0; at < 4; at++) {
     store.set(`session:c-${at}`, { ...asking, id: `c-${at}`, name: `crowd-${at}`, since: 100_000 + at, doing: { text: 'Asks to edit a.ts' } })
   }
   await tick()
   seen = await look()
-  expect(seen.borders.filter(color => color !== undefined)).toHaveLength(5)
+  expect(seen.borders).toHaveLength(3)
   expect(seen.texts).toContain('2 more sessions are waiting. Hide a card to see the next.')
   expect(seen.names).toEqual([])
   await press('peacock-nudge-hide-0')
@@ -2413,7 +2415,7 @@ test('a nudge\'s pet calls out once when its card is first drawn, then rests, an
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const rooms = (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 4 && node.props.flexShrink === 0)
   expect(rooms).toHaveLength(2)
-  expect((await band.findAll({ type: 'Button' })).map(node => node.props.label).filter(label => label === '▾' || label === '▸')).toHaveLength(1)
+  expect((await band.findAll({ type: 'Button' })).map(node => node.props.label).filter(label => label === '▼' || label === '▶\uFE0E')).toHaveLength(1)
   await band.unmount()
 })
 
