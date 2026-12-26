@@ -668,6 +668,12 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   const value = rest.join(' ')
   // Asked afresh, not remembered: the desktop app starts a session in a temporary folder and moves it to the project.
   const current = await resolveLook($)
+
+  // It moved since the last check-in, so everything drawn is for the old folder: the board would list it there.
+  if ((await read($, look))?.root !== current.root) {
+    await apply($)
+    await $.ui.invalidate('ui.render')
+  }
   const key = `look:${current.root}`
   // The folder's name as it is written in a reply.
   const project = inReply(current.name)

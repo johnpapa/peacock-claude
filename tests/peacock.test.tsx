@@ -2301,3 +2301,15 @@ test('a session that moved shows its project when the first message is sent, wit
   await $.session.state({ status: 'working' } as never)
   expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
 })
+
+test('the board opened first in a session that moved lists it under its project', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+
+  movedFrom = undefined
+  await $.command.run(typed('board'))
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
+  expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
+})
