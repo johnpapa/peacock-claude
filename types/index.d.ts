@@ -20,11 +20,23 @@ export type Look = {
 /** One session's line on the board, kept in the store so other sessions read it. */
 export type Row = Look & Status & { id: string; at: number }
 
+/** What came of the last press of a row's open button. In memory only: never saved. */
+export type Opened = {
+  /** The row's session. */
+  id: string
+  /** Counts the presses, so a slow answer can't replace a later one's. */
+  press: number
+  at: number
+  state: 'opening' | 'opened' | 'failed'
+  text: string
+}
+
 declare module 'claude-code' {
   interface PluginState {
     peacock: {
       look: Shaped<Look | null>
       status: Shaped<Status>
+      opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>

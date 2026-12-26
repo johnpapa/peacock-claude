@@ -5,6 +5,7 @@ import type { Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
+import { appIdOf, canOpen, openBeside, readOpened } from './open'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
@@ -336,8 +337,8 @@ const TITLE_MAX = 80
 // What tells two sessions in one project apart: each one's title, or when it started if it has none yet. Claude Code
 // keeps a small file for each open session. The docs don't describe it, so anything unexpected means no label. The
 // board reads them as it draws, and nothing here is saved.
-async function readLabels($: EngineInterface): Promise<Map<string, string>> {
-  const labels = new Map<string, string>()
+async function readLabels($: EngineInterface): Promise<Map<string, { label: string; appId?: string }>> {
+  const labels = new Map<string, { label: string; appId?: string }>()
   const config = await configFolder($)
 
   if (config === undefined) {
@@ -351,7 +352,7 @@ async function readLabels($: EngineInterface): Promise<Map<string, string>> {
       continue
     }
     try {
-      const { sessionId: id, name, nameSource, startedAt } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
+      const { sessionId: id, name, nameSource, startedAt, hostSessionId } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
 
       // A session that crashed leaves its file behind, so one that was resumed can have two. The later start is the live one.
       if (typeof id !== 'string' || typeof startedAt !== 'number' || Number.isNaN(new Date(startedAt).getTime()) || startedAt < (newest.get(id) ?? -Infinity)) {
@@ -362,7 +363,8 @@ async function readLabels($: EngineInterface): Promise<Map<string, string>> {
       const start = new Date(startedAt)
       const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
       newest.set(id, startedAt)
-      labels.set(id, title || `started ${started}`)
+      // The desktop app's id for the session, which opening it takes. A session in a terminal has none.
+      labels.set(id, { label: title || `started ${started}`, appId: appIdOf(hostSessionId) })
     } catch {
       // A file cut short while it is being written. The next draw reads it whole.
     }
@@ -1544,7 +1546,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const list = await read($, rows)
     const now = await read($, checkedAt)
     const paused = await isOff($)
@@ -1554,6 +1556,8 @@ export const register: Register = on => {
     const lit = list.filter(row => !isBare(row))
     const plain = list.filter(isBare)
     const labels = await readLabels($)
+    const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && (await canOpen($))
+    const lastOpened = canOpenRows ? await readOpened($) : null
     const line = (row: Row) => {
       // The session the board is open in is filled across, like the selected row of a list, and says so in words for when
       // the color can't be seen. Black or white goes on top, whichever reads better. With no color set, the fill is the
@@ -1564,7 +1568,7 @@ export const register: Register = on => {
       // The status and its time: no color of their own, and on the fill the same ink as the rest.
       const said = isHere ? quiet : statusLook(row)
       const lasted = elapsedText(row.since, now)
-      const label = labels.get(row.id)
+      const { label, appId } = labels.get(row.id) ?? {}
 
       return (
         <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
@@ -1599,9 +1603,22 @@ export const register: Register = on => {
               </Box>
             </Box>
             {label !== undefined && (
-              <Text {...quiet} wrap="truncate-end">
-                {label}
-              </Text>
+              <Box flexDirection="column">
+                {/* The button is on the title's line, at the right, so it adds no line and the title gives way to it. */}
+                <Box gap="sm" justifyContent="space-between" alignItems="center">
+                  <Box flexShrink={1} minWidth={0}>
+                    <Text {...quiet} wrap="truncate-end">
+                      {label}
+                    </Text>
+                  </Box>
+                  {canOpenRows && !isHere && appId !== undefined && (
+                    <Box flexShrink={0}>
+                      <Button key={`open-${row.id}`} label="Open →" dimColor onPress={() => openBeside($, row.id, appId, row.name)} />
+                    </Box>
+                  )}
+                </Box>
+                {lastOpened?.id === row.id && <Text>{lastOpened.text}</Text>}
+              </Box>
             )}
           </Box>
         </Box>

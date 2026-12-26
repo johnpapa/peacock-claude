@@ -234,6 +234,8 @@ A command that changes something says what it did and then shows the status, the
 
 `/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the row of the session you are in is filled with its color and says **(this session)**. In each group, the sessions waiting on you come first, longest wait at the top.
 
+In the desktop app, press **Open →** on a row to open that session in a pane beside this one. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
+
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
 At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. In a narrow panel, the status and its time move below the name. They have no colors of their own, so the only colors on the board are your projects'.
@@ -413,7 +415,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
 - The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status and time can be that far behind, and a session that stops checking in drops off after a minute.
 - Peacock for Claude can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
-- A row on the board can't switch you to that session.
+- The board can open another session beside the one you are in, only in the desktop app. It can't switch you over to it, and a session running in a terminal has no **Open →** button.
 
 ## Develop
 
@@ -454,6 +456,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
 - **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
+- **Opening a session.** When you press **Open →** on the board, and only then, it asks the desktop app to show that session, through the app's own tool for it. The app's id for the session comes from the same small files as its title.
 
 ## Privacy
 
