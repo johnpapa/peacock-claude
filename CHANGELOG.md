@@ -12,6 +12,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
+- A session waiting on you says "needs your input" or "needs your permission". It used to say "needs you: input needed" and "needs you: permission prompt". ([#123](https://github.com/johnpapa/peacock-claude/issues/123))
 - The board fills the whole row of the session you are in with its color, and says "(this session)". It was only in bold, which was hard to spot. Under each name is the session's title, or when it started if it has no title yet, so you can tell two sessions in one project apart. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
 - The `aurora` backdrop is gone. `bubbles` and `firefly` stay. A project that used `aurora`, or `waves` before it, shows no backdrop until you pick one of those, and `/peacock backdrop aurora` says so. ([#149](https://github.com/johnpapa/peacock-claude/issues/149))
 - There is no default backdrop. A project shows none until you pick one for it, and `/peacock show backdrop` names the choices. It used to draw `aurora` in every project where you hadn't picked. ([#149](https://github.com/johnpapa/peacock-claude/issues/149))
