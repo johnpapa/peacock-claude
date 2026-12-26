@@ -87,7 +87,7 @@ declare module 'claude-code' {
       opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
       openList: Shaped<string>
-      /** Whether the board shows the sessions that run outside the desktop app. Closed to begin with, and never saved. */
+      /** Whether the board shows the sessions that run in other apps. Closed to begin with, and never saved. */
       isElsewhereOpen: Shaped<boolean>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>

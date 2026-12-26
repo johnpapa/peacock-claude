@@ -619,14 +619,20 @@ type Listed = {
   /** The desktop app's id for it, which opening it takes. A session in a terminal has none. */
   appId?: string
   /** Where it runs. */
-  where?: string
+  where: string
   /** What the board needs to list it when it doesn't check in. Missing when the file doesn't say, or a script runs it. */
   open?: Status & { cwd: string }
 }
 
-// Where a session runs, in the words the board uses. A place this version doesn't know goes unsaid.
+// Where a session runs, in the words the board uses. The docs don't list these values, so one that isn't here still gets a name.
 const DESKTOP = 'Desktop app'
-const whereOf = (kind: unknown, entrypoint: unknown): string | undefined => (kind === 'bg' || kind === 'background' ? 'Background' : entrypoint === 'cli' ? 'Terminal' : entrypoint === 'claude-vscode' ? 'VS Code' : entrypoint === 'claude-desktop' ? DESKTOP : undefined)
+const TERMINAL = 'Terminal'
+const APPS = new Map<unknown, string>([
+  ['cli', TERMINAL],
+  ['claude-vscode', 'VS Code'],
+  ['claude-desktop', DESKTOP],
+])
+const whereOf = (kind: unknown, entrypoint: unknown): string => (kind === 'bg' || kind === 'background' ? 'Background' : (APPS.get(entrypoint) ?? 'Another app'))
 
 const STATUSES: readonly unknown[] = ['waiting', 'busy', 'idle']
 const WHY_MAX = 40
@@ -665,7 +671,8 @@ async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
       found.set(id, {
         label: title || `started ${started}`,
         appId: appIdOf(hostSessionId),
-        where: whereOf(kind, entrypoint),
+        // What the desktop app can open is the desktop app's, however it was started.
+        where: appIdOf(hostSessionId) === undefined ? whereOf(kind, entrypoint) : DESKTOP,
         ...(isKnown && {
           open: {
             cwd,
@@ -2123,12 +2130,13 @@ export const register: Register = on => {
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && (await canOpen($))
     const lastOpened = canOpenRows ? await readOpened($) : null
-    // In the desktop app, the sessions that run somewhere else can't be opened from here, so they wait in a part of their own.
-    const hereWhere = labels.get(sessionId)?.where ?? (e.surface === 'desktop' ? DESKTOP : undefined)
+    // The groups hold the sessions of the app this board is in. The rest can't be opened from here, so they have a part of
+    // their own, below. One that Claude Code doesn't list stays in the groups, because nothing says where it runs.
+    const hereWhere = labels.get(sessionId)?.where ?? (e.surface === 'terminal' ? TERMINAL : DESKTOP)
     const isElsewhere = (row: Row): boolean => {
       const where = labels.get(row.id)?.where
 
-      return e.surface === 'desktop' && row.id !== sessionId && where !== undefined && where !== DESKTOP
+      return where !== undefined && where !== hereWhere
     }
     const elsewhere = list.filter(isElsewhere)
     const waitsElsewhere = elsewhere.filter(row => row.status === 'waiting').length
@@ -2178,8 +2186,8 @@ export const register: Register = on => {
                   times line up at the right edge. */}
               <Box gap="sm" flexGrow={1} justifyContent="space-between">
                 {/* The group's name says working or idle. What a waiting session needs is said here, unless its activity
-                    below says it better. The part for other places has no such groups. The empty box keeps the time at the right. */}
-                <Box flexShrink={1}>{(isElsewhere(row) || (row.status === 'waiting' && row.doing === undefined)) && <Text {...said}>{statusText(row)}</Text>}</Box>
+                    below says it better. The part for other apps has no such groups, so there it is said. The empty box keeps the time at the right. */}
+                <Box flexShrink={1}>{(row.status === 'waiting' ? row.doing === undefined : isElsewhere(row)) && <Text {...said}>{statusText(row)}</Text>}</Box>
                 {lasted !== undefined && (
                   <Box flexShrink={0}>
                     <Text {...said} tabular>
@@ -2221,8 +2229,8 @@ export const register: Register = on => {
                   <Button key={`open-${row.id}`} label="Open →" dimColor onPress={() => openBeside($, row.id, appId, row.name)} />
                 </Box>
               )}
-              {/* The app can't open this one, so where to find it stands in the button's place, as plain words. */}
-              {!isHere && appId === undefined && where !== undefined && where !== hereWhere && (
+              {/* This one can't be opened from here, so where to find it stands in the button's place, as plain words. */}
+              {isElsewhere(row) && (
                 <Box flexShrink={0}>
                   <Text dimColor>{where}</Text>
                 </Box>
@@ -2287,13 +2295,13 @@ export const register: Register = on => {
         {group('Idle', 2)}
         {elsewhere.length > 0 && (
           <Box flexDirection="column" gap="sm">
-            <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
-              {/* Closed, it still says that one of them waits, so none waits unseen. */}
+            {/* The same arrow as on a nudge's card. Closed, the line still says when one of them waits, so none waits unseen. */}
+            <Box gap="sm" alignItems="center">
+              <Button key="board-elsewhere" label={isOpen ? '▾' : '▸'} plain dimColor onPress={() => update($, isElsewhereOpen, now => !now)} />
               <Text>
-                <Text dimColor>{`Outside the desktop app: ${elsewhere.length}`}</Text>
+                <Text dimColor>{`In other apps (${elsewhere.length})`}</Text>
                 {waitsElsewhere > 0 && ` · ${waitsElsewhere} ${waitsElsewhere === 1 ? 'needs' : 'need'} you`}
               </Text>
-              <Button key="board-elsewhere" label={isOpen ? 'Hide' : 'Show'} onPress={() => update($, isElsewhereOpen, now => !now)} />
             </Box>
             {isOpen && elsewhere.map(line)}
           </Box>
