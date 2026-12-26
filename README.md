@@ -324,7 +324,7 @@ With `/peacock auto on`, a project with no color chosen gets one of these automa
 
 ## Places
 
-A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`. `/peacock hide all` and `/peacock show all` change every place at once.
+A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`. A place works in the singular or the plural, so `message` is `messages` and `icons` is `icon`. `/peacock hide all` and `/peacock show all` change every place at once.
 
 | Place | What gets the color | Default |
 | --- | --- | --- |

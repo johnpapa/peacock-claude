@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor, statusText } from '../hooks/identity'
+import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
@@ -2211,6 +2211,9 @@ test('the prompt box offers the pets and their strengths', async ($, on) => {
   expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'penguin', 'redpanda', 'strength', 'off'])
   expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
   expect(await offer('/peacock backdrop ')).toEqual(['bubbles', 'firefly', 'snowflakes', 'strength', 'off'])
+  // The plural is offered the same.
+  expect(await offer('/peacock pets re')).toEqual(await offer('/peacock pet re'))
+  expect(await offer('/peacock pets re')).toContain('redpanda')
 })
 
 test('a favorite saved in another session while a question is open is not lost', async ($, on) => {
@@ -3199,6 +3202,37 @@ test('a list of places saved before icon was one keeps its icons until they are 
   }
 })
 
+test('every place works in the singular and the plural, and so do the commands named like one', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  await run('blue')
+  for (const place of Object.keys(PLACES)) {
+    const other = place.endsWith('s') ? place.slice(0, -1) : `${place}s`
+    for (const word of [place, other, other.toUpperCase()]) {
+      await run('hide all')
+      expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
+      expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
+    }
+  }
+  // Both forms at once are one place, and beside a wrong word nothing changes.
+  expect(await run('show icons icon message messages')).toContain('Turned on icon, messages.')
+  const places = store.get('places')
+  expect(await run('hide icons sidebars')).toMatch(/can't color "sidebars"/)
+  expect(store.get('places')).toEqual(places)
+
+  expect(await run('icons 🚀')).toMatch(/now shows 🚀/)
+  expect(await run('icons reset')).toMatch(/automatic icon again/)
+  expect(await run('pets cat')).toMatch(/has a pet cat/)
+  expect(await run('backdrops bubbles')).toMatch(/has the bubbles backdrop/)
+
+  // Not a place: a double plural, a lone s, nothing, a built-in name, and a place that is no command.
+  for (const word of ['iconss', 's', '', 'constructors', 'favorites']) {
+    expect(placeOf(word), word).toBeUndefined()
+  }
+  expect(await run('bands')).toMatch(/doesn't know "bands"/)
+})
+
 test('icon is listed, offered and covered by all like any other place', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
@@ -3212,7 +3246,6 @@ test('icon is listed, offered and covered by all like any other place', async ($
   expect(await run('status')).toContain('Places off: none')
   await run('hide all')
   expect(await run('status')).toContain('Places on: none')
-  expect(await run('hide icons')).toMatch(/Did you mean \/peacock hide icon\?/)
   await run('show icon')
   await run('pause')
   expect(await run('hide icon')).toMatch(/Peacock is paused/)
