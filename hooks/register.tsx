@@ -964,7 +964,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const [first = '', ...more] = rest
     const names = Object.keys(favorites)
 
-    if (verb === 'favorites' || first === '') {
+    if (first === '') {
       return { text: names.length === 0 ? 'No favorites yet. Save this color with /peacock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /peacock favorite <name>.` }
     }
 
@@ -1200,7 +1200,7 @@ export const register: Register = on => {
     const spot = !isThread && guest !== undefined ? petSpot(guest.pet) : {}
     shown.pet = isThread ? undefined : guest?.pet
     shown.spot = JSON.stringify(spot)
-    const source = scenery !== undefined ? sceneSvg(scenery.scene, scenery.strength, color, isThread, spot, guest) : guest !== undefined ? sceneSvg(guest.pet, guest.strength, color, isThread, spot) : undefined
+    const source = scenery !== undefined ? sceneSvg(scenery.scene, scenery.strength, color, isThread, spot, guest, e.surface === 'mobile') : guest !== undefined ? sceneSvg(guest.pet, guest.strength, color, isThread, spot) : undefined
 
     return source === undefined ? next(e) : <Svg source={source} alt={`${guest === undefined ? '' : `A ${petLabel(guest.pet)}`}${scenery === undefined ? '' : `${guest === undefined ? 'A' : ' on a'} ${scenery.scene} backdrop`} in the project's color`} isInteractive />
   })

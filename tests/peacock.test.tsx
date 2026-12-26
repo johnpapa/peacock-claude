@@ -708,6 +708,24 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
   }
 })
 
+test('the aurora moves no mask on the desktop, and phones keep the masked drawing', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const props = { scene: `peacock-aurora-bold-${COLORS.green!.slice(1)}`, plugin: 'peacock', glass: { blur: 0, opacity: 0.4 } }
+  const source = async (surface: 'desktop' | 'mobile'): Promise<string> => {
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface, props } as never)
+    const drawn = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+
+    return String(drawn?.props.source)
+  }
+  // A mask inside a moving arc is drawn again, blurs and all, each time anything in the window changes.
+  const desktop = (await source('desktop')).replace(/<pattern.*?<\/pattern>/g, '')
+  expect(desktop).toContain('fill="url(#arc3)"')
+  expect(desktop).not.toMatch(/mask="|filter="/)
+  expect(await source('mobile')).toContain('class="b3" mask="url(#ends)"')
+})
+
 test('backdrop shapes stay in view when a project thread cuts off the sides of the scene', async () => {
   // In a measured thread, x from about 204 to 1396 of the 1600-wide scene was in view; a narrow one showed about 570 to 1030.
   const at = {
@@ -841,6 +859,45 @@ test('favorites are listed one per line', async ($, on) => {
   await $.command.run(typed('teal'))
   await $.command.run(typed('favorite save sea'))
   expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /peacock favorite <name>.')
+})
+
+test('favorites does everything favorite does', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  // Without a name, save changes nothing and says what is missing.
+  expect((await $.command.run(typed('favorites save'))).text).toMatch(/Give a name/)
+  expect(store.has('favorites')).toBe(false)
+  expect((await $.command.run(typed('favorites save  Client   Work '))).text).toMatch(/Saved .* as "client work"/)
+  expect(store.get('favorites')).toEqual({ 'client work': COLORS.blue })
+
+  // With nothing after it, either word lists.
+  const list = (await $.command.run(typed('favorites'))).text
+  expect(list).toMatch(/^Your favorites:/)
+  expect((await $.command.run(typed('favorite'))).text).toBe(list)
+  expect((await $.command.run(typed('favorites  '))).text).toBe(list)
+
+  await $.command.run(typed('teal'))
+  expect((await $.command.run(typed('favorites client work'))).text).toMatch(/now uses "client work"/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect((await $.command.run(typed('favorites nope'))).text).toBe('No favorite named "nope". You have: client work.')
+
+  // Deleting and replacing still ask first, typed or from Claude.
+  await $.command.run(typed('teal'))
+  asks.length = 0
+
+  try {
+    saysYes = false
+    expect((await $.command.run(typed('favorites remove client work'))).text).toBe('Nothing was deleted.')
+    expect(await claudeRuns($, 'favorites save client work')).toMatch(/Nothing was saved/)
+    expect(asks).toHaveLength(2)
+    expect(store.get('favorites')).toEqual({ 'client work': COLORS.blue })
+  } finally {
+    saysYes = true
+  }
+
+  expect((await $.command.run(typed('favorites remove client work'))).text).toBe('Removed "client work".')
+  expect(store.get('favorites')).toEqual({})
 })
 
 test('/preen is a second name for /peacock, sharing its hint', async ($, on) => {
