@@ -114,6 +114,8 @@ Nothing changes when you install Peacock for Claude: a project has no color unti
 
 Then `/peacock` lists everything else.
 
+Until the project has a color, only an icon or a pet you pick shows. Other changes, such as `/peacock show messages`, are saved but wait for a color, and a line at the top of each reply says so.
+
 ## Update
 
 Peacock for Claude does not update by itself. To get the latest version, run these two from a shell. The first fetches the newest list of versions; without it, the second can say you are already up to date when you are not.
