@@ -11,6 +11,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **`snowflakes` backdrop:** snowflakes in the project's color, drifting slowly down beside the conversation. `/peacock backdrop snowflakes` turns it on. ([#151](https://github.com/johnpapa/peacock-claude/issues/151))
 - `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
 
+- `icon` is a place, on to begin with. `/peacock hide icon` hides the icons in every project: on the band, the board, the `beside` marker and in replies. A dot in the project's color takes the icon's place, and the icons you chose are kept. ([#154](https://github.com/johnpapa/peacock-claude/pull/154))
+
 ### Changed
 
 - A session waiting on you says "needs your input" or "needs your permission". It used to say "needs you: input needed" and "needs you: permission prompt". ([#123](https://github.com/johnpapa/peacock-claude/issues/123))
