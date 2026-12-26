@@ -407,7 +407,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 ## Develop
 
 ```bash
-claude plugin validate .
+claude plugin validate . --strict
 ```
 
 ```bash
