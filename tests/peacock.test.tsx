@@ -2119,50 +2119,92 @@ test('a nudge says what a session waits for, and only a question with one pick g
   expect(seen.buttons).toHaveLength(3)
 })
 
-test('several waiting sessions stay one card that opens, a question first, and Hide lasts until that session waits anew', async ($, on) => {
+test('several waiting sessions are a card each in its own color, one open at a time, and Hide lasts until that session waits anew', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   await $.command.run(typed('green'))
   await $.command.run(typed('show nudges'))
   await $.prompt.submit({ text: 'hello' } as never)
-  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', status: 'idle', since: 990_000, doing: { text: 'Finished, ready for your next message' } })
-  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
+  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', color: '#2f9e8f', status: 'idle', since: 990_000, doing: { text: 'Finished, ready for your next message' } })
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
   await tick()
-  let band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  // The longest wait is first, and what is only finished comes last.
-  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['shop'])
-  expect(await nudgeTexts(band)).toContain('2 more sessions are waiting')
-  await band.press({ key: 'peacock-nudge-stack' })
-  await band.unmount()
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['shop', 'web', 'api'])
-  expect((await band.find({ type: 'Button', key: 'peacock-nudge-stack' }))?.props.label).toBe('Show fewer ▴')
-  // Hiding one in the stack hides that one only, and says the session still waits.
-  await band.press({ key: 'peacock-nudge-hide-2' })
+  const names = ['web', 'shop', 'api']
+  const look = async () => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const texts = await nudgeTexts(band)
+    const seen = {
+      names: texts.filter(text => names.includes(text)),
+      texts,
+      buttons: (await band.findAll({ type: 'Button' })).map(node => node.props.label),
+      borders: (await band.findAll({ type: 'Box' })).filter(node => node.props.borderStyle === 'round').map(node => node.props.borderColor),
+    }
+    await band.unmount()
+
+    return seen
+  }
+  const press = async (key: string) => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await band.press({ key })
+    await band.unmount()
+  }
+  // The longest wait is first, and what is only finished comes last. Each has its own border, in its own color.
+  let seen = await look()
+  expect(seen.names).toEqual(['shop', 'web', 'api'])
+  expect(seen.borders.slice(0, 3)).toEqual(['#d9822b', asking.color, '#2f9e8f'])
+  expect(new Set(seen.borders.slice(0, 3)).size).toBe(3)
+  // The first is open. One that has nothing more to say has no More.
+  expect(seen.texts).toContain('To edit cart.ts')
+  expect(seen.buttons).toEqual(['Less ▴', 'Hide', 'More ▾', 'Hide', 'Hide'])
+  // More on another opens that one and closes the first, so only one is ever open.
+  await press('peacock-nudge-more-1')
+  seen = await look()
+  expect(seen.texts).not.toContain('To edit cart.ts')
+  expect(seen.texts).toContain('Which simulator should I use?')
+  expect(seen.buttons).toEqual(['More ▾', 'Hide', 'Less ▴', 'Hide', 'iPhone 16', 'iPad Air', 'Hide'])
+  // Less closes it, and then none is open. It stays that way at later looks.
+  await press('peacock-nudge-more-1')
+  await tick()
+  seen = await look()
+  expect(seen.buttons).toEqual(['More ▾', 'Hide', 'More ▾', 'Hide', 'Hide'])
+  expect(seen.names).toEqual(['shop', 'web', 'api'])
+  // An answer from the second card goes to that session and no other.
+  await press('peacock-nudge-more-1')
+  await press('peacock-nudge-pick-1')
+  expect(toasts.at(-1)).toBe('Answered web: iPad Air')
+  expect(store.get('answer:s-2')).toEqual({ id: simulator.id, label: 'iPad Air' })
+  expect(store.has('answer:s-3')).toBe(false)
+  // The one that was open is gone, so the first is open again.
+  seen = await look()
+  expect(seen.names).toEqual(['shop', 'api'])
+  expect(seen.texts).toContain('To edit cart.ts')
+  // Hiding one hides that one only, and says the session still waits.
+  await press('peacock-nudge-hide-1')
   expect(toasts.at(-1)).toBe('Hidden here. api is still waiting for you.')
-  await band.unmount()
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['shop', 'web'])
-  expect(await nudgeTexts(band)).toContain('1 more session is waiting')
-  await band.press({ key: 'peacock-nudge-hide-0' })
-  await band.unmount()
-  // The question is on top now, with its answers.
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Hide', 'iPhone 16', 'iPad Air'])
-  await band.unmount()
+  seen = await look()
+  expect(seen.names).toEqual(['shop'])
+  // One card alone is always open, with nothing to open or close.
+  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.texts).toContain('To edit cart.ts')
+  await press('peacock-nudge-hide-0')
   // Still hidden at later looks, until that session waits for something new.
   await tick()
   await tick()
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['web'])
-  await band.unmount()
-  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', since: 999_000, doing: { text: 'Asks to edit cart.ts' } })
+  expect((await look()).names).toEqual([])
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 999_000, doing: { text: 'Asks to edit cart.ts' } })
   await tick()
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['web'])
-  expect(await nudgeTexts(band)).toContain('1 more session is waiting')
-  await band.unmount()
+  expect((await look()).names).toEqual(['shop'])
+  // A crowd: five cards at most, and the rest are a count.
+  for (let at = 0; at < 6; at++) {
+    store.set(`session:c-${at}`, { ...asking, id: `c-${at}`, name: `crowd-${at}`, since: 100_000 + at, doing: { text: 'Asks to edit a.ts' } })
+  }
+  await tick()
+  seen = await look()
+  expect(seen.borders.filter(color => color !== undefined)).toHaveLength(5)
+  expect(seen.texts).toContain('2 more sessions are waiting. Hide a card to see the next.')
+  expect(seen.names).toEqual([])
+  await press('peacock-nudge-hide-0')
+  expect((await look()).texts).toContain('1 more session is waiting. Hide a card to see it.')
 })
 
 test('an answer is sent only for the question on show, and never something that is not one of its options', async ($, on) => {

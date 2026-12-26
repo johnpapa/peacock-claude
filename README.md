@@ -278,7 +278,7 @@ Nudges are made from [session activity](#what-each-session-is-doing), so that co
 
 Every card has the same two controls at its top right. **Open →** shows that session in a pane on the right, in the desktop app. **Hide** puts the card away here; the session keeps waiting, and the card comes back only when it waits for something new.
 
-Several waiting sessions stay one card. A question comes first, the rest are a count, and **Show all** lists each on a line with its own **Open →** and **Hide**.
+Several waiting sessions get a card each, with its own project's color as its border and its own **Open →** and **Hide**. One card is open and the rest are a line each: **More ▾** opens the one you want, and **Less ▴** closes it. Past five cards, the rest are a count.
 
 A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
 

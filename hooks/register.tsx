@@ -212,7 +212,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
   found.sort((a, b) => order(a) - order(b) || (a.since ?? Infinity) - (b.since ?? Infinity) || a.from.localeCompare(b.from))
 
   if (found.length < 2) {
-    isStackOpen = false
+    openedNudge = undefined
   }
   // A hide is kept only while what it hid still waits, so the list can't grow without end.
   const waitingNow = new Set(seenKeys)
@@ -227,14 +227,17 @@ async function watchAsks($: EngineInterface): Promise<void> {
 }
 
 // A press on the card. It acts only on what is still on show: anything else does nothing.
-async function pressNudge($: EngineInterface, key: string, press: number | 'open' | 'hide' | 'stack'): Promise<void> {
+async function pressNudge($: EngineInterface, key: string, press: number | 'open' | 'hide' | 'more'): Promise<void> {
   const ask = (await read($, asks)).find(one => one.key === key)
 
   if (ask === undefined) {
     return
   }
-  if (press === 'stack') {
-    isStackOpen = !isStackOpen
+  if (press === 'more') {
+    // More on the one that is open closes it, and on another opens that one in its place.
+    const shown = (await read($, asks)).slice(0, MAX_NUDGES)
+
+    openedNudge = openNudge(shown)?.key === ask.key ? null : ask.key
     await $.ui.invalidate('ui.render')
 
     return
@@ -268,14 +271,19 @@ async function pressNudge($: EngineInterface, key: string, press: number | 'open
   await $.ui.invalidate('ui.render')
 }
 
-// Whether the rest of the stack is open. Closed again once nobody else waits.
-let isStackOpen = false
+// Which card the person opened, by its key. Not set, the first one is open. Null, they closed them all.
+let openedNudge: string | null | undefined
+// How many cards are drawn at once. The rest are a count, so a busy day can't push the message box off the window.
+const MAX_NUDGES = 5
 
-// The card itself, in the app's own font with real buttons. Three things can be done, always in the same places: answer
-// under the question, and Open and Hide at the top right. Several sessions stay one card: the first in full, the rest
-// as a count that opens into a line each.
-async function nudgeCard($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number) {
-  const first = list[0]!
+// The one that is open among those on show, if any.
+const openNudge = (shown: readonly Ask[]): Ask | undefined => (shown.length < 2 ? shown[0] : openedNudge === null ? undefined : (shown.find(ask => ask.key === openedNudge) ?? shown[0]))
+
+// The cards, in the app's own font with real buttons. Each waiting session is a card of its own with its project's
+// color as its border, so a color always means one project. Three things can be done, always in the same places:
+// answer under the question, and Open and Hide at the top right. With several, one is open and the rest are a line
+// each: More opens that one and closes the other, so the stack stays short.
+async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number) {
   const table = $.ui.resolve(e)
   const { Box, Button, Text } = table
   const Svg = e.surface === 'desktop' && 'Svg' in table ? table.Svg : undefined
@@ -283,59 +291,61 @@ async function nudgeCard($: EngineInterface, e: Parameters<EngineInterface['ui']
   const icons = await isIcons($)
   const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
   const says = (ask: Ask): string => (ask.kind === 'question' ? 'asks' : ask.kind === 'finished' ? 'is ready for your reply' : isPermission(ask) ? 'needs your permission' : 'is waiting on you')
+  // The question has its own line. Anything else is said by the session's line, unless that only repeats the heading.
+  const lineOf = (ask: Ask): string =>
+    ask.kind === 'question' && ask.question !== undefined ? ask.question.text : isPermission(ask) ? `To ${ask.text.slice('Asks to '.length)}` : ask.kind === 'finished' ? (ask.text.startsWith('Finished:') ? ask.text : '') : ask.text === 'Waiting for your answer' ? '' : ask.text
+  const hasMore = (ask: Ask): boolean => lineOf(ask) !== '' || (ask.kind === 'question' && ask.question !== undefined && ask.question.options.length > 0)
+  const shown = list.slice(0, MAX_NUDGES)
+  const open = openNudge(shown)
+  const left = list.length - shown.length
 
-  // Who waits and for what, on one line, with the two things that can always be done at its right end.
-  const head = (ask: Ask, at: number) => {
+  const card = (ask: Ask, at: number) => {
     const pet = ask.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
     const waited = elapsedText(ask.since, now)
+    const isOpen = ask === open
+    const question = ask.kind === 'question' ? ask.question : undefined
+    const line = lineOf(ask)
+    const answers = canAnswer(question) ? question.options : []
+    const where = canOpenAny && ask.appId !== undefined ? 'open it to answer' : 'answer it in its own session'
 
     return (
-      <Box gap="sm" alignItems="flex-start">
-        {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
-        {pet !== undefined && Svg !== undefined ? <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} /> : ask.color !== undefined && icons ? <Text color={ask.color}>●</Text> : null}
-        <Box gap="sm" flexShrink={1} minWidth={0} flexWrap="wrap">
-          <Text bold>{ask.name}</Text>
-          {ask.title !== undefined && <Text dimColor>{ask.title}</Text>}
-          <Text>{says(ask)}</Text>
-          {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
+      <Box flexDirection="column" gap="sm" borderStyle="round" {...(ask.color === undefined ? {} : { borderColor: ask.color })} paddingX={1}>
+        {/* Who waits and for what, on one line, with what can always be done at its right end. */}
+        <Box gap="sm" alignItems="flex-start">
+          {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
+          {pet !== undefined && Svg !== undefined ? <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} /> : ask.color !== undefined && icons ? <Text color={ask.color}>●</Text> : null}
+          <Box gap="sm" flexShrink={1} minWidth={0} flexWrap="wrap">
+            <Text bold>{ask.name}</Text>
+            {ask.title !== undefined && <Text dimColor>{ask.title}</Text>}
+            <Text>{says(ask)}</Text>
+            {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
+          </Box>
+          <Box flexGrow={1} />
+          <Box gap="sm" flexShrink={0}>
+            {shown.length > 1 && hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? 'Less ▴' : 'More ▾'} dimColor onPress={() => pressNudge($, ask.key, 'more')} />}
+            {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
+            <Button key={`peacock-nudge-hide-${at}`} label="Hide" dimColor onPress={() => pressNudge($, ask.key, 'hide')} />
+          </Box>
         </Box>
-        <Box flexGrow={1} />
-        <Box gap="sm" flexShrink={0}>
-          {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
-          <Button key={`peacock-nudge-hide-${at}`} label="Hide" dimColor onPress={() => pressNudge($, ask.key, 'hide')} />
-        </Box>
+        {isOpen && line !== '' && <Text>{line}</Text>}
+        {isOpen && answers.length > 0 && (
+          <Box gap="sm" flexWrap="wrap">
+            {answers.map((label, index) => (
+              <Button key={`peacock-nudge-pick-${index}`} label={label} variant="primary" onPress={() => pressNudge($, ask.key, index)} />
+            ))}
+          </Box>
+        )}
+        {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
+        {isOpen && question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
+        {isOpen && question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
       </Box>
     )
   }
-  const question = first.kind === 'question' ? first.question : undefined
-  // The question has its own line. Anything else is said by the session's line, unless that only repeats the heading.
-  const line = question !== undefined ? question.text : isPermission(first) ? `To ${first.text.slice('Asks to '.length)}` : first.kind === 'finished' ? (first.text.startsWith('Finished:') ? first.text : '') : first.text === 'Waiting for your answer' ? '' : first.text
-  const answers = canAnswer(question) ? question.options : []
-  const where = canOpenAny && first.appId !== undefined ? 'open it to answer' : 'answer it in its own session'
-  const rest = list.slice(1)
 
   return (
-    <Box flexDirection="column" gap="sm" borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} paddingX={1}>
-      {head(first, 0)}
-      {line !== '' && <Text>{line}</Text>}
-      {answers.length > 0 && (
-        <Box gap="sm" flexWrap="wrap">
-          {answers.map((label, index) => (
-            <Button key={`peacock-nudge-pick-${index}`} label={label} variant="primary" onPress={() => pressNudge($, first.key, index)} />
-          ))}
-        </Box>
-      )}
-      {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
-      {question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
-      {question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
-      {rest.length > 0 && (
-        <Box gap="sm">
-          <Text dimColor>{rest.length === 1 ? '1 more session is waiting' : `${rest.length} more sessions are waiting`}</Text>
-          <Box flexGrow={1} />
-          <Button key="peacock-nudge-stack" label={isStackOpen ? 'Show fewer ▴' : 'Show all ▾'} dimColor onPress={() => pressNudge($, first.key, 'stack')} />
-        </Box>
-      )}
-      {isStackOpen && rest.map((ask, index) => head(ask, index + 1))}
+    <Box flexDirection="column" gap="sm">
+      {shown.map(card)}
+      {left > 0 && <Text dimColor>{left === 1 ? '1 more session is waiting. Hide a card to see it.' : `${left} more sessions are waiting. Hide a card to see the next.`}</Text>}
     </Box>
   )
 }
@@ -1818,7 +1828,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="sm" backgroundColor="transparent">
-        {await nudgeCard($, e, list, await $.clock.now())}
+        {await nudgeCards($, e, list, await $.clock.now())}
         {await next(e)}
       </Box>
     )
