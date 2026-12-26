@@ -267,7 +267,7 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
   const help = await $.command.run(typed('help'))
 
-  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear color', 'clear icon', 'clear pet', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
     expect(help.text).toContain(word)
   }
 
@@ -958,6 +958,8 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
+  // After clear: the one thing to forget, or all.
+  expect((await offer('/peacock clear ')).map(row => row.text)).toEqual(['color', 'icon', 'pet', 'all'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
 })
@@ -2068,4 +2070,127 @@ test('the reason a backdrop is not drawn follows the color as it is now', async 
   expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/once (this|the) project has a color/)
   store.set('look:/work/notes-web', { scene: 'bubbles' })
   expect((await $.command.run(typed('show backdrop'))).text).toMatch(/It shows once this project has a color/)
+})
+
+test('clear color, clear icon and clear pet each forget one choice of this project and keep the rest', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/other', { color: '#1f8a4c', pet: 'cat' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const all = { color: '#b5179e', glyph: '🚀', pet: 'dog', petStrength: 'soft', scene: 'aurora', strength: 'bold' }
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const before = asks.length
+
+  // Only the color goes. The reply says what it was and what stays, and the project draws as one with no color.
+  store.set('look:/work/notes-web', { ...all })
+  const said = await run('clear color')
+  expect(said).toMatch(/notes-web has no color now\. It was #b5179e: \/peacock #b5179e brings it back\. Its icon, backdrop and pet are kept\./)
+  expect(said).toContain('Color: none set for this project')
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '🚀', pet: 'dog', petStrength: 'soft', scene: 'aurora', strength: 'bold' })
+  // The line the reply gives brings it back.
+  await run('#b5179e')
+  expect(store.get('look:/work/notes-web')).toEqual({ ...all })
+
+  // The words people try first do the same.
+  for (const words of ['color none', 'color off', 'color reset', 'color clear', 'clear COLOR', 'color NONE']) {
+    store.set('look:/work/notes-web', { ...all })
+    await run(words)
+    expect((store.get('look:/work/notes-web') as { color?: string }).color, words).toBeUndefined()
+    expect((store.get('look:/work/notes-web') as { glyph?: string }).glyph, words).toBe('🚀')
+  }
+
+  // Only the icon goes, under either name.
+  for (const words of ['clear icon', 'icon reset', 'icon none']) {
+    store.set('look:/work/notes-web', { ...all })
+    expect(await run(words), words).toMatch(/The color is unchanged/)
+    expect(store.get('look:/work/notes-web'), words).toEqual({ color: '#b5179e', pet: 'dog', petStrength: 'soft', scene: 'aurora', strength: 'bold' })
+  }
+
+  // Only this project's pet goes, with its strength. The place stays on, and the other project keeps its cat.
+  store.set('look:/work/notes-web', { ...all })
+  store.set('places', ['accent', 'band', 'pet'])
+  expect(await run('clear pet')).toMatch(/notes-web has no pet now\. It was the dog: \/peacock pet dog soft brings it back\. Other projects keep theirs\./)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#b5179e', glyph: '🚀', scene: 'aurora', strength: 'bold' })
+  expect(store.get('places')).toEqual(['accent', 'band', 'pet'])
+  expect(store.get('look:/work/other')).toEqual({ color: '#1f8a4c', pet: 'cat' })
+  // /peacock pet off is older: it hides the pet in every project and forgets none.
+  store.set('look:/work/notes-web', { ...all })
+  await run('pet off')
+  expect(store.get('look:/work/notes-web')).toEqual({ ...all })
+  expect(store.get('places')).toEqual(['accent', 'band'])
+
+  // None of them asks: each can be put back with one command.
+  expect(asks.length).toBe(before)
+
+  // The last choice cleared leaves nothing saved for the project.
+  store.set('look:/work/notes-web', { color: '#b5179e' })
+  await run('clear color')
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // Nothing of the kind to clear: said plainly, and nothing is written.
+  for (const [words, says] of [['clear color', /no color to clear/], ['clear icon', /no icon to clear/], ['clear pet', /no pet to clear/]] as const) {
+    expect(await run(words)).toMatch(says)
+    expect(store.has('look:/work/notes-web')).toBe(false)
+    expect(store.has('brought')).toBe(false)
+  }
+
+  // A word that is not one of them changes nothing and lists them.
+  store.set('look:/work/notes-web', { ...all })
+  for (const words of ['clear colour', 'clear color pet', 'clear backdrop', 'clear color all']) {
+    expect(await run(words), words).toMatch(/doesn't know "clear .*\/peacock clear color, \/peacock clear icon or \/peacock clear pet/)
+    expect(store.get('look:/work/notes-web')).toEqual({ ...all })
+  }
+
+  // A saved color that is damaged is cleared too.
+  store.set('look:/work/notes-web', { color: 42, glyph: '★' })
+  expect(await run('clear color')).toMatch(/has no color now\. Its icon is kept\./)
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
+})
+
+test('clear color goes back to the automatic color when those are on, and works while paused', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const auto = autoLook('/work/notes-web')
+
+  await $.command.run(typed('#b5179e'))
+  expect((await $.command.run(typed('clear color'))).text).toContain(`notes-web has its automatic color again, ${auto.color}. It was #b5179e`)
+  expect((await $.command.run(typed('clear color'))).text).toContain(`no color to clear. It has its automatic one, ${auto.color}`)
+  expect((await $.command.run(typed('clear icon'))).text).toContain(`no icon of its own to clear. It shows its automatic one: ${auto.glyph}`)
+
+  // Paused: the color is forgotten all the same, and the status says Peacock for Claude is paused.
+  await $.command.run(typed('#b5179e'))
+  await $.command.run(typed('pause'))
+  const said = (await $.command.run(typed('clear color'))).text
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(said).toMatch(/paused in every project/)
+  expect(painted.at(-1)).toBeNull()
+})
+
+test('a cat or dog saved as the scene stays gone after clear pet, at the next start too', async ($, on) => {
+  const store = engine(on)
+  // Saved by a version in which the cat was a backdrop scene.
+  store.set('look:/work/notes-web', { color: '#b5179e', scene: 'cat', strength: 'medium' })
+  store.set('places', ['accent', 'band', 'backdrop'])
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect((store.get('look:/work/notes-web') as { pet?: string }).pet).toBe('cat')
+
+  expect((await $.command.run(typed('clear pet'))).text).toMatch(/It was the cat: \/peacock pet cat medium brings it back/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#b5179e' })
+
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#b5179e' })
+})
+
+test('clear color keeps a choice another session makes at the same moment, and Claude can run it', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('#b5179e'))
+
+  await Promise.all([$.command.run(typed('clear color')), $.command.run(typed('icon ★')), $.command.run(typed('pet dog'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★', pet: 'dog' })
+
+  await $.command.run(typed('#b5179e'))
+  await says($, 'hello')
+  expect(tools.at(-1)!.description).toContain('/peacock clear color')
+  expect(await claudeRuns($, 'clear color')).toMatch(/has no color now/)
 })

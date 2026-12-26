@@ -112,6 +112,9 @@ const GROUPS: [string, [string, string][]][] = [
   ['Undo', [
     ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
     ['/peacock resume', 'bring the colors back'],
+    ['/peacock clear color', 'drop this project\'s color and keep its icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
+    ['/peacock clear icon', 'drop the icon you chose and keep the color; the same as /peacock icon reset'],
+    ['/peacock clear pet', 'take the pet off this project. Other projects keep theirs'],
     ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
     ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
@@ -643,6 +646,53 @@ const done = async ($: EngineInterface, did: string): Promise<{ text: string }> 
 // Said when something is turned on that a project with no color doesn't draw.
 const NEEDS_COLOR = 'It shows once this project has a color, such as /peacock green.'
 
+// The words that mean "take it away" after color, icon or pet: /peacock color none is /peacock clear color.
+const GONE = ['none', 'off', 'reset', 'clear']
+
+// Forget one thing the person chose for this project and keep the rest. Nothing is asked: the reply says what it was,
+// so one command brings it back.
+async function clearOne($: EngineInterface, thing: 'color' | 'icon' | 'pet', current: Look, key: string): Promise<{ text: string }> {
+  const project = inReply(current.name)
+  const before = ((await $.store.get(key)) ?? {}) as Saved
+  const has = thing === 'color' ? before.color !== undefined : thing === 'icon' ? before.glyph !== undefined : before.pet !== undefined || before.petStrength !== undefined || (typeof before.scene === 'string' && isPet(before.scene))
+
+  // Nothing of the kind is saved, so nothing is written: the reply says how things stand.
+  if (!has) {
+    const plain = current.isPlain === true
+
+    return { text: thing === 'pet' ? `${project} has no pet to clear. To hide the pet in every project, use /peacock hide pet.` : thing === 'icon' ? (plain ? `${project} has no icon to clear.` : `${project} has no icon of its own to clear. It shows its automatic one: ${current.glyph}.`) : `${project} has no color to clear.${plain ? '' : ` It has its automatic one, ${current.color}: /peacock auto off turns those off in every project.`}` }
+  }
+  let was: Saved = {}
+  await edit($, key, now => {
+    was = (now ?? {}) as Saved
+    const { color, glyph, pet, petStrength, ...others } = was
+    // A cat or dog saved as the scene, from when they were scenes, is the pet too: left behind, it would come back as the pet.
+    const { scene, strength, ...sceneless } = others
+    const wasScene = typeof scene === 'string' && isPet(scene)
+    const kept: Saved = thing === 'color' ? { ...others, glyph, pet, petStrength } : thing === 'icon' ? { ...others, color, pet, petStrength } : { ...(wasScene ? sceneless : others), color, glyph }
+    const left = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined))
+
+    return Object.keys(left).length === 0 ? undefined : left
+  })
+  const fresh = await apply($)
+  await $.ui.invalidate('ui.render')
+
+  if (thing === 'icon') {
+    return done($, fresh.isPlain ? `${project} has no icon or color set now.` : `${project} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
+  }
+  if (thing === 'pet') {
+    const pet = typeof was.pet === 'string' && isPet(was.pet) ? was.pet : typeof was.scene === 'string' && isPet(was.scene) ? was.scene : undefined
+
+    const level = typeof was.petStrength === 'string' && isStrength(was.petStrength) ? ` ${was.petStrength}` : ''
+
+    return done($, `${project} has no pet now.${pet === undefined ? '' : ` It was the ${petLabel(pet)}: /peacock pet ${pet}${level} brings it back.`} Other projects keep theirs.`)
+  }
+  const color = typeof was.color === 'string' ? parseColor(was.color) : undefined
+  const kept = savedWords({ ...was, color: undefined })
+
+  return done($, `${project} ${fresh.isPlain ? 'has no color now' : `has its automatic color again, ${fresh.color}`}.${color === undefined ? '' : ` It was ${color}: /peacock ${color} brings it back.`}${kept.length === 0 ? '' : ` Its ${kept.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${kept.length === 1 ? 'is' : 'are'} kept.`}`)
+}
+
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
@@ -729,8 +779,16 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : current.isPlain ? `Peacock is back. ${project} has no color set yet.` : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
   }
 
+  // One choice of this project's: /peacock clear color. The words a person tries first work too: /peacock color none.
+  // /peacock pet off is older and hides the pet in every project, so it is not one of them.
+  const one = verb === 'clear' ? value.toLowerCase() : rest.length === 1 && GONE.includes(value.toLowerCase()) && !(verb === 'pet' && value.toLowerCase() === 'off') ? verb : ''
+
+  if (one === 'color' || one === 'icon' || one === 'pet') {
+    return clearOne($, one, current, key)
+  }
+
   if (verb === 'clear' && value !== '' && value !== 'all') {
-    return { text: `Peacock doesn't know "clear ${value}". Use /peacock clear for this project, or /peacock clear all for every project.` }
+    return { text: `Peacock doesn't know "clear ${value}". Use /peacock clear color, /peacock clear icon or /peacock clear pet for one of this project's choices, /peacock clear for all of them, or /peacock clear all for every project.` }
   }
 
   if (verb === 'clear' && value === 'all') {
@@ -1001,18 +1059,6 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, `${project} now uses "${name}" (${color}).`)
   }
 
-  if (verb === 'icon' && value.trim().toLowerCase() === 'reset') {
-    // Only the icon goes back: the color the person chose stays.
-    await edit($, key, now => {
-      const { glyph: _dropped, ...kept } = (now ?? {}) as Saved
-
-      return Object.keys(kept).length === 0 ? undefined : kept
-    })
-    const fresh = await apply($)
-
-    return done($, fresh.isPlain ? `${inReply(fresh.name)} has no icon or color set now.` : `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
-  }
-
   if (verb === 'icon') {
     const glyph = parseGlyph(value)
 
@@ -1106,6 +1152,8 @@ export const register: Register = on => {
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
           : words[0] === 'ask' && words.length === 2
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
+          : words[0] === 'clear' && words.length === 2
+            ? starts(['color', 'icon', 'pet', 'all']).map(word => ({ text: word, description: word === 'all' ? 'everything, in every project' : `this project's ${word}, and keep the rest` }))
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'

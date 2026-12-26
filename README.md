@@ -217,6 +217,9 @@ A command that changes something says what it did and then shows the status, the
 | **Turn off and undo** | |
 | `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
+| `/peacock clear color` | Drops this project's color and keeps its icon, backdrop and pet. The project has no color again, or its automatic one if `/peacock auto` is on. `/peacock color none` does the same |
+| `/peacock clear icon` | Drops the icon you chose and keeps the color, the same as `/peacock icon reset` |
+| `/peacock clear pet` | Takes the pet off this project. Other projects keep theirs; `/peacock hide pet` hides it in all of them |
 | `/peacock clear` | Forgets everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock for Claude has saved, in every project, and leaves Peacock for Claude paused. Asks first |
 
@@ -254,17 +257,18 @@ In the session where you type a command, the change shows right away. Every othe
 
 ## Undo
 
-Three ways back:
+Four ways back:
 
 | You want | Type | What is kept |
 | --- | --- | --- |
 | Claude's own look in every project | `/peacock pause` | Everything. `/peacock resume` brings it back |
+| This project without its color, its icon or its pet, and the rest as it is | `/peacock clear color`, `/peacock clear icon` or `/peacock clear pet` | Everything else you set for the project |
 | This project as if you had set nothing for it: no color, icon, backdrop or pet of its own | `/peacock clear` | Your places and favorites, and every other project |
 | A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Only whether you turned [asking Claude](#ask-claude) off |
 
 `/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock for Claude running.
 
-Peacock for Claude asks "are you sure?" before anything is deleted or replaced: `/peacock clear`, `/peacock clear all`, `/peacock favorite remove <name>`, and `/peacock favorite save <name>` when that name already has another color.
+Peacock for Claude asks "are you sure?" before anything is deleted or replaced: `/peacock clear`, `/peacock clear all`, `/peacock favorite remove <name>`, and `/peacock favorite save <name>` when that name already has another color. Clearing one thing doesn't ask: the reply says what it was and the command that brings it back.
 
 ## Colors
 
