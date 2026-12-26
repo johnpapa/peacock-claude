@@ -585,7 +585,7 @@ function petSpot(scene: Pet): Spot {
   return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + PET_GAP, pane } : { isAway: true }
 }
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -673,7 +673,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   // A bare color works too: /peacock blue is /peacock color blue.
   const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
   const value = rest.join(' ')
-  const current = (await read($, look)) ?? (await resolveLook($))
+  // Asked afresh, not remembered: the desktop app starts a session in a temporary folder and moves it to the project.
+  const current = await resolveLook($)
+
+  // It moved since the last check-in, so everything drawn is for the old folder: the board would list it there.
+  if ((await read($, look))?.root !== current.root) {
+    await apply($)
+    await $.ui.invalidate('ui.render')
+  }
   const key = `look:${current.root}`
   // The folder's name as it is written in a reply.
   const project = inReply(current.name)
@@ -1113,7 +1120,8 @@ export const register: Register = on => {
   on('session.state', async ($, e, next) => {
     const current: Status = e.waitingFor === undefined ? { status: e.status } : { status: e.status, waitingFor: e.waitingFor }
     await update($, status, () => current)
-    await beat($).catch(error => $.ui.log(String(error)))
+    // A full look, not only a check-in: the session may have moved to its project since the last one.
+    await sync($).catch(error => $.ui.log(String(error)))
 
     return next(e)
   })
@@ -1404,7 +1412,7 @@ export const register: Register = on => {
     const favorites = await readFavorites($)
 
     const choose = async (name: string, color: string): Promise<void> => {
-      const now = (await read($, look)) ?? (await resolveLook($))
+      const now = await resolveLook($)
       await editLook($, `look:${now.root}`, { color })
       await apply($)
       // Say so in the chat, as the typed command does.
