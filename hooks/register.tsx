@@ -272,14 +272,14 @@ function bubbleCard($: EngineInterface, e: Parameters<EngineInterface['ui']['res
         {first.options.map((label, index) =>
           // An answer that can't be pressed must not look as if it could: plain and dim.
           first.canAnswer ? (
-            <Button key={`peacock-bubble-pick-${index}`} onPress={() => pressBubble($, first.id, index)}>
+            <Button key={`peacock-bubble-pick-${index}`} variant="primary" onPress={() => pressBubble($, first.id, index)}>
               {label}
             </Button>
           ) : (
             <Text dimColor>{label}</Text>
           ),
         )}
-        <Button key="peacock-bubble-later" plain onPress={() => pressBubble($, first.id, 'later')}>
+        <Button key="peacock-bubble-later" onPress={() => pressBubble($, first.id, 'later')}>
           Later
         </Button>
       </Box>
