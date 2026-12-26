@@ -3880,6 +3880,9 @@ test('Open on a board row opens that session beside this one, and says where in 
   expect((await board.findAll({ type: 'Text' })).map(node => node.text)).toEqual(before.texts)
   // The app's button is taller than a line of text: its box is one line tall, so the row isn't.
   expect((await board.findAll({ type: 'Box' })).some(node => node.props.height === 1 && node.props.overflow === 'visible')).toBe(true)
+  // The app spaces out the lines of a column that holds a button, unless its gap is set.
+  const columns = (await board.findAll({ type: 'Box' })).filter(node => node.props.flexDirection === 'column' && node.props.gap === undefined)
+  for (const column of columns) expect(JSON.stringify(column)).not.toContain('open-s-2')
   await board.unmount()
 })
 
