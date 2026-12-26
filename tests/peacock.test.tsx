@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
+import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -477,8 +478,10 @@ test('when a session file is missing, damaged or changed, the board loses only t
 
     return found
   }
-  const bare = ['Peacock on', '○', 'payments-api', 'needs your input', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
-  const titled = [...bare.slice(0, 9), 'Fix the login page', ...bare.slice(9)]
+  const rows = ['Peacock on', '○', 'payments-api', 'needs your input', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
+  const offer = 'Says under each name what that session is doing or asking. Saves that line in a file on this computer while the session is open.'
+  const bare = [offer, ...rows]
+  const titled = [...bare.slice(0, 10), 'Fix the login page', ...bare.slice(10)]
   const damaged: Record<string, string | undefined> = {
     'cannot be read': undefined,
     empty: '',
@@ -2758,6 +2761,319 @@ test('the board opened first in a session that moved lists it under its project'
   await $.command.run(typed('board'))
   expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
   expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
+})
+
+// The board as text, one entry for each piece of it, and whether its button is above the rows.
+const readBoard = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], surface: 'desktop' | 'terminal' = 'desktop') => {
+  const board = await $.ui.mount({ ...PANE, surface })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  const buttons = (await board.findAll({ type: 'Button' })).map(node => node.props.label)
+  // On or off, the button is above every row, so a press never moves it.
+  const order = (await board.findAll({})).filter(node => node.type === 'Button' || /^Peacock (on|off|paused)$/.test(node.text)).map(node => node.type)
+  expect(order[0]).toBe('Button')
+
+  return { board, texts, buttons }
+}
+
+test('the board shows and saves what a session is doing only once its button is pressed, and stops the same way', async ($, on) => {
+  const store = engine(on)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'go', turnId: 't-1' })
+  await $.session.state({ status: 'busy' })
+  const saved = () => (store.get('session:s-1') as { doing?: { text: string } }).doing?.text
+
+  // Off to begin with: nothing is saved, and the button says what it does. It is first, so a long board can't hide it.
+  expect(saved()).toBeUndefined()
+  let { board, texts, buttons } = await readBoard($)
+  expect(buttons).toEqual(['Show session activity'])
+  expect(texts[0]).toMatch(/saves that line in a file on this computer/i)
+  expect(texts).not.toContain('Thinking')
+  logs.length = 0
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  expect(store.get('details')).toBe(true)
+  expect(saved()).toBe('Thinking')
+  expect(logs).toEqual([])
+
+  ;({ board, texts, buttons } = await readBoard($))
+  expect(texts).toContain('Thinking')
+  expect(buttons).toEqual(['Hide session activity'])
+  // Another session's saved line goes too, at once.
+  store.set('session:s-2', { ...(store.get('session:s-1') as object), id: 's-2', doing: { text: 'Editing secret-plan.md' } })
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  expect(store.get('details')).toBe(false)
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/doing|secret-plan|Thinking/)
+
+  // Used once, so the button no longer explains itself.
+  ;({ board, texts, buttons } = await readBoard($))
+  expect(buttons).toEqual(['Show session activity'])
+  expect(texts[0]).toBe('Peacock off')
+  await board.unmount()
+})
+
+test('turning the line on shows something on every row, whatever each session is doing or running', async ($, on) => {
+  const store = engine(on)
+  const other = (id: string, more: object) => store.set(`session:${id}`, { id, name: id, root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'idle', at: 999_000, ...more })
+  other('older', {})
+  other('older-plain', { isPlain: true })
+  other('older-busy', { status: 'busy' })
+  other('newer', { canTell: true })
+  other('odd', { canTell: true, doing: 7 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // Said before it is turned on too, so the first look after the press already tells the two kinds apart.
+  expect(store.get('session:s-1')).toMatchObject({ canTell: true })
+  expect(store.get('session:s-1')).not.toHaveProperty('doing')
+
+  let { board, texts } = await readBoard($)
+  expect(texts.filter(text => /reload-plugins|Shows within|Ready/.test(text))).toEqual([])
+  logs.length = 0
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  ;({ board, texts } = await readBoard($))
+  // The board itself says that it worked, first, and the chat stays out of it.
+  expect(texts[0]).toBe('Nothing new on a row? Type /reload-plugins in that session.')
+  expect(logs).toEqual([])
+  // Once for the whole board, however many sessions are behind.
+  expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
+  expect(texts.filter(text => text === 'Shows within 15 seconds')).toHaveLength(2)
+  expect(texts).toContain('Ready for your next message')
+  // None is behind any more: the board says that it worked.
+  await board.unmount()
+  for (const id of ['older', 'older-plain', 'older-busy']) {
+    other(id, { canTell: true, doing: { text: 'Thinking' } })
+  }
+  await tick()
+  ;({ board, texts } = await readBoard($))
+  expect(texts[0]).toBe("On. Each row now says what it's doing.")
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  ;({ board, texts } = await readBoard($))
+  expect(texts.filter(text => /reload-plugins|Shows within|Ready|^On\./.test(text))).toEqual([])
+  await board.unmount()
+})
+
+test('a waiting session shows its question with the possible answers as plain text, and nothing once answered', async ($, on) => {
+  const store = engine(on)
+  on('tool.check', () => ({ decision: 'ask' }))
+  store.set('details', true)
+  const question = { id: 'q', text: 'Which database?', options: ['Postgres', 'SQLite'], more: 1 }
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/p', color: '#c9661a', glyph: '○', status: 'waiting', waitingFor: 'input needed', at: 999_000, doing: { text: 'Asks: Which database?', question } })
+  // Damaged, or from a newer version: the row is still there.
+  for (const [at, doing] of [null, 7, 'text', [], {}, { text: 9 }, { text: ' \n ' }, { text: 'Asks: ok?', question: { id: 1, options: 'no' } }, { text: `A${'b'.repeat(9_000)}\u001b[31m` }].entries()) {
+    store.set(`session:d-${at}`, { id: `d-${at}`, name: `damaged-${at}`, root: '/d', color: '#2f6fd0', glyph: '○', status: 'busy', at: 999_000, doing })
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const { board, texts, buttons } = await readBoard($, surface)
+    expect(texts).toContain('Asks: Which database?')
+    expect(texts).toContain('Possible answers: Postgres · SQLite')
+    expect(texts).toContain('Then 1 more question')
+    // Nothing that can't be pressed looks like a button.
+    expect(buttons).toEqual(['Hide session activity'])
+    expect(texts.filter(text => text.startsWith('damaged-'))).toHaveLength(9)
+    expect(texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
+    await board.unmount()
+  }
+})
+
+test('the line follows the session: a command, a permission, an early stop', async ($, on) => {
+  const store = engine(on)
+  on('tool.check', () => ({ decision: 'ask' }))
+  on('classic.PermissionRequest', () => ({}))
+  on('classic.PostToolUse', () => ({}))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  store.set('details', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const saved = () => (store.get('session:s-1') as { doing?: { text: string } }).doing?.text
+  const input = { command: 'TOKEN=hunter2 npm publish', description: 'Publish the package' }
+
+  await $.turn.start({ text: 'go', turnId: 't-1' })
+  await $.session.state({ status: 'busy' })
+  expect(saved()).toBe('Thinking')
+  // An agent's own turn and permission say nothing about the turn of the session.
+  await $.turn.complete({ turnId: 't-9', agentId: 'a-1', reason: 'answer' } as never)
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: input })
+  await tick()
+  expect(saved()).toBe('Asks to run a command: publish the package')
+  await $.classic.PostToolUse({ tool_name: 'Bash', tool_input: input, tool_response: {}, tool_use_id: 'c-1' })
+  await $.session.state({ status: 'busy' })
+  expect(saved()).toBe('Thinking')
+  await $.session.state({ status: 'idle' })
+  await $.turn.complete({ turnId: 't-1', reason: 'aborted' } as never)
+  await tick()
+  expect(saved()).toBe('You stopped it')
+  // The command itself is never saved.
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/hunter2|npm publish/)
+})
+
+test('what a session is doing starts with a verb or a clear state', () => {
+  const busy = { status: 'busy' }
+  const activity = new Activity()
+  const say = (status: { status: string } = busy, agents: { description: string; status: string }[] = []) => activity.now(status, agents)?.text
+  expect(say({ status: 'idle' })).toBe('Ready for your next message')
+  activity.start()
+  const during = (tool: string, input: unknown): string | undefined => {
+    activity.call('c', tool, input)
+    const text = say()
+    activity.done('c', tool, input)
+
+    return text
+  }
+  expect(during('Bash', { command: 'KEY=1 x', description: 'Run the tests' })).toBe('Running a command: run the tests')
+  expect(during('Bash', { command: 'KEY=1 x', description: 'SQL dump' })).toBe('Running a command: SQL dump')
+  expect(during('Bash', { command: 'KEY=1 x' })).toBe('Running a command')
+  expect(during('Edit', { file_path: '/home/ada/private client/notes.md' })).toBe('Editing notes.md')
+  expect(during('Read', { file_path: 'C:\\work\\a.ts' })).toBe('Reading a.ts')
+  expect(during('Read', { file_path: '/' })).toBe('Reading a file')
+  expect(during('WebFetch', { url: 'https://ada:pw@docs.example.com:8080/x?token=1' })).toBe('Reading a page on docs.example.com')
+  expect(during('WebFetch', { url: 'not a url' })).toBe('Reading a page')
+  expect(during('mcp__claude_ai_Google_Drive__search_files', {})).toBe('Using Google Drive')
+  expect(during('Agent', { description: 'Review the diff' })).toBe('Waiting on an agent: review the diff')
+  // A tool whose name would say nothing isn't named, and bad input breaks none.
+  expect(during('ToolSearch', {})).toBe('Working on your last message')
+  for (const input of [undefined, null, 7, 'text', [], { description: {} , file_path: 7, url: null, skill: [] }]) {
+    for (const tool of ['Bash', 'Read', 'Edit', 'Write', 'WebFetch', 'Agent', 'Skill', 'AskUserQuestion', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TodoWrite', 'constructor', 'mcp____', '']) {
+      expect(() => during(tool, input)).not.toThrow()
+      expect(() => phrase(tool, input)).not.toThrow()
+    }
+  }
+  // A call that was refused never ends by itself.
+  activity.call('refused', 'Write', { file_path: 'a.ts' })
+  expect(say()).toBe('Writing a.ts')
+  activity.settled()
+  expect(say()).toBe('Thinking')
+  // Claude's own turn is over and an agent goes on.
+  activity.end('answer')
+  expect(say(busy, [{ description: 'Review the diff', status: 'running' }, { description: 'old', status: 'completed' }])).toBe('Waiting on an agent: review the diff')
+  expect(say(busy, [{ description: 'a', status: 'running' }, { description: 'b', status: 'waiting' }])).toBe('Waiting on 2 agents')
+})
+
+test('an idle session says what became of the last message', () => {
+  const activity = new Activity()
+  const idle = (): string => activity.now({ status: 'idle' }).text
+  const turn = (calls: [tool: string, path: string, result?: object][], reason = 'answer'): string => {
+    activity.start()
+    for (const [at, [tool, path, result]] of calls.entries()) {
+      activity.call(`c-${at}`, tool, { file_path: path })
+      activity.done(`c-${at}`, tool, { file_path: path }, result)
+    }
+    activity.end(reason)
+
+    return idle()
+  }
+  expect(turn([])).toBe('Finished, ready for your next message')
+  expect(turn([['Read', '/a/x.ts']])).toBe('Finished, ready for your next message')
+  // By name only, once for each file, and only what was changed.
+  expect(turn([['Edit', '/secret client/a.ts'], ['Edit', '/secret client/a.ts'], ['Read', '/b.ts']])).toBe('Finished: edited a.ts')
+  expect(turn([['Edit', '/a.ts'], ['Write', '/b.ts']])).toBe('Finished: edited a.ts and b.ts')
+  expect(turn([['Edit', '/x/a.ts'], ['Write', '/y/a.ts'], ['Edit', '/c.ts'], ['Edit', '/d.ts']])).toBe('Finished: edited a.ts and 3 more files')
+  expect(turn([['Edit', '/a.ts', { success: false }]])).toBe('Finished, ready for your next message')
+  expect(turn([['Edit', '/a.ts']], 'aborted')).toBe('You stopped it')
+  expect(turn([['Edit', '/a.ts']], 'error')).toBe('Stopped by an error')
+
+  // Claude Code reports a refused permission or a closed question as an answer: it didn't finish, so it doesn't say so.
+  for (const [tool, input] of [['Write', { file_path: '/a.ts' }], ['AskUserQuestion', { questions: [{ question: 'Which?' }] }]] as const) {
+    for (const isBatchHeard of [true, false]) {
+      activity.start()
+      activity.call('c', tool, input)
+      activity.answered()
+      if (isBatchHeard) {
+        activity.settled()
+      }
+      activity.end('answer')
+      expect(idle()).toBe('Ready for your next message')
+    }
+  }
+  // Claude carried on after a refusal.
+  activity.start()
+  activity.call('c-1', 'Write', { file_path: '/a.ts' })
+  activity.settled()
+  activity.call('c-2', 'Write', { file_path: '/b.ts' })
+  activity.done('c-2', 'Write', { file_path: '/b.ts' })
+  activity.end('answer')
+  expect(idle()).toBe('Finished: edited b.ts')
+})
+
+test('the line counts the steps when Claude keeps a list, and never makes up a count', () => {
+  const busy = { status: 'busy' }
+  const idle = { status: 'idle' }
+  const activity = new Activity()
+  const create = (id: string, subject: string, activeForm?: string) => activity.done(id, 'TaskCreate', { subject, activeForm }, { task: { id } })
+  const set = (taskId: string, status: string, success = true) => activity.done('u', 'TaskUpdate', { taskId, status }, { success })
+  activity.start()
+  create('1', 'Fix the tests', 'Fixing the tests')
+  create('2', 'Update the docs')
+  create('3', 'Ship it')
+  expect(activity.now(busy)?.text).toBe('Thinking')
+  set('1', 'in_progress')
+  expect(activity.now(busy)?.text).toBe('Step 1 of 3: Fixing the tests')
+  // The step says more than the tool it is using at this moment.
+  activity.call('c', 'Read', { file_path: 'a.ts' })
+  expect(activity.now(busy)?.text).toBe('Step 1 of 3: Fixing the tests')
+  set('1', 'completed')
+  set('2', 'in_progress', false)
+  expect(activity.now(busy)?.text).toBe('Reading a.ts')
+  set('2', 'in_progress')
+  expect(activity.now(busy)?.text).toBe('Step 2 of 3: Update the docs')
+  set('3', 'deleted')
+  expect(activity.now(busy)?.text).toBe('Step 2 of 2: Update the docs')
+  activity.end('aborted')
+  expect(activity.now(idle)?.text).toBe('You stopped it, with 1 of 2 steps done')
+  activity.start()
+  set('2', 'completed')
+  activity.end('answer')
+  expect(activity.now(idle).text).toBe('Finished, ready for your next message')
+  // A new list counts from one again.
+  activity.start()
+  create('4', 'Next')
+  set('4', 'in_progress')
+  expect(activity.now(busy)?.text).toBe('Step 1 of 1: Next')
+
+  // Steps this copy never saw made, as after an update of the mod: no count, until Claude reads its list.
+  const late = new Activity()
+  late.start()
+  late.done('u', 'TaskUpdate', { taskId: '5', status: 'in_progress', activeForm: 'Fixing the tests' }, { success: true })
+  expect(late.now(busy)?.text).toBe('Fixing the tests')
+  late.done('l', 'TaskList', {}, { tasks: [{ id: '4', subject: 'a', status: 'completed' }, { id: '5', subject: 'b', status: 'in_progress' }] })
+  expect(late.now(busy)?.text).toBe('Step 2 of 2: Fixing the tests')
+  late.done('t', 'TodoWrite', { todos: [] }, { newTodos: [{ content: 'Plan', activeForm: 'Planning', status: 'in_progress' }] })
+  expect(late.now(busy)?.text).toBe('Step 1 of 1: Planning')
+})
+
+test('several permissions at once, and a question, show the one the person sees first', () => {
+  const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
+  const activity = new Activity()
+  activity.start()
+  expect(activity.now(waiting).text).toBe('Waiting for your answer')
+  activity.ask('Bash', { command: 'a', description: 'Publish it' })
+  activity.ask('Write', { file_path: '/x/notes.md' })
+  activity.ask('NewTool', {})
+  expect(activity.now(waiting)?.text).toBe('Asks to run a command: publish it, and 2 more')
+  activity.done('1', 'Bash', { command: 'a', description: 'Publish it' })
+  expect(activity.now(waiting)?.text).toBe('Asks to write notes.md, and 1 more')
+  activity.answered()
+  activity.ask('NewTool', {})
+  expect(activity.now(waiting)?.text).toBe('Asks to use NewTool')
+  activity.answered()
+
+  const input = { questions: [{ question: 'Which\n one?', multiSelect: true, options: [{ label: 'A' }, { label: '' }, null, { label: 'x'.repeat(500) }] }, { question: 'And?' }] }
+  activity.call('q-1', 'AskUserQuestion', input)
+  const line = activity.now(waiting)
+  expect(line?.text).toBe('Asks: Which one?')
+  expect(line?.question).toMatchObject({ id: 'q-1', text: 'Which one?', multi: true, more: 1 })
+  expect(line?.question?.options).toHaveLength(2)
+  expect(line?.question?.options[1]).toHaveLength(60)
+  // What one session saves, another reads the same.
+  expect(readDoing(JSON.parse(JSON.stringify(line)))).toEqual(line)
+  activity.done('q-1', 'AskUserQuestion', input)
+  expect(activity.now(waiting).text).toBe('Waiting for your answer')
+  expect(questionIn('q', { questions: 'none' })).toBeUndefined()
+  expect(oneLine('🚀'.repeat(500), 10)).toBe(`${'🚀'.repeat(9)}…`)
 })
 
 const MARKER = (maxColumns: number) => ({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } }) as never

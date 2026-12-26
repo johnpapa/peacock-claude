@@ -17,8 +17,29 @@ export type Look = {
   hasIcon?: true
 }
 
-/** One session's line on the board, kept in the store so other sessions read it. */
-export type Row = Look & Status & { id: string; at: number }
+/** What a session is doing now, saved only while the person has session activity on. */
+export type Doing = {
+  /** The whole line, ready to draw, such as "Editing notes.md" or "Step 4 of 7: Fixing the tests". */
+  text: string
+  /** Set while a question of Claude's waits for the person. */
+  question?: {
+    /** The id of the call that asks it. */
+    id: string
+    text: string
+    /** The answers offered, in order. */
+    options: string[]
+    /** Set when more than one answer can be picked. */
+    multi?: true
+    /** How many more questions the same dialog asks after this one. */
+    more?: number
+  }
+}
+
+/**
+ * One session's line on the board, kept in the store so other sessions read it. `canTell` is set by every version that can
+ * save `doing`, on or off, so a session still running an older one can be told apart.
+ */
+export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing }
 
 /** What came of the last press of a row's open button. In memory only: never saved. */
 export type Opened = {
