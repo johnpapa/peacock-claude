@@ -262,7 +262,7 @@ It is off to begin with because it saves more than the board does without it: se
 
 ### Nudges
 
-A nudge is a card above the message box that tells you another session needs you, so you don't have to go and look. The asking project's pet sits in the card, and its border is that project's color. Nudges are on to begin with, and quiet until [session activity](#what-each-session-is-doing) is on, because a card is made from what the other session saves about its question. So nothing more is saved until you ask. Either of these brings the cards: the board's **Show session activity** button, or
+A nudge is a card above the message box that tells you another session needs you, so you don't have to go and look. The asking project's pet sits in the card, and a bar down its left edge is that project's color, so it doesn't read as the band below it. Nudges are on to begin with, and quiet until [session activity](#what-each-session-is-doing) is on, because a card is made from what the other session saves about its question. So nothing more is saved until you ask. Either of these brings the cards: the board's **Show session activity** button, or
 
 ```
 /peacock show nudges
@@ -280,7 +280,7 @@ When a card first shows, its pet bobs twice and a small bubble says "psst!" for 
 
 Every card has the same two controls at its top right. **Open →** shows that session in a pane on the right, in the desktop app. **Hide** puts the card away here; the session keeps waiting, and the card comes back only when it waits for something new.
 
-Several waiting sessions get a card each, with its own project's color as its border and its own **Open →** and **Hide**. One card is open and the rest are a line each: the arrow at a card's left edge opens the one you want (**▸**) or closes it (**▾**). Past five cards, the rest are a count.
+Several waiting sessions get a card each, with a bar in its own project's color and its own **Open →** and **Hide**. One card is open and the rest are a line each: the arrow at a card's left edge opens the one you want (**▶**) or closes it (**▼**). Past three cards, the rest are a count. In a narrow window, **Open →** and **Hide** drop to a line of their own.
 
 A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
 
@@ -366,7 +366,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | `backdrop` | A scene behind the conversation in the project's color, in the desktop app. [See below](#backdrop) | Off |
 | `pet` | A pet beside the message box, on any backdrop or none, in the desktop app. [See below](#pet) | Off |
 | `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal | Off |
-| `nudges` | Not a color: a card above the message box when another session needs you, with its project's pet and a border in its color. [See below](#nudges) | On, and quiet until session activity is on |
+| `nudges` | Not a color: a card above the message box when another session needs you, with its project's pet and a bar in its color. [See below](#nudges) | On, and quiet until session activity is on |
 
 Your choice of places is the same in every project.
 

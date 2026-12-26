@@ -479,8 +479,9 @@ const CALL_ROOM = 150
 
 // A pet as it calls out for a nudge: it bobs twice, softly, and a small bubble beside it says "psst!" and fades. The
 // movement is the drawing's own, so it plays once where it is drawn and rests where the viewer asked for less motion:
-// there the bubble shows without moving. Returns how many times wider than tall it is.
-export function petCallSvg(pet: Pet, strength: Strength, color: string): { source: string; ratio: number } {
+// there the bubble shows without moving. Returns how many times wider than tall it is. `room` is how wide the
+// resting pet's place is, in heights.
+export function petCallSvg(pet: Pet, strength: Strength, color: string, room = 0): { source: string; ratio: number } {
   const small = petSvg(pet, strength, color)
   const [, x, y, w, h] = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(small)?.map(Number) ?? []
 
@@ -488,15 +489,17 @@ export function petCallSvg(pet: Pet, strength: Strength, color: string): { sourc
     return { source: small, ratio: 1 }
   }
   const petWidth = Math.round((100 * w) / h)
-  const width = petWidth + CALL_ROOM
-  const at = petWidth + 8
+  // The pet stands in the middle of the place a resting pet has, so it doesn't jump when it settles.
+  const stand = Math.max(petWidth, Math.round(room * 100))
+  const width = stand + CALL_ROOM
+  const at = stand + 8
   const css =
     '.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.8s ease-in-out 0.15s 2}' +
     '.ns{transform-box:fill-box;transform-origin:0% 100%;animation:ns 3.6s ease-out forwards}' +
     '@keyframes nb{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-9px) rotate(-4deg)}}' +
     '@keyframes ns{0%{opacity:0;transform:scale(0.6)}9%{opacity:1;transform:scale(1)}82%{opacity:1}100%{opacity:0}}' +
     '@media (prefers-reduced-motion: reduce){.nb,.ns{animation:none}}'
-  const inner = small.replace('<svg ', `<svg x="0" y="0" width="${petWidth}" height="100" `)
+  const inner = small.replace('<svg ', `<svg x="${(stand - petWidth) / 2}" y="0" width="${petWidth}" height="100" `)
   const bubble =
     `<g class="ns"><path d="M${at + 14} 62 L${at} 78 L${at + 30} 62 Z" fill="${color}"/>` +
     `<rect x="${at + 4}" y="6" width="${CALL_ROOM - 16}" height="58" rx="22" fill="none" stroke="${color}" stroke-width="5"/>` +
