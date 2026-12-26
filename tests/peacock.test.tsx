@@ -2765,6 +2765,9 @@ const readBoard = async ($: Parameters<Extract<Parameters<typeof test>[1], (...a
   const board = await $.ui.mount({ ...PANE, surface })
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   const buttons = (await board.findAll({ type: 'Button' })).map(node => node.props.label)
+  // On or off, the button is above every row, so a press never moves it.
+  const order = (await board.findAll({})).filter(node => node.type === 'Button' || /^Peacock (on|off|paused)$/.test(node.text)).map(node => node.type)
+  expect(order[0]).toBe('Button')
 
   return { board, texts, buttons }
 }
@@ -2800,7 +2803,7 @@ test('the board shows and saves what a session is doing only once its button is 
   expect(store.get('details')).toBe(false)
   expect(JSON.stringify([...store.entries()])).not.toMatch(/doing|secret-plan|Thinking/)
 
-  // It was turned off on purpose, so the button waits at the bottom.
+  // Used once, so the button no longer explains itself.
   ;({ board, texts, buttons } = await readBoard($))
   expect(buttons).toEqual(['Show session activity'])
   expect(texts[0]).toBe('Peacock off')
@@ -2821,21 +2824,30 @@ test('turning the line on shows something on every row, whatever each session is
   expect(store.get('session:s-1')).not.toHaveProperty('doing')
 
   let { board, texts } = await readBoard($)
-  expect(texts.filter(text => /reload-plugins|within 15|Ready/.test(text))).toEqual([])
+  expect(texts.filter(text => /reload-plugins|Shows within|Ready/.test(text))).toEqual([])
   logs.length = 0
   await board.press({ key: 'board-details' })
   await board.unmount()
   ;({ board, texts } = await readBoard($))
   // The board itself says that it worked, first, and the chat stays out of it.
-  expect(texts[0]).toBe('Session activity is on. The line under each name says what that session is doing.')
+  expect(texts[0]).toBe('Nothing new on a row? Type /reload-plugins in that session.')
   expect(logs).toEqual([])
-  expect(texts.filter(text => text.startsWith('Opened before the update. Type /reload-plugins'))).toHaveLength(3)
-  expect(texts.filter(text => text === 'Its line appears within 15 seconds.')).toHaveLength(2)
+  // Once for the whole board, however many sessions are behind.
+  expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
+  expect(texts.filter(text => text === 'Shows within 15 seconds')).toHaveLength(2)
   expect(texts).toContain('Ready for your next message')
+  // None is behind any more: the board says that it worked.
+  await board.unmount()
+  for (const id of ['older', 'older-plain', 'older-busy']) {
+    other(id, { canTell: true, doing: { text: 'Thinking' } })
+  }
+  await tick()
+  ;({ board, texts } = await readBoard($))
+  expect(texts[0]).toBe("On. Each row now says what it's doing.")
   await board.press({ key: 'board-details' })
   await board.unmount()
   ;({ board, texts } = await readBoard($))
-  expect(texts.filter(text => /reload-plugins|appears within|Ready|activity is on/.test(text))).toEqual([])
+  expect(texts.filter(text => /reload-plugins|Shows within|Ready|^On\./.test(text))).toEqual([])
   await board.unmount()
 })
 

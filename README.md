@@ -253,11 +253,10 @@ Press **Show session activity** at the top of the board. In a terminal, click it
 | waiting for its agents | `Waiting on 3 agents` |
 | idle after it stopped early | `You stopped it, with 2 of 5 steps done` |
 | idle after it finished | `Finished: edited notes.md and 2 more files`, or `Finished, ready for your next message` |
-| running an older version | `Opened before the update. Type /reload-plugins in it to see what it is doing.` |
 
-Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself.
+A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. The top of the board says so while there is one. Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself.
 
-It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, at the bottom of the board, turns it off again and deletes what was saved.
+It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, in the same place, turns it off again and deletes what was saved.
 
 ### Ask Claude
 

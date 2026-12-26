@@ -1730,22 +1730,26 @@ export const register: Register = on => {
                 )}
               </Box>
             </Box>
-            {label !== undefined && (
-              <Text {...quiet} wrap="truncate-end">
-                {label}
-              </Text>
-            )}
-            {/* What it is doing, at full strength: the title above says what the session is about, and this says what is
-                happening now. A question is shown whole, because the person may answer from it. Anything else stops after two lines. */}
-            {row.doing !== undefined && (
-              <Text color={ink} {...(row.status !== 'waiting' && { maxLines: 2 })}>
-                {row.doing.text}
-              </Text>
-            )}
-            {/* A session with no line says why, so turning this on always shows something on every row. */}
-            {isDetailed && row.doing === undefined && (
-              <Text {...quiet}>{row.canTell ? 'Its line appears within 15 seconds.' : 'Opened before the update. Type /reload-plugins in it to see what it is doing.'}</Text>
-            )}
+            {/* What the session is about, then what it is doing now at full strength: side by side where both fit, and on two
+                lines in a narrow panel. A question is shown whole, because the person may answer from it. Anything else is
+                cut to one line, so a dozen rows still fit. */}
+            <Box columnGap="md" flexWrap="wrap">
+              {label !== undefined && (
+                <Box flexShrink={1} minWidth={0}>
+                  <Text {...quiet} wrap="truncate-end">
+                    {label}
+                  </Text>
+                </Box>
+              )}
+              {row.doing !== undefined && (
+                <Box flexShrink={1} minWidth={0}>
+                  <Text color={ink} {...(row.status !== 'waiting' && { wrap: 'truncate-end' as const })}>
+                    {row.doing.text}
+                  </Text>
+                </Box>
+              )}
+              {isDetailed && row.doing === undefined && row.canTell && <Text {...quiet}>Shows within 15 seconds</Text>}
+            </Box>
             {row.doing?.question !== undefined && row.doing.question.options.length > 0 && (
               <Text {...quiet}>
                 {row.doing.question.multi ? 'Possible answers, pick any: ' : 'Possible answers: '}
@@ -1757,37 +1761,36 @@ export const register: Register = on => {
         </Box>
       )
     }
-    // The one button on the board. It sits at the top, where a long board can't hide it, until the person has used it.
-    // After that it stays out of the way at the bottom, where it turns the details off and on again.
-    const isOffer = !isDetailed && (await $.store.get('details')) === undefined
+    // It stays at the top, on or off, so a press never moves it and a long board can't hide it. What it does and saves is
+    // said until it has been used once.
+    const isNew = (await $.store.get('details')) === undefined
+    // A session that runs an older version has nothing to show. That is said once, for all of them.
+    const isBehind = isDetailed && list.some(row => row.doing === undefined && !row.canTell)
     const turn = list.length > 0 && (
       <Box flexDirection="column" alignItems="flex-start">
-        <Button
-          key="board-details"
-          label={isDetailed ? 'Hide session activity' : 'Show session activity'}
-          onPress={() => setDetails($, !isDetailed)}
-        />
-        {!isDetailed && <Text dimColor>Says under each name what that session is doing or asking. Saves that line in a file on this computer while the session is open.</Text>}
+        <Box columnGap="md" flexWrap="wrap" alignItems="center">
+          <Button key="board-details" label={isDetailed ? 'Hide session activity' : 'Show session activity'} onPress={() => setDetails($, !isDetailed)} />
+        </Box>
+        {isBehind ? <Text>Nothing new on a row? Type /reload-plugins in that session.</Text> : isDetailed && isJustOn && <Text>On. Each row now says what it's doing.</Text>}
+        {isNew && <Text dimColor>Says under each name what that session is doing or asking. Saves that line in a file on this computer while the session is open.</Text>}
       </Box>
     )
     const group = (title: string, members: Row[]) =>
       members.length > 0 && (
-        // Space between the rows, so it's clear where each one starts and ends. Rows with details are taller and get more.
-        <Box flexDirection="column" gap={isDetailed ? 'md' : 'sm'}>
+        // Space between the rows, so it's clear where each one starts and ends.
+        <Box flexDirection="column" gap="sm">
           <Text dimColor>{title}</Text>
           {members.map(line)}
         </Box>
       )
 
     return (
-      <Box flexDirection="column" gap="lg">
+      <Box flexDirection="column" gap="md">
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
-        {isOffer ? turn : null}
-        {isDetailed && isJustOn && <Text>Session activity is on. The line under each name says what that session is doing.</Text>}
+        {turn}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
         {group('Peacock off', plain)}
-        {isOffer ? null : turn}
         <Text dimColor>Sessions check in every 15 seconds.</Text>
       </Box>
     )
