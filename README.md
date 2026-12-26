@@ -314,7 +314,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | --- | --- | --- |
 | `accent` | Links, slash commands, switches and buttons | On |
 | `band` | The row above the message box: icon, project name, status and the color's hex value | On |
-| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, a dot in the project's color takes its place, and the icon you chose is kept | On |
+| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, nothing takes its place: the project's name moves over and takes the color. The icon you chose is kept | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
 | `messages` | Your own message bubbles in the chat. In the terminal, a bar in the color down the left of each message you send | Off |
 | `border` | A border around your own message bubbles | Off |
@@ -329,7 +329,7 @@ Your choice of places is the same in every project.
 
 To begin with, only `accent`, `band` and `icon` are on, so three things take the color:
 
-- **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors.
+- **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors. With `icon` off, the name takes the color.
 - **The slash command** in the chat (`/peacock`).
 - **The app's accent**: switches, links and highlighted buttons.
 
@@ -398,7 +398,7 @@ Peacock for Claude uses the color you chose, exactly, everywhere it can. The one
 **Why words can change.** Claude Code checks that every colored word stands out enough from the page behind it. If any word is too faint, Claude Code throws out the whole color scheme, and you get no color at all. So when your color is too pale or too dark for the page, such as a light yellow on a white page, Peacock for Claude makes just those words a little darker or lighter, and keeps the rest exact.
 
 - **Always exact:** the icon above the message box, and the accent's fill on switches and buttons.
-- **Exact unless too hard to read:** links and slash commands, plus headings, tool rows and the **Peacock status** title when `headings` and `tools` are on.
+- **Exact unless too hard to read:** links and slash commands, the project's name when `icon` is off, plus headings, tool rows and the **Peacock status** title when `headings` and `tools` are on.
 
 Light mode and dark mode are checked apart, so a color can be exact in one and adjusted in the other.
 

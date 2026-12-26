@@ -2759,7 +2759,7 @@ test('the board opened first in a session that moved lists it under its project'
 
 const MARKER = (maxColumns: number) => ({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } }) as never
 
-test('hide icon puts a dot in the color where each icon was, keeps the saved icons, and show icon brings them back', async ($, on) => {
+test('hide icon leaves nothing where each icon was, gives the name the color, keeps the saved icons, and show icon brings them back', async ($, on) => {
   const store = engine(on)
   store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   store.set('session:s-3', { id: 's-3', name: 'plain-icon', root: '/work/plain-icon', color: '#2f6fd0', glyph: '🐸', isPlain: true, hasIcon: true, status: 'idle', at: 999_000 })
@@ -2776,22 +2776,36 @@ test('hide icon puts a dot in the color where each icon was, keeps the saved ico
   expect(store.get('look:/work/notes-web')).toEqual({ color: '#2f6fd0', glyph: '🚀' })
   expect(store.get('places')).toEqual([...places.filter(place => place !== 'icon'), 'no-icon'])
 
-  for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, MARKER(40), MARKER(1)]) {
+  for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, MARKER(40), MARKER(9)]) {
     const ui = await $.ui.mount(place)
-    expect((await ui.findAll({ type: 'Text', text: '●' })).map(dot => dot.props.color)).toEqual(['#2f6fd0'])
-    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /●|·|🚀/ })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^notes-web$/ }))?.props.color).toBe('#2f6fd0')
     await ui.unmount()
   }
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // One dot a row: this session's in the ink of its filled row, the other project's in its own color.
-  expect((await board.findAll({ type: 'Text', text: '●' })).map(dot => dot.props.color)).toEqual(['#ffffff', '#c9661a'])
-  expect(await board.find({ type: 'Text', text: /🚀|🐙|🐸/ })).toBeUndefined()
+  // No icon and no dot on any row, not even the gray one of a project with no color. The other project's name has its
+  // color, and this session's row is filled with its own.
+  expect(await board.find({ type: 'Text', text: /●|·|🚀|🐙|🐸/ })).toBeUndefined()
+  expect((await board.find({ type: 'Text', text: /^payments-api$/ }))?.props.color).toBe('#c9661a')
+  expect((await board.find({ type: 'Text', text: /^plain-icon$/ }))?.props.color).toBeUndefined()
+  expect((await board.findAll({ type: 'Box' })).some(box => box.props.backgroundColor === '#2f6fd0')).toBe(true)
   // With its icon hidden, a project with no color is listed like any other with none.
   const texts = (await board.findAll({ type: 'Text' })).map(one => one.text)
   expect(texts.indexOf('plain-icon')).toBeGreaterThan(texts.indexOf('Peacock off'))
-  expect(await board.find({ type: 'Text', text: '·' })).toBeDefined()
   await board.unmount()
+
+  // A marker with no room for the name shows nothing.
+  const tight = await $.ui.mount(MARKER(8))
+  expect(await tight.find({ type: 'Text', text: /notes|●/ })).toBeUndefined()
+  await tight.unmount()
+
+  // The status has no dot either: the color's own words show it.
+  const { text } = await $.command.run(typed('status'))
+  const status = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text, isErrored: false }, surface: 'desktop' } as never)
+  expect(await status.find({ type: 'Text', text: '●' })).toBeUndefined()
+  expect((await status.find({ type: 'Text', text: 'blue (#2f6fd0)' }))?.props.color).toBe('#2f6fd0')
+  await status.unmount()
 
   // No reply shows one, and an icon picked now is saved for later.
   for (const args of ['', 'status', 'pause', '', 'resume']) {
@@ -2805,6 +2819,30 @@ test('hide icon puts a dot in the color where each icon was, keeps the saved ico
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await band.find({ type: 'Text', text: '🚀' })).toBeDefined()
   await band.unmount()
+})
+
+test('with icons hidden, a name is in the exact color where it can be read, and a shade of it where it cannot', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('hide icon'))
+  const pages = ['#f9f9f7', '#2a2a28']
+  for (const color of [...Object.values(COLORS), '#ffff00', '#ffffff', '#000000', '#000033', '#808080', '#fafafa']) {
+    store.set('session:s-2', { id: 's-2', name: 'other', root: '/work/other', color, glyph: '◆', status: 'idle', at: clock })
+    await $.command.run(typed(`color ${color}`))
+    await $.command.run(typed('board'))
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const names = [(await band.find({ type: 'Text', text: /^notes-web$/ }))?.props.color, (await board.find({ type: 'Text', text: /^other$/ }))?.props.color] as string[]
+    await band.unmount()
+    await board.unmount()
+    for (const name of names) {
+      expect(name, color).toMatch(/^#[0-9a-f]{6}$/i)
+      expect(pages.every(page => contrast(name, page) >= 2.7), `${color} drawn as ${name}`).toBe(true)
+      if (Object.values(COLORS).includes(color) || pages.every(page => contrast(color, page) >= 2.7)) {
+        expect(name).toBe(color)
+      }
+    }
+  }
 })
 
 test('a list of places saved before icon was one keeps its icons until they are hidden, and a change reaches other sessions', async ($, on) => {

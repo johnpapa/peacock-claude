@@ -11,7 +11,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **Open a session from the board:** in the desktop app, press **Open →** on a row and that session opens in a pane on the right, beside the one you are in. ([#7](https://github.com/johnpapa/peacock-claude/issues/7))
 - `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
 
-- `icon` is a place, on to begin with. `/peacock hide icon` hides the icons in every project: on the band, the board, the `beside` marker and in replies. A dot in the project's color takes the icon's place, and the icons you chose are kept. ([#154](https://github.com/johnpapa/peacock-claude/pull/154))
+- `icon` is a place, on to begin with. `/peacock hide icon` hides the icons in every project: on the band, the board, the `beside` marker and in replies. Nothing takes the icon's place: the project's name moves over and takes the color, so you can still tell projects apart. The icons you chose are kept. ([#154](https://github.com/johnpapa/peacock-claude/pull/154), [#157](https://github.com/johnpapa/peacock-claude/pull/157))
 
 ### Changed
 
