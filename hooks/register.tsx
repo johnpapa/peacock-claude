@@ -78,6 +78,8 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock show', 'list the places and which are on'],
     ['/peacock show <place>', 'turn a place on, such as /peacock show messages'],
     ['/peacock hide <place>', 'turn a place off, such as /peacock hide band'],
+    ['/peacock hide all', 'turn every place off, in every project. Your colors are kept'],
+    ['/peacock show all', 'turn every place on'],
   ]],
   ['Places', Object.entries(PLACES).map(([place, what]): [string, string] => [place, what])],
   ['Backdrop', [
@@ -643,6 +645,21 @@ const done = async ($: EngineInterface, did: string): Promise<{ text: string }> 
 // Said when something is turned on that a project with no color doesn't draw.
 const NEEDS_COLOR = 'It shows once this project has a color, such as /peacock green.'
 
+/** For a color with other words around it: asks which was meant, naming each color typed. Undefined when there is none. */
+const whichColor = (words: string[]): string | undefined => {
+  const typed = words.map(word => colorWord(word.replace(/[,.;:!?]+$/, ''))).filter(word => parseColor(word) !== undefined)
+  // Four is plenty to choose from, and keeps the reply short whatever was typed.
+  const commands = [...new Set(typed)].slice(0, 4).map(color => `/peacock ${color}`)
+
+  if (words.length < 2 || commands.length === 0) {
+    return undefined
+  }
+
+  return commands.length === 1
+    ? `Did you mean ${commands[0]}? Type the color with no other words.`
+    : `A project has one color at a time. Did you mean ${commands.slice(0, -1).join(', ')} or ${commands.at(-1)}?`
+}
+
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
@@ -782,6 +799,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const color = parseColor(value)
 
     if (color === undefined) {
+      const which = whichColor(rest)
+
+      if (which !== undefined) {
+        return { text: which }
+      }
       const meant = nearest(value, Object.keys(COLORS))
 
       return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick lists them all to click.` }
@@ -802,14 +824,16 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (rest.length === 0) {
       return { text: `Where this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.` }
     }
-    const unknown = rest.filter(word => !isPlace(word.toLowerCase()))
+    // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
+    const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
+    const unknown = isAll ? [] : rest.filter(word => !isPlace(word.toLowerCase()))
 
     if (unknown.length > 0) {
       const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
 
-      return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}.` }
+      return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
-    const named = rest.map(word => word.toLowerCase()).filter(isPlace)
+    const named = isAll ? (Object.keys(PLACES) as Place[]) : rest.map(word => word.toLowerCase()).filter(isPlace)
     await editPlaces($, now => (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? now.includes(place) || named.includes(place) : now.includes(place) && !named.includes(place))))
     // A project whose pet was once its scene has no scene of its own: asking for the backdrop gives it the first one.
     if (verb === 'show' && named.includes('backdrop') && (await readBackdrop($, current.root)).scene === undefined) {
@@ -819,7 +843,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await $.ui.invalidate('ui.render')
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${verb === 'show' && fresh.isPlain && named.includes('backdrop') ? ` ${NEEDS_COLOR}` : ''}`)
+    if (isAll && verb === 'hide') {
+      return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band turns on the two it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
+    }
+
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${verb === 'show' && fresh.isPlain && named.includes('backdrop') ? ` ${NEEDS_COLOR}` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
@@ -1025,14 +1053,15 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, `${project} now shows ${glyph}.${fresh.isPlain ? ' It has no color yet: set one with a command such as /peacock green.' : ''}`)
   }
 
-  // A color on its own ran above, so here it has words after it, and they are what is wrong.
-  if (parseColor(verb) !== undefined) {
-    return { text: `A color is a whole command, so leave out "${value}". Try /peacock ${colorWord(verb)}. /peacock help lists every command.` }
+  const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
+  // A mistyped command, such as sho, matters more than a color after it.
+  const which = meant === undefined || own(COLORS, meant) ? whichColor(words) : undefined
+
+  if (which !== undefined) {
+    return { text: which }
   }
 
-  // A misspelled color is a whole command too, so the hint leaves out the words after it.
-  const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
-
+  // A misspelled color goes on its own too, so the hint leaves out the words after it.
   if (meant !== undefined) {
     return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${(own(COLORS, meant) ? [meant] : [meant, ...rest]).join(' ')}? /peacock help lists every command.` }
   }
@@ -1115,7 +1144,7 @@ export const register: Register = on => {
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
-            ? starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] }))
+            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...(words.length === 2 ? starts(['all']).map(word => ({ text: word, description: 'every place' })) : [])]
             : words[0] === 'backdrop' && words.length === 2
             ? [...starts(Object.keys(SCENES)).map(scene => ({ text: scene, description: SCENES[scene as Scene] })), ...starts(['strength', 'off']).map(word => ({ text: word, description: word === 'strength' ? 'soft, medium or bold' : 'no backdrop' }))]
             : words[0] === 'pet' && words.length === 2

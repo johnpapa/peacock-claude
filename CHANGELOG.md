@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
+
 ### Changed
 
 - The board marks the session you are in so you can't miss it: its name is filled with its color, with the word "here" after it. It was only in bold, which was hard to spot, above all with two sessions in one project. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
@@ -23,7 +27,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
-- `/peacock blue green` says to leave out `green` and suggests `/peacock blue`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock blue green` asks whether you meant `/peacock blue` or `/peacock green`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Docs
 
