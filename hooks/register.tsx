@@ -130,6 +130,12 @@ type Saved = { color?: string; glyph?: string; scene?: string; strength?: string
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && typeof (value as Row).id === 'string' && typeof (value as Row).at === 'number'
 
+// A line the board can draw. One that lacks something, from a damaged file, is left out.
+const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof row.color === 'string' && parseColor(row.color) !== undefined && typeof row.glyph === 'string'
+
+// The board's order. A status this version doesn't know, saved by a newer one, reads as idle, so it sorts as idle.
+const rank = (row: Row): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
+
 let sessionId = ''
 
 // The version of the copy that is running, or '' if it can't be read. Read once at start, not each time it is shown:
@@ -150,7 +156,19 @@ let saving: Promise<unknown> = Promise.resolve()
 function edit($: EngineInterface, key: string, change: (now: unknown) => unknown): Promise<void> {
   const turn = saving.then(async () => {
     const next = change(await $.store.get(key))
-    await (next === undefined ? $.store.delete(key) : $.store.set(key, next))
+
+    if (next !== undefined) {
+      await $.store.set(key, next)
+
+      return
+    }
+    await $.store.delete(key)
+    // While another copy's file waits to be read, `brought` lists what is settled here. What is cleared joins it.
+    const brought = await $.store.get('brought')
+
+    if (Array.isArray(brought) && !brought.includes(key)) {
+      await $.store.set('brought', [...brought, key])
+    }
   })
   saving = turn.catch(() => undefined)
 
@@ -165,6 +183,10 @@ const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): P
 
 // The choices that cover every project, next to each project's own under look:<folder>.
 const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
+const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
+// Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
+const isSound = (key: string, value: unknown): boolean =>
+  key === 'places' ? Array.isArray(value) : key.startsWith('look:') || key === 'favorites' ? typeof value === 'object' && value !== null && !Array.isArray(value) : typeof value === 'boolean'
 
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
@@ -239,6 +261,12 @@ const placesIn = (saved: unknown): Place[] => (Array.isArray(saved) ? saved.filt
 
 const savedPlaces = async ($: EngineInterface): Promise<Place[]> => placesIn(await $.store.get('places'))
 
+// The saved colors by name. A saved value that isn't a color is passed over, and stays saved as it is.
+const colorsIn = (saved: unknown): Record<string, string> =>
+  Object.fromEntries(Object.entries(saved ?? {}).filter((one): one is [string, string] => typeof one[1] === 'string' && parseColor(one[1]) !== undefined))
+
+const readFavorites = async ($: EngineInterface): Promise<Record<string, string>> => colorsIn(await $.store.get('favorites'))
+
 // Ask before anything is deleted. A dismissed question, or a run with nobody to ask, counts as no.
 async function sure($: EngineInterface, question: string, yes: string): Promise<boolean> {
   try {
@@ -267,7 +295,9 @@ async function storeFolder($: EngineInterface): Promise<string | undefined> {
 // first. It only fills in what isn't set here, and never changes the other copies' files. Once, so that what the
 // person clears later stays cleared.
 async function bringOver($: EngineInterface): Promise<void> {
-  if ((await $.store.get('brought')) === true) {
+  const brought = await $.store.get('brought')
+
+  if (brought === true) {
     return
   }
   const folder = await storeFolder($)
@@ -278,23 +308,39 @@ async function bringOver($: EngineInterface): Promise<void> {
   const files = (await $.fs.list(folder))
     .filter(file => file.kind === 'file' && /^peacock_.+\.json$/.test(file.name))
     .sort((a, b) => b.mtimeMs - a.mtimeMs)
-  const set = new Set(await $.store.keys())
+  // A file that can't be read is tried again the next time. Until then this remembers the files that were read and the
+  // choices already settled here, so nothing the person has cleared since comes back.
+  const settled = new Set<unknown>([...(await $.store.keys()), ...(Array.isArray(brought) ? brought : [])])
+  let isWhole = true
 
-  // This copy's own file is in the list too. Everything in it is already set, so it adds nothing.
+  // This copy's own file is in the list too. Everything in it is already settled, so it adds nothing.
   for (const file of files) {
-    const theirs: unknown = JSON.parse(await $.fs.read(`${folder}/${file.name}`))
+    if (settled.has(file.name)) {
+      continue
+    }
+    let theirs: unknown
+
+    try {
+      theirs = JSON.parse(await $.fs.read(`${folder}/${file.name}`))
+    } catch {
+      isWhole = false
+      continue
+    }
+    settled.add(file.name)
 
     if (typeof theirs !== 'object' || theirs === null) {
       continue
     }
     for (const [key, value] of Object.entries(theirs)) {
-      if (!set.has(key) && (key.startsWith('look:') || SHARED.includes(key))) {
+      if (!settled.has(key) && isChoice(key) && isSound(key, value)) {
         await $.store.set(key, value)
-        set.add(key)
+        settled.add(key)
       }
     }
   }
-  await $.store.set('brought', true)
+  const isFile = (name: unknown): boolean => files.some(file => file.name === name)
+
+  await $.store.set('brought', isWhole ? true : [...settled].filter(one => isFile(one) || isChoice(String(one))))
 }
 
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
@@ -485,15 +531,16 @@ async function beat($: EngineInterface): Promise<void> {
     }
     const row = await $.store.get(key)
 
-    if (!isRow(row) || now - row.at > STALE_MS) {
-      // A session that stopped checking in has closed or crashed.
+    if (!isRow(row) || !(Math.abs(now - row.at) <= STALE_MS)) {
+      // A session that stopped checking in has closed or crashed. One from the future was written before the clock was set back.
       await $.store.delete(key)
       continue
     }
-    seen.push(row)
+    if (isWholeRow(row)) {
+      seen.push(row)
+    }
   }
-  const order = { waiting: 0, busy: 1, idle: 2 } as const
-  seen.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name))
+  seen.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
   await update($, rows, () => seen)
 }
 
@@ -875,7 +922,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'favorites' || verb === 'favorite') {
-    const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+    const favorites = await readFavorites($)
     const [first = '', ...more] = rest
     const names = Object.keys(favorites)
 
@@ -907,7 +954,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       let changed: string | undefined
       await edit($, 'favorites', saved => {
         const now = (saved ?? {}) as Record<string, string>
-        const held = own(now, name) ? now[name] : undefined
+        const held = own(colorsIn(now), name) ? now[name] : undefined
         // Saving the color it already holds changes nothing, so that needs no question.
         changed = held !== removed && !(first === 'save' && held === current.color) ? held : undefined
 
@@ -1291,7 +1338,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const current = await read($, look)
-    const favorites = ((await $.store.get('favorites')) ?? {}) as Record<string, string>
+    const favorites = await readFavorites($)
 
     const choose = async (name: string, color: string): Promise<void> => {
       const now = (await read($, look)) ?? (await resolveLook($))
