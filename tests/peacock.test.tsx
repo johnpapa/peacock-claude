@@ -2001,7 +2001,7 @@ test('a color with words after it names the extra words, not the color', async (
     ['#808080 green', 'green', '#808080'],
   ] as const) {
     const text = await said(args)
-    expect(text).toContain(`leave out "${extra}". Try /peacock ${color}. `)
+    expect(text).toContain(`To use ${color}, type /peacock ${color} on its own, without "${extra}". `)
     expect(text).not.toMatch(/doesn't know|Did you mean/)
   }
   // The color it suggests works, and a color alone is untouched.

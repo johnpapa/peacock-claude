@@ -1027,7 +1027,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   // A color on its own ran above, so here it has words after it, and they are what is wrong.
   if (parseColor(verb) !== undefined) {
-    return { text: `A color is a whole command, so leave out "${value}". Try /peacock ${colorWord(verb)}. /peacock help lists every command.` }
+    return { text: `To use ${colorWord(verb)}, type /peacock ${colorWord(verb)} on its own, without "${value}". /peacock help lists every command.` }
   }
 
   // A misspelled color is a whole command too, so the hint leaves out the words after it.
