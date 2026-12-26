@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { answer, canAnswer, pick, single } from '../hooks/answers'
-import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
+import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petCallSvg, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
 const BAND = {
@@ -2204,6 +2204,66 @@ test('several waiting sessions are a card each in its own color, one open at a t
   expect(seen.names).toEqual([])
   await press('peacock-nudge-hide-0')
   expect((await look()).texts).toContain('1 more session is waiting. Hide a card to see it.')
+})
+
+test('a nudge\'s pet calls out once when its card is first drawn, then rests, and every card in a stack keeps the arrow\'s place', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show nudges'))
+  await $.command.run(typed('show pet'))
+  await $.prompt.submit({ text: 'hello' } as never)
+  store.set('look:/w', { color: COLORS.blue, pet: 'cat', petStrength: 'bold' })
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  await tick()
+  const sources = async () => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const found = (await band.findAll({ type: 'Svg' })).map(node => ({ source: String(node.props.source), alt: String(node.props.alt), width: node.props.width }))
+    await band.unmount()
+
+    return found.filter(one => one.alt.startsWith('A small cat'))
+  }
+  // First drawn: the pet bobs and a bubble says psst, in the asking project's color, wide enough to hold both.
+  let [pet] = await sources()
+  expect(pet?.alt).toBe('A small cat that says psst')
+  expect(pet?.source).toContain('>psst!</text>')
+  expect(pet?.source).toContain(`stroke="${COLORS.blue}"`)
+  expect(Number(pet?.width)).toBeGreaterThan(40)
+  // It moves once and softly, and stays still for someone who asked for less motion.
+  expect(pet?.source).toContain('ease-in-out 0.15s 2')
+  expect(pet?.source).toContain('@media (prefers-reduced-motion: reduce){.nb,.ns{animation:none}}')
+  // Drawn again within the few seconds: the very same drawing, so it doesn't start over.
+  clock += 2_000
+  expect((await sources())[0]?.source).toBe(pet?.source)
+  // After that it rests, as the plain small pet, and a later look doesn't call out again.
+  clock += 3_000
+  await tick()
+  ;[pet] = await sources()
+  expect(pet?.alt).toBe('A small cat')
+  expect(pet?.source).toBe(petSvg('cat', 'bold', COLORS.blue!))
+  clock += 60_000
+  store.set('session:s-2', { ...asking, at: clock, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  await tick()
+  expect((await sources())[0]?.alt).toBe('A small cat')
+  // The same session waiting for something new calls out again.
+  store.set('session:s-2', { ...asking, at: clock, doing: { text: 'Asks: Sure?', question: { ...simulator, id: 'toolu_10' } } })
+  await tick()
+  expect((await sources())[0]?.alt).toBe('A small cat that says psst')
+  // A drawing built from a pet and a color only: nothing a project's name or a question could put in it.
+  for (const name of Object.keys(PETS) as Pet[]) {
+    const made = petCallSvg(name, 'bold', '#123456')
+    expect(made.source.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ')).toBe(true)
+    expect(made.ratio).toBeGreaterThan(1.5)
+    expect(made.source.length).toBeLessThan(131_072)
+  }
+  // In a stack, a card with nothing to open keeps the arrow's place empty, so all of them line up.
+  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', at: clock, status: 'idle', since: clock - 1_000, doing: { text: 'Finished, ready for your next message' } })
+  await tick()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const rooms = (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 4 && node.props.flexShrink === 0)
+  expect(rooms).toHaveLength(2)
+  expect((await band.findAll({ type: 'Button' })).map(node => node.props.label).filter(label => label === '▾' || label === '▸')).toHaveLength(1)
+  await band.unmount()
 })
 
 test('an answer is sent only for the question on show, and never something that is not one of its options', async ($, on) => {

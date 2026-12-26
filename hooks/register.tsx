@@ -7,7 +7,7 @@ import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petCallSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 import { answer, canAnswer, listen, single } from './answers'
 
@@ -221,8 +221,22 @@ async function watchAsks($: EngineInterface): Promise<void> {
       hidden.delete(key)
     }
   }
+  // A pet that has called out long enough rests, and a card that is gone is forgotten.
+  const shownNow = new Set(found.map(ask => ask.key))
+  const at = await $.clock.now()
+  let hasSettled = false
+  for (const [key, since] of called) {
+    if (!shownNow.has(key)) {
+      called.delete(key)
+    } else if (typeof since === 'number' && !(at - since >= 0 && at - since < CALL_MS)) {
+      called.set(key, 'settled')
+      hasSettled = true
+    }
+  }
   if (JSON.stringify(was) !== JSON.stringify(found)) {
     await update($, asks, () => found)
+  } else if (hasSettled) {
+    await $.ui.invalidate('ui.render')
   }
 }
 
@@ -271,6 +285,14 @@ async function pressNudge($: EngineInterface, key: string, press: number | 'open
   await $.ui.invalidate('ui.render')
 }
 
+// When each card on show was first drawn here, or 'settled' once its pet has called out and rests.
+const called = new Map<string, number | 'settled'>()
+// How long a pet calls out for. Its movement ends a little sooner, so the change to the resting pet isn't seen.
+const CALL_MS = 4_000
+const call = (pet: Parameters<typeof petCallSvg>[0], color: string) => petCallSvg(pet, 'bold', color)
+
+// The room kept at a card's left edge for its arrow, in cells.
+const ARROW_ROOM = 4
 // Which card the person opened, by its key. Not set, the first one is open. Null, they closed them all.
 let openedNudge: string | null | undefined
 // How many cards are drawn at once. The rest are a count, so a busy day can't push the message box off the window.
@@ -303,6 +325,12 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     const pet = ask.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
     const waited = elapsedText(ask.since, now)
     const isOpen = ask === open
+    // A nudge's pet calls out when its card is first drawn here, and never again for the same wait.
+    if (!called.has(ask.key)) {
+      called.set(ask.key, now)
+    }
+    const since = called.get(ask.key)
+    const calls = typeof since === 'number' && now - since >= 0 && now - since < CALL_MS
     const question = ask.kind === 'question' ? ask.question : undefined
     const line = lineOf(ask)
     const answers = canAnswer(question) ? question.options : []
@@ -313,9 +341,22 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         {/* Who waits and for what, on one line, with what can always be done at its right end. */}
         <Box gap="sm" alignItems="flex-start">
           {/* The arrow that opens and closes a card is at the far left, where lists have it, apart from what acts on the session. */}
-          {shown.length > 1 && hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▾' : '▸'} plain dimColor onPress={() => pressNudge($, ask.key, 'more')} />}
+          {/* Every card in a stack keeps the arrow's place, also one with nothing to open, so the pets and names line up. */}
+          {shown.length > 1 && (
+            <Box width={ARROW_ROOM} flexShrink={0} justifyContent="center">
+              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▾' : '▸'} plain dimColor onPress={() => pressNudge($, ask.key, 'more')} />}
+            </Box>
+          )}
           {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
-          {pet !== undefined && Svg !== undefined ? <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} /> : ask.color !== undefined && icons ? <Text color={ask.color}>●</Text> : null}
+          {pet !== undefined && Svg !== undefined ? (
+            calls ? (
+              <Svg source={call(pet, ask.color ?? PLAIN_PET).source} alt={`A small ${petLabel(pet)} that says psst`} height={26} width={Math.round(26 * call(pet, ask.color ?? PLAIN_PET).ratio)} />
+            ) : (
+              <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} />
+            )
+          ) : ask.color !== undefined && icons ? (
+            <Text color={ask.color}>●</Text>
+          ) : null}
           <Box gap="sm" flexShrink={1} minWidth={0} flexWrap="wrap">
             <Text bold>{ask.name}</Text>
             {ask.title !== undefined && <Text dimColor>{ask.title}</Text>}
