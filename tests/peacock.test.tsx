@@ -1946,12 +1946,15 @@ test('the bubble test is off until asked for, and a made-up question draws, take
   await ui.unmount()
   store.delete('bubble:ask:s-2')
 
+  // With the marker on, both draw: the bubble's hook goes around the marker's.
+  await $.command.run(typed('show beside'))
   expect((await $.command.run(typed('bubble on'))).text).toMatch(/bubble test is on/)
   expect((await $.command.run(typed('bubble demo'))).text).toMatch(/made-up question/)
 
   for (const surface of ['desktop', 'terminal'] as const) {
     const both = await $.ui.mount(BUBBLE(60, 14, surface))
     expect(await both.find({ type: 'Client', key: 'peacock-bubble' })).toBeDefined()
+    expect(await both.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
     expect(await both.find({ in: 'peacock-bubble', text: /mobile needs your input/ })).toBeDefined()
     expect(await both.find({ in: 'peacock-bubble', text: /▸ iPhone 16/ })).toBeDefined()
     await both.unmount()
@@ -1960,6 +1963,7 @@ test('the bubble test is off until asked for, and a made-up question draws, take
   for (const [columns, rows] of [[20, 14], [60, 5], [0, 0]] as const) {
     ui = await $.ui.mount(BUBBLE(columns, rows))
     expect(await ui.find({ type: 'Client' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
     await ui.unmount()
   }
   // The narrowest it draws at: every line fits the width it was given.

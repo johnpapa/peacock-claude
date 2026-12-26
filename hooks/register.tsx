@@ -1674,6 +1674,39 @@ export const register: Register = on => {
     )
   })
 
+  // TEST ONLY: the bubble. A hook of its own around the marker's, so the marker's code is left as it is.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    // TEST ONLY: the bubble floats from this spot, above the prompt, at the right edge of the chat.
+    const first = (await read($, asks))[0]
+    const table = $.ui.resolve(e)
+    const Frame = table.Box
+    // The phone and VS Code have no such region, and don't draw this spot.
+    const Client = 'Client' in table ? table.Client : undefined
+    const width = Math.min(BUBBLE_WIDE, e.props.floatColumns - 4)
+
+    if (first === undefined || Client === undefined || width < BUBBLE_NARROW) {
+      return next(e)
+    }
+    const lines = wrapLines(first.question, width)
+    const height = 2 + lines.length + first.options.length
+
+    // Too little room above the prompt: no bubble is better than one cut in half.
+    if (e.props.floatRows < height + 2) {
+      return next(e)
+    }
+    const waited = elapsedText(first.at, await read($, checkedAt))
+    const props: BubbleProps = { id: first.id, from: first.from, name: first.name, ...(first.color === undefined ? {} : { color: first.color }), ...(waited === undefined || waited === 'just now' ? {} : { waited }), lines, options: first.options, canAnswer: first.canAnswer, width }
+
+    return (
+      <Frame>
+        {await next(e)}
+        <Frame position="absolute" anchor="above" right={0} borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} backgroundColor="userMessageBackground" paddingX={1}>
+          <Client key="peacock-bubble" module="./bubble.tsx" props={props} width={width} height={height} />
+        </Frame>
+      </Frame>
+    )
+  })
+
   // A quiet marker beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     // This spot is told how wide the chat is, which the backdrop isn't. When that changes, the backdrop draws again.
@@ -1687,11 +1720,10 @@ export const register: Register = on => {
         $.clock.after(300, () => void settle($, 3).catch(() => undefined))
       }
     }
-    const marker = await (async () => {
     const current = await read($, look)
 
     if (current === null || (current.isPlain && !current.hasIcon) || !(await readPlaces($)).includes('beside')) {
-      return undefined
+      return next(e)
     }
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
@@ -1703,7 +1735,7 @@ export const register: Register = on => {
     const withName = iconColumns + 1 + current.name.length
 
     if (e.props.maxColumns < iconColumns) {
-      return undefined
+      return next(e)
     }
 
     return (
@@ -1711,36 +1743,6 @@ export const register: Register = on => {
         {icon}
         {e.props.maxColumns >= withName ? <Text color={color}>{current.name}</Text> : null}
       </Box>
-    )
-    })()
-    // TEST ONLY: the bubble floats from this spot, above the prompt, at the right edge of the chat.
-    const first = (await read($, asks))[0]
-    const table = $.ui.resolve(e)
-    const Frame = table.Box
-    // The phone and VS Code have no such region, and don't draw this spot.
-    const Client = 'Client' in table ? table.Client : undefined
-    const width = Math.min(BUBBLE_WIDE, e.props.floatColumns - 4)
-
-    if (first === undefined || Client === undefined || width < BUBBLE_NARROW) {
-      return marker ?? next(e)
-    }
-    const lines = wrapLines(first.question, width)
-    const height = 2 + lines.length + first.options.length
-
-    // Too little room above the prompt: no bubble is better than one cut in half.
-    if (e.props.floatRows < height + 2) {
-      return marker ?? next(e)
-    }
-    const waited = elapsedText(first.at, await read($, checkedAt))
-    const props: BubbleProps = { id: first.id, from: first.from, name: first.name, ...(first.color === undefined ? {} : { color: first.color }), ...(waited === undefined || waited === 'just now' ? {} : { waited }), lines, options: first.options, canAnswer: first.canAnswer, width }
-
-    return (
-      <Frame>
-        {marker ?? null}
-        <Frame position="absolute" anchor="above" right={0} borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} backgroundColor="userMessageBackground" paddingX={1}>
-          <Client key="peacock-bubble" module="./bubble.tsx" props={props} width={width} height={height} />
-        </Frame>
-      </Frame>
     )
   })
 
