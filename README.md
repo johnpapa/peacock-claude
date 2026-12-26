@@ -257,9 +257,31 @@ Press **Show session activity** at the top of the board. In a terminal, click it
 | idle after it finished | `Finished: edited notes.md and 2 more files`, or `Finished, ready for your next message` |
 | running an older version | `Opened before the update. Type /reload-plugins in it to see what it is doing.` |
 
-Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself.
+Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself, or from a [nudge](#nudges).
 
 It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, at the bottom of the board, turns it off again and deletes what was saved.
+
+### Nudges
+
+A nudge is a card above the message box that tells you another session needs you, so you don't have to go and look. The asking project's pet sits in the card, and its border is that project's color. It is off to begin with:
+
+```
+/peacock show nudges
+```
+
+Nudges are made from [session activity](#what-each-session-is-doing), so that command turns it on too and says so. `/peacock hide nudges` turns the cards off.
+
+| The other session | The card says | What you can do |
+| --- | --- | --- |
+| asks a question with choices | `asks`, then the question | Press an answer. Claude carries on in that session |
+| waits for permission | `needs your permission`, then what for | Open it. Permission is never given from another session |
+| finished and waits for your reply | `is ready for your reply`, for half an hour | Open it |
+
+Every card has the same two controls at its top right. **Open →** shows that session in a pane on the right, in the desktop app. **Hide** puts the card away here; the session keeps waiting, and the card comes back only when it waits for something new.
+
+Several waiting sessions stay one card. A question comes first, the rest are a count, and **Show all** lists each on a line with its own **Open →** and **Hide**.
+
+A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
 
 ### Ask Claude
 
@@ -343,6 +365,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | `backdrop` | A scene behind the conversation in the project's color, in the desktop app. [See below](#backdrop) | Off |
 | `pet` | A pet beside the message box, on any backdrop or none, in the desktop app. [See below](#pet) | Off |
 | `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal | Off |
+| `nudges` | Not a color: a card above the message box when another session needs you, with its project's pet and a border in its color. [See below](#nudges) | Off |
 
 Your choice of places is the same in every project.
 
@@ -473,7 +496,9 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
-- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with session activity on, it saves one line made from that. It only watches: it never answers, changes or blocks a call.
+- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with session activity on, it saves one line made from that. It never changes or blocks a call, and it answers only the one below.
+- **Claude's question, from another session.** Only with session activity on, and only for a question Claude asked with one pick: while it waits, the session also looks for an answer you pressed on a nudge in another session, and gives Claude that answer. It takes only one of the answers Claude offered. It never answers a permission prompt.
+- **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
 - **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 - **Opening a session.** When you press **Open →** on the board, and only then, it asks the desktop app to show that session, through the app's own tool for it. The app's id for the session comes from the same small files as its title.
@@ -485,6 +510,7 @@ Peacock for Claude sends nothing anywhere. Everything it saves stays in a file o
 - **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether session activity is on, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
 - **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for, when that status started, and a mark that its version can show session activity. The line is removed when the session ends.
 - **What each session is doing:** only if you turn on session activity. The session's line then also holds what it is doing now: Claude's question and its possible answers, the name of the step, file or tool it is working with, the site it is reading, or Claude's short description of a command or an agent. It never holds the command itself, a file's folder or contents, or your messages. It is replaced as the session goes on, and removed when the session ends or you turn it off.
+- **An answer on its way:** when you press an answer on a nudge, the label you pressed and the id of the question, until the asking session takes it, usually within a second. It is deleted then, when that session ends, and when you turn session activity off. Nudges save nothing else.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 

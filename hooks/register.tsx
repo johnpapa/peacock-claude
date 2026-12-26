@@ -1577,6 +1577,8 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     if (sessionId !== '') {
       await $.store.delete(`session:${sessionId}`).catch(() => undefined)
+      // An answer on its way to a question that is gone with the session.
+      await $.store.delete(`answer:${sessionId}`).catch(() => undefined)
     }
 
     return next(e)
