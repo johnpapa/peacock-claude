@@ -3438,6 +3438,9 @@ test('the board shows and saves what a session is doing only once its button is 
   let { board, texts, buttons } = await readBoard($)
   expect(buttons).toEqual(['Show session activity'])
   expect(texts.join()).toMatch(/It is saved in a file on this computer/)
+  // The desktop app spaces out the lines of a column that holds a button, unless its gap is set.
+  const columns = (await board.findAll({ type: 'Box' })).filter(node => node.props.flexDirection === 'column' && node.props.gap === undefined)
+  expect(JSON.stringify(columns)).not.toContain('board-details')
   expect(texts).not.toContain('Thinking')
   logs.length = 0
   await board.press({ key: 'board-details' })
