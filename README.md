@@ -262,13 +262,15 @@ It is off to begin with because it saves more than the board does without it: se
 
 ### Nudges
 
-A nudge is a card above the message box that tells you another session needs you, so you don't have to go and look. The asking project's pet sits in the card, and its border is that project's color. It is off to begin with:
+A nudge is a card above the message box that tells you another session needs you, so you don't have to go and look. The asking project's pet sits in the card, and its border is that project's color. Nudges are on to begin with, and quiet until [session activity](#what-each-session-is-doing) is on, because a card is made from what the other session saves about its question. So nothing more is saved until you ask. Either of these brings the cards: the board's **Show session activity** button, or
 
 ```
 /peacock show nudges
 ```
 
-Nudges are made from [session activity](#what-each-session-is-doing), so that command turns it on too and says so. `/peacock hide nudges` turns the cards off.
+That command turns session activity on too and says so. `/peacock hide nudges` turns the cards off, and they stay off.
+
+When a card first shows, its pet bobs twice and a small bubble says "psst!" for a few seconds. Then it rests. If you asked your computer for less motion, nothing moves.
 
 | The other session | The card says | What you can do |
 | --- | --- | --- |
@@ -364,11 +366,11 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | `backdrop` | A scene behind the conversation in the project's color, in the desktop app. [See below](#backdrop) | Off |
 | `pet` | A pet beside the message box, on any backdrop or none, in the desktop app. [See below](#pet) | Off |
 | `beside` | A small marker beside the message box: the project's icon and its name in its color, the name where there is room. It stays in view with `band` off. In the desktop app's Code tab and the terminal | Off |
-| `nudges` | Not a color: a card above the message box when another session needs you, with its project's pet and a border in its color. [See below](#nudges) | Off |
+| `nudges` | Not a color: a card above the message box when another session needs you, with its project's pet and a border in its color. [See below](#nudges) | On, and quiet until session activity is on |
 
 Your choice of places is the same in every project.
 
-To begin with, only `accent`, `band` and `icon` are on, so three things take the color:
+To begin with, `accent`, `band`, `icon` and `nudges` are on. Nudges take no color, so three things do:
 
 - **The icon** in the new row above the message box. The project name and status next to it stay the app's own colors. With `icon` off, the name takes the color.
 - **The slash command** in the chat (`/peacock`).

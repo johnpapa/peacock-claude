@@ -467,9 +467,11 @@ const editLook = ($: EngineInterface, key: string, change: Saved): Promise<void>
 /** Turn places on or off and keep the others as they are. */
 const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): Promise<void> =>
   edit($, 'places', now => {
-    const places = change(placesIn(now))
+    const changed = change(placesIn(now))
+    // Kept in the order the places are listed in, whatever order they were turned on in.
+    const places = (Object.keys(PLACES) as Place[]).filter(place => changed.includes(place))
 
-    return places.includes('icon') ? places : [...places, NO_ICON]
+    return [...places, ...(places.includes('icon') ? [] : [NO_ICON]), ...(places.includes('nudges') ? [] : [NO_NUDGES])]
   })
 
 // The choices that cover every project, next to each project's own under look:<folder>.
@@ -550,13 +552,16 @@ async function movePets($: EngineInterface): Promise<void> {
 // The icon place came after people had saved their lists, and it is on to begin with. So a list without it means on,
 // and hiding it saves this mark in the list. Versions from before the place pass over the mark.
 const NO_ICON = 'no-icon'
+// Nudges are on to begin with too, and came after people had saved their lists: the same kind of mark says they are hidden.
+// On, they still draw nothing until session activity is on, so nothing more is saved until the person asks for that.
+const NO_NUDGES = 'no-nudges'
 
 function placesIn(saved: unknown): Place[] {
   if (!Array.isArray(saved)) {
     return DEFAULT_PLACES
   }
 
-  return (Object.keys(PLACES) as Place[]).filter(place => (place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place)))
+  return (Object.keys(PLACES) as Place[]).filter(place => (place === 'icon' ? !saved.includes(NO_ICON) : place === 'nudges' ? !saved.includes(NO_NUDGES) : saved.includes(place)))
 }
 
 const savedPlaces = async ($: EngineInterface): Promise<Place[]> => placesIn(await $.store.get('places'))
@@ -812,7 +817,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const places = await readPlaces($)
     const c = current.color
     // The band and the icon are drawn by the mod, not by the theme.
-    const inApp = places.some(place => place !== 'band' && place !== 'icon')
+    const inApp = places.some(place => place !== 'band' && place !== 'icon' && place !== 'nudges')
 
     if (!inApp) {
       await $.theme.clear()
@@ -1042,7 +1047,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
 const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, or \`/peacock pick\` to choose from a list. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
 
 // Puts that line above a reply. Not while Peacock is paused or every place is off: then a color wouldn't show either.
-const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).some(place => place !== 'icon') ? `${noColor(await isIcons($))}\n\n${text}` : text })
+const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).some(place => place !== 'icon' && place !== 'nudges') ? `${noColor(await isIcons($))}\n\n${text}` : text })
 
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => flagged($, `${did}\n\n${await statusBlock($)}`)
@@ -1270,7 +1275,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
     if (isAll && verb === 'hide') {
-      return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
+      return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon nudges turns on the four it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
     return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}${nudgeNote}`)
