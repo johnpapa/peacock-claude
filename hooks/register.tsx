@@ -1781,7 +1781,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="md">
-        <Box flexDirection="column">
+        <Box flexDirection="column" gap={0}>
           {/* The button stays here, on or off, so a press never moves it and a long board can't hide it. */}
           <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
             <Text bold>Sessions</Text>
