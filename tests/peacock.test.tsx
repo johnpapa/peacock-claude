@@ -2044,27 +2044,35 @@ test('a hint never offers the command that was just refused', async ($, on) => {
   engine(on)
   await $.session.start(start)
   const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text ?? '')?.[1]
-  expect(await hint('blue, please')).toBe('/peacock blue')
   expect(await hint('purpel please')).toBe('/peacock purple')
   expect(await hint('sho messages')).toBe('/peacock show messages')
 })
 
-test('a color with words after it names the extra words, not the color', async ($, on) => {
-  engine(on)
+test('a color with other words asks which color was meant', async ($, on) => {
+  const store = engine(on)
   await $.session.start(start)
   const said = async (args: string) => (await $.command.run(typed(args))).text ?? ''
+  const one = (color: string) => `Did you mean /peacock ${color}? Type the color with no other words.`
+  const several = (list: string) => `A project has one color at a time. Did you mean ${list}?`
 
-  for (const [args, extra, color] of [
-    ['blue green', 'green', 'blue'],
-    ['blue blue', 'blue', 'blue'],
-    ['BLUE  green   please', 'green please', 'blue'],
-    ['#808080 green', 'green', '#808080'],
+  for (const [args, reply] of [
+    ['blue green', several('/peacock blue or /peacock green')],
+    ['color blue green', several('/peacock blue or /peacock green')],
+    ['BLUE,  green   and #808080', several('/peacock blue, /peacock green or /peacock #808080')],
+    ['red orange green teal blue pink', several('/peacock red, /peacock orange, /peacock green or /peacock teal')],
+    ['blue blue', one('blue')],
+    ['blue, please', one('blue')],
+    ['make it blue', one('blue')],
+    ['color light blue', one('blue')],
+    ['#808080 or so', one('#808080')],
   ] as const) {
-    const text = await said(args)
-    expect(text).toContain(`leave out "${extra}". Try /peacock ${color}. `)
-    expect(text).not.toMatch(/doesn't know|Did you mean/)
+    expect(await said(args)).toBe(reply)
   }
-  // The color it suggests works, and a color alone is untouched.
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // A mistyped command still comes first, and with no color to name the reply is as before.
+  expect(await said('bakdrop blue')).toMatch(/Did you mean \/peacock backdrop blue\?/)
+  expect(await said('color zzzz zzzz')).toMatch(/doesn't know the color "zzzz zzzz"/)
   expect(await said('blue')).toContain('is now blue')
 })
 
