@@ -1562,6 +1562,12 @@ test('in a narrow board, a status and its time move below the name together', as
   // One box holds both, and the line it is on may wrap, so the time isn't pushed past the end of the filled row.
   expect(boxes.some(box => box.text === 'idlejust now' && box.props.flexGrow === 1)).toBe(true)
   expect(boxes.some(box => box.text === 'notes-web (this session)idlejust now' && box.props.flexWrap === 'wrap')).toBe(true)
+  // The icon sits beside the name, on the first line, and not halfway down the row.
+  const row = boxes.find(box => box.props.backgroundColor !== undefined)
+  expect(row?.props.alignItems).toBe('flex-start')
+  // Space between the rows shows where each starts and ends.
+  const group = boxes.find(box => box.text.startsWith('Peacock on') && !box.text.includes('Sessions check in'))
+  expect(group?.props.gap).toBe('sm')
   // The column of words can be narrower than a long title, which is then cut.
   expect(boxes.some(box => box.props.flexDirection === 'column' && box.props.minWidth === 0)).toBe(true)
   await board.unmount()

@@ -1540,7 +1540,7 @@ export const register: Register = on => {
       const label = labels.get(row.id)
 
       return (
-        <Box key={`board-${row.id}`} gap="sm" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
+        <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
           {!row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
           {row.isPlain && !row.hasIcon ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>}
@@ -1581,14 +1581,15 @@ export const register: Register = on => {
     }
     const group = (title: string, members: Row[]) =>
       members.length > 0 && (
-        <Box flexDirection="column">
+        // Space between the rows, so it's clear where each one, of two or three lines, starts and ends.
+        <Box flexDirection="column" gap="sm">
           <Text dimColor>{title}</Text>
           {members.map(line)}
         </Box>
       )
 
     return (
-      <Box flexDirection="column" gap="sm">
+      <Box flexDirection="column" gap="lg">
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
