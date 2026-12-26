@@ -758,6 +758,7 @@ test('snowflakes fall slowly, start all over the window, and stand still in the 
       // Where the fall has got to when the scene opens is where the flake stands with no motion, so nothing jumps.
       expect(Math.abs((delay / fall) * 1080 - 40 - y)).toBeLessThan(1)
     }
+    expect(sceneSvg('snowflakes', 'soft', COLORS.green!, isThread)).toContain('@media (prefers-reduced-motion: reduce){.fall,.drift{animation:none}}')
     // With no motion there are some in each third of the window.
     for (const top of [0, 333, 666]) {
       expect(all.filter(({ y }) => y >= top && y < top + 334).length).toBeGreaterThan(3)

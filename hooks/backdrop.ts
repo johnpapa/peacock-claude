@@ -182,7 +182,8 @@ function snowflakes(c: string, gain: number, isThread: boolean): { css: string; 
   const css =
     `.s{fill:none;stroke:${c};stroke-linecap:round;stroke-linejoin:round;stroke-opacity:${o.light}}@media (prefers-color-scheme: dark){.s{stroke-opacity:${o.dark}}}` +
     `.fall{animation:fall 40s linear infinite}@keyframes fall{from{transform:translateY(-40px)}to{transform:translateY(1040px)}}` +
-    `.drift{animation:drift 9s ease-in-out infinite alternate}@keyframes drift{from{transform:translateX(-16px) rotate(-35deg)}to{transform:translateX(16px) rotate(35deg)}}`
+    `.drift{animation:drift 9s ease-in-out infinite alternate}@keyframes drift{from{transform:translateX(-16px) rotate(-35deg)}to{transform:translateX(16px) rotate(35deg)}}` +
+    `@media (prefers-reduced-motion: reduce){.fall,.drift{animation:none}}`
   const body = spots
     .map(([x, y, size, fall], n) => {
       const isBig = size > 9
