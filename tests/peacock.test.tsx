@@ -2297,6 +2297,17 @@ test('a question waiting in this session listens for another session\'s answer o
   expect(asks.length).toBeGreaterThan(0)
   expect(store.has('favorites')).toBe(true)
 })
+test('a finished reply still says Finished first, which is how a nudge knows it', () => {
+  const activity = new Activity()
+  activity.start()
+  activity.end('answer')
+  expect(activity.now({ status: 'idle' }).text).toMatch(/^Finished/)
+  // One that never started, or that the person stopped, is not finished: no nudge for those.
+  expect(new Activity().now({ status: 'idle' }).text).not.toMatch(/^Finished/)
+  activity.start()
+  activity.end('aborted')
+  expect(activity.now({ status: 'idle' }).text).not.toMatch(/^Finished/)
+})
 // ---- End of the nudges' tests. ----
 
 test('a pet has its own setting and shows with a backdrop or without one', async ($, on) => {
