@@ -9,6 +9,7 @@ export const SCENES = {
   aurora: 'soft bands of light drifting across the top',
   bubbles: 'a few bubbles floating up at the open sides',
   firefly: 'fireflies with glowing tails, the boldest',
+  snowflakes: 'snowflakes drifting down at the open sides',
 } as const
 
 export type Scene = keyof typeof SCENES
@@ -202,6 +203,54 @@ function firefly(c: string, gain: number, isThread: boolean, hasPet: boolean): {
       : `<g class="ff">${bug(1440, low, 2.4, -18, c, '')}</g>` +
         `<g class="ff ff2 far" filter="url(#far)">${bug(260, 700, 1.4, 30, c, '')}</g>` +
         `<g class="ff ff3 far" filter="url(#far)">${bug(1500, 260, 1.2, -40, c, '')}</g>`)
+
+  return { css, body }
+}
+
+// A snowflake's six arms, reaching 10 from its middle, as one path: branches on a big one, none on a small one.
+const flake = (hasBranches: boolean): string =>
+  [0, 60, 120, 180, 240, 300]
+    .map(turn => {
+      const angle = (turn * Math.PI) / 180
+      const at = (x: number, y: number): string => `${Math.round((x * Math.cos(angle) - y * Math.sin(angle)) * 10) / 10} ${Math.round((x * Math.sin(angle) + y * Math.cos(angle)) * 10) / 10}`
+      const branches = hasBranches ? `M${at(-3, -9)}L${at(0, -6.4)}L${at(3, -9)}M${at(-2, -5.2)}L${at(0, -3.4)}L${at(2, -5.2)}` : ''
+
+      return `M0 0L${at(0, -10)}${branches}`
+    })
+    .join('')
+const FLAKE = { big: flake(true), small: flake(false) }
+
+function snowflakes(c: string, gain: number, isThread: boolean): { css: string; body: string } {
+  // Most at the open sides of the text, a few small ones in the middle. Each is x, y, size and seconds to fall: the
+  // big ones look nearer, so they fall faster. The y is where it is when the scene opens, and where it stays with
+  // reduced motion on.
+  const spots: [number, number, number, number][] = isThread ? [
+    [265, 130, 15, 44], [330, 330, 8, 62], [300, 520, 20, 36], [355, 690, 10, 56], [240, 850, 13, 48],
+    [1330, 70, 9, 58], [1305, 230, 19, 38], [1345, 420, 13, 47], [1250, 590, 8, 64], [1360, 760, 16, 42], [1275, 930, 10, 54],
+    [480, 180, 7, 66], [640, 620, 9, 60], [790, 340, 7, 68], [940, 800, 8, 63], [1100, 480, 7, 66],
+  ] : [
+    [60, 130, 15, 44], [130, 330, 8, 62], [95, 520, 20, 36], [160, 690, 10, 56], [30, 850, 13, 48],
+    [1580, 70, 9, 58], [1490, 230, 19, 38], [1530, 420, 13, 47], [1420, 590, 8, 64], [1560, 760, 16, 42], [1450, 930, 10, 54],
+    // Two in the gap between the list of sessions and the text.
+    [310, 450, 12, 50], [390, 790, 8, 60],
+    [480, 180, 7, 66], [790, 620, 8, 60], [1100, 380, 7, 68],
+  ]
+  const o = pair(0.42, gain)
+  const css =
+    `.s{fill:none;stroke:${c};stroke-linecap:round;stroke-linejoin:round;stroke-opacity:${o.light}}@media (prefers-color-scheme: dark){.s{stroke-opacity:${o.dark}}}` +
+    `.fall{animation:fall 40s linear infinite}@keyframes fall{from{transform:translateY(-40px)}to{transform:translateY(1040px)}}` +
+    `.drift{animation:drift 9s ease-in-out infinite alternate}@keyframes drift{from{transform:translateX(-16px) rotate(-35deg)}to{transform:translateX(16px) rotate(35deg)}}`
+  const body = spots
+    .map(([x, y, size, fall], n) => {
+      const isBig = size > 9
+      const start = num((-fall * (y + 40)) / 1080)
+
+      return (
+        `<g transform="translate(${x} 0)"><g class="fall" style="transform:translateY(${y}px);animation-duration:${fall}s;animation-delay:${start}s">` +
+        `<g class="drift" style="animation-delay:-${(n * 5) % 18}s"><path class="s" transform="scale(${size / 10})" stroke-width="${num(isBig ? 1.1 : 1.6)}" d="${isBig ? FLAKE.big : FLAKE.small}"/></g></g></g>`
+      )
+    })
+    .join('')
 
   return { css, body }
 }
@@ -437,7 +486,7 @@ function penguin(c: string, gain: number, isThread: boolean, spot: Spot, isAlone
   return pet(c, gain, isThread, spot, isAlone, css, body, '52 58 296 347', PET_WIDTH.penguin)
 }
 
-const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean, isPhone: boolean) => { css: string; body: string }> = { aurora, bubbles, firefly }
+const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean, isPhone: boolean) => { css: string; body: string }> = { aurora, bubbles, firefly, snowflakes }
 const PET = { cat, dog, penguin, redpanda }
 
 const made = new Map<string, string>()

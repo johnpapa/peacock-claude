@@ -726,12 +726,45 @@ test('the aurora moves no mask on the desktop, and phones keep the masked drawin
   expect(await source('mobile')).toContain('class="b3" mask="url(#ends)"')
 })
 
+// Each snowflake in a drawing: where it is, how long it takes to fall, how far into the fall it starts, and its size.
+const flakes = (svg: string): { x: number; y: number; fall: number; delay: number; scale: number }[] =>
+  [...svg.matchAll(/<g transform="translate\((\d+) 0\)"><g class="fall" style="transform:translateY\((\d+)px\);animation-duration:(\d+)s;animation-delay:-([\d.]+)s">.*?scale\(([\d.]+)\)/g)].map(m => ({ x: Number(m[1]), y: Number(m[2]), fall: Number(m[3]), delay: Number(m[4]), scale: Number(m[5]) }))
+
+test('snowflakes fall slowly, start all over the window, and stand still in the same places', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  expect((await $.command.run(typed('backdrop snowflakes bold'))).text).toMatch(/snowflakes backdrop, bold/)
+  expect((painted.at(-1) as { backdrop?: unknown }).backdrop).toEqual({ scene: `peacock-snowflakes-bold-${COLORS.green!.slice(1)}`, glass: { blur: 0, opacity: 0.4 } })
+  expect((await $.command.run(typed('backdrop snowflake'))).text).toMatch(/Did you mean \/peacock backdrop snowflakes/)
+  // The longest name the theme can carry, with a pet.
+  const drawn = { scenery: { scene: 'snowflakes', strength: 'medium' }, guest: { pet: 'redpanda', strength: 'medium' }, color: COLORS.green! } as const
+  expect(sceneName(drawn).length).toBeLessThan(65)
+  expect(parseSceneName(sceneName(drawn))).toEqual(drawn)
+
+  for (const isThread of [false, true]) {
+    const all = flakes(sceneSvg('snowflakes', 'soft', COLORS.green!, isThread))
+    expect(all.length).toBe(16)
+    for (const { y, fall, delay } of all) {
+      expect(fall).toBeGreaterThan(30)
+      // Where the fall has got to when the scene opens is where the flake stands with no motion, so nothing jumps.
+      expect(Math.abs((delay / fall) * 1080 - 40 - y)).toBeLessThan(1)
+    }
+    // With no motion there are some in each third of the window.
+    for (const top of [0, 333, 666]) {
+      expect(all.filter(({ y }) => y >= top && y < top + 334).length).toBeGreaterThan(3)
+    }
+  }
+})
+
 test('backdrop shapes stay in view when a project thread cuts off the sides of the scene', async () => {
   // In a measured thread, x from about 204 to 1396 of the 1600-wide scene was in view; a narrow one showed about 570 to 1030.
   const at = {
     bubbles: [...sceneSvg('bubbles', 'bold', COLORS.green!, true).matchAll(/<circle class="b" cx="(\d+)"[^>]* r="(\d+)"/g)].map(m => ({ x: Number(m[1]), reach: Number(m[2]) })),
     // A firefly's wings reach about 20 units at scale 1, and it drifts up to 24.
     firefly: [...sceneSvg('firefly', 'bold', COLORS.green!, true).matchAll(/<g transform="translate\((\d+) \d+\) rotate\(-?\d+\) scale\(([\d.]+)\)"/g)].map(m => ({ x: Number(m[1]), reach: 20 * Number(m[2]) + 24 })),
+    // A snowflake's arms reach 10 at scale 1, and it drifts up to 16.
+    snowflakes: flakes(sceneSvg('snowflakes', 'bold', COLORS.green!, true)).map(({ x, scale }) => ({ x, reach: 10 * scale + 16 })),
   }
 
   for (const shapes of Object.values(at)) {
@@ -763,6 +796,10 @@ test('in an ordinary session the backdrop shapes keep to the open sides, clear o
   const spots = [...sceneSvg('bubbles', 'bold', COLORS.green!).matchAll(/<circle class="b" cx="(\d+)"/g)].map(m => Number(m[1]))
   expect(bugs.filter(x => x > 1394).length).toBe(2)
   expect(spots.filter(x => x > 1394 || x < 200).length).toBe(10)
+  // So do most snowflakes, and the ones that fall behind the text are small.
+  const snow = flakes(sceneSvg('snowflakes', 'bold', COLORS.green!))
+  expect(snow.filter(({ x }) => x > 1394 || x < 200).length).toBe(11)
+  expect(snow.filter(({ x, scale }) => x > 460 && x < 1394 && scale > 0.8)).toEqual([])
 })
 
 test('the pets move in short bursts, with rests between', async () => {
@@ -1799,7 +1836,7 @@ test('the prompt box offers the pets and their strengths', async ($, on) => {
   const offer = async (text: string): Promise<string[]> => (await prompt.autocomplete({ text, cursor: text.length, token: '', start: text.length })).suggestions.map(row => row.text)
   expect(await offer('/peacock pet ')).toEqual(['cat', 'dog', 'penguin', 'redpanda', 'strength', 'off'])
   expect(await offer('/peacock pet dog ')).toEqual(['soft', 'medium', 'bold'])
-  expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'strength', 'off'])
+  expect(await offer('/peacock backdrop ')).toEqual(['aurora', 'bubbles', 'firefly', 'snowflakes', 'strength', 'off'])
 })
 
 test('a favorite saved in another session while a question is open is not lost', async ($, on) => {
