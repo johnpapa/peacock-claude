@@ -262,7 +262,7 @@ It is off to begin with because it saves more than the board does without it: se
 
 ### Nudges
 
-A nudge is a card above the message box that tells you another session needs you, so you don't have to go and look. The asking project's pet sits in the card, and a bar down its left edge is that project's color, so it doesn't read as the band below it. Nudges are on to begin with, and quiet until [session activity](#what-each-session-is-doing) is on, because a card is made from what the other session saves about its question. So nothing more is saved until you ask. Either of these brings the cards: the board's **Show session activity** button, or
+A nudge is one line above the message box that tells you another session needs you, so you don't have to go and look. It stays one line however many sessions wait. The asking project's pet sits in it, and a bar down its left edge is that project's color, so it doesn't read as the band below it. Nudges are on to begin with, and quiet until [session activity](#what-each-session-is-doing) is on, because a card is made from what the other session saves about its question. So nothing more is saved until you ask. Either of these brings the cards: the board's **Show session activity** button, or
 
 ```
 /peacock show nudges
@@ -274,13 +274,13 @@ When a card first shows, its pet bobs twice and a small bubble says "psst!" for 
 
 | The other session | The card says | What you can do |
 | --- | --- | --- |
-| asks a question with choices | `asks`, then the question | Press an answer. Claude carries on in that session |
-| waits for permission | `needs your permission`, then what for | Open it. Permission is never given from another session |
+| asks a question with choices | `asks` | Press the arrow at its left (**▶**) to see the question, then press an answer. Claude carries on in that session |
+| waits for permission | `needs your permission` | Press the arrow to see what for, then open it. Permission is never given from another session |
 | finished and waits for your reply | `is ready for your reply`, for half an hour | Open it |
 
-Every card has the same two controls at its top right. **Open →** shows that session in a pane on the right, in the desktop app. **Hide** puts the card away here; the session keeps waiting, and the card comes back only when it waits for something new.
+Every nudge has the same two controls at its right. **Open →** shows that session in a pane on the right, in the desktop app. **Hide** puts the card away here; the session keeps waiting, and the card comes back only when it waits for something new.
 
-Several waiting sessions get a card each, with a bar in its own project's color and its own **Open →** and **Hide**. One card is open and the rest are a line each: the arrow at a card's left edge opens the one you want (**▶**) or closes it (**▼**). Past three cards, the rest are a count. In a narrow window, **Open →** and **Hide** drop to a line of their own.
+Several waiting sessions are still one line: how many need you, the first three by name with their pets, and **Hide all**. The arrow at its left opens it into a line for each session, with a bar in that project's color and its own **Open →** and **Hide**. A session's own arrow shows its question (**▶**) or puts it away (**▼**), one at a time. Past five sessions, the rest are a count. In a narrow window, **Open →** and **Hide** drop to a line of their own.
 
 A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
 
