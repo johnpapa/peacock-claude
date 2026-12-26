@@ -6,12 +6,15 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
+- **`snowflakes` backdrop:** snowflakes in the project's color, drifting slowly down beside the conversation. `/peacock backdrop snowflakes` turns it on. ([#151](https://github.com/johnpapa/peacock-claude/issues/151))
 - `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
 
 ### Changed
 
-- The `aurora` backdrop looks the same and takes much less work to draw in the desktop app while anything else in the window changes, such as a reply streaming in. ([#130](https://github.com/johnpapa/peacock-claude/issues/130))
+- The `aurora` backdrop is gone. `bubbles` and `firefly` stay. A project that used `aurora`, or `waves` before it, shows no backdrop until you pick one of those, and `/peacock backdrop aurora` says so. ([#149](https://github.com/johnpapa/peacock-claude/issues/149))
+- There is no default backdrop. A project shows none until you pick one for it, and `/peacock show backdrop` names the choices. It used to draw `aurora` in every project where you hadn't picked. ([#149](https://github.com/johnpapa/peacock-claude/issues/149))
 - `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- In a project with no color, replies and the status open with a bold line that says some changes won't show until you set one, and how. It used to say so only for the backdrop, so `/peacock show messages` looked as if it did nothing. The line goes away once the project has a color. ([#143](https://github.com/johnpapa/peacock-claude/issues/143))
 
 ### Fixed
 
