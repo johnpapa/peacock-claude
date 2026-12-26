@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- The `aurora` backdrop looks the same and takes much less work to draw in the desktop app while anything else in the window changes, such as a reply streaming in. ([#130](https://github.com/johnpapa/peacock-claude/issues/130))
+
 ### Docs
 
 - The pull request checklist asks for screenshots or a recording of any UI change, in the pull request itself. ([#133](https://github.com/johnpapa/peacock-claude/issues/133))
