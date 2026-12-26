@@ -1984,10 +1984,28 @@ test('a hint never offers the command that was just refused', async ($, on) => {
   engine(on)
   await $.session.start(start)
   const hint = async (args: string) => /Did you mean (\/peacock .*?)\? /.exec((await $.command.run(typed(args))).text ?? '')?.[1]
-  expect(await hint('blue green')).toBe('/peacock blue')
   expect(await hint('blue, please')).toBe('/peacock blue')
   expect(await hint('purpel please')).toBe('/peacock purple')
   expect(await hint('sho messages')).toBe('/peacock show messages')
+})
+
+test('a color with words after it names the extra words, not the color', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const said = async (args: string) => (await $.command.run(typed(args))).text ?? ''
+
+  for (const [args, extra, color] of [
+    ['blue green', 'green', 'blue'],
+    ['blue blue', 'blue', 'blue'],
+    ['BLUE  green   please', 'green please', 'blue'],
+    ['#808080 green', 'green', '#808080'],
+  ] as const) {
+    const text = await said(args)
+    expect(text).toContain(`leave out "${extra}". Try /peacock ${color}. `)
+    expect(text).not.toMatch(/doesn't know|Did you mean/)
+  }
+  // The color it suggests works, and a color alone is untouched.
+  expect(await said('blue')).toContain('is now blue')
 })
 
 test('a change that could not be saved does not stop the next one', async ($, on) => {
