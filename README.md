@@ -188,7 +188,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock favorite save <name>` | Saves the current color under a name, for use in any project. Asks before replacing a saved color |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
-| `/peacock favorites` | Lists your saved colors |
+| `/peacock favorites` | Lists your saved colors. `favorite` and `favorites` do the same, so `/peacock favorites save <name>` works too |
 | **Places** | |
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |

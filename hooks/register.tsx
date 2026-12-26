@@ -952,7 +952,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const [first = '', ...more] = rest
     const names = Object.keys(favorites)
 
-    if (verb === 'favorites' || first === '') {
+    if (first === '') {
       return { text: names.length === 0 ? 'No favorites yet. Save this color with /peacock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /peacock favorite <name>.` }
     }
 
@@ -1033,10 +1033,16 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, `${project} now shows ${glyph}.${fresh.isPlain ? ' It has no color yet: set one with a command such as /peacock green.' : ''}`)
   }
 
+  // A color on its own ran above, so here it has words after it, and they are what is wrong.
+  if (parseColor(verb) !== undefined) {
+    return { text: `A color is a whole command, so leave out "${value}". Try /peacock ${colorWord(verb)}. /peacock help lists every command.` }
+  }
+
+  // A misspelled color is a whole command too, so the hint leaves out the words after it.
   const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
 
   if (meant !== undefined) {
-    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${[meant, ...rest].join(' ')}? /peacock help lists every command.` }
+    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${(own(COLORS, meant) ? [meant] : [meant, ...rest]).join(' ')}? /peacock help lists every command.` }
   }
 
   return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
@@ -1181,7 +1187,7 @@ export const register: Register = on => {
     const spot = !isThread && guest !== undefined ? petSpot(guest.pet) : {}
     shown.pet = isThread ? undefined : guest?.pet
     shown.spot = JSON.stringify(spot)
-    const source = scenery !== undefined ? sceneSvg(scenery.scene, scenery.strength, color, isThread, spot, guest) : guest !== undefined ? sceneSvg(guest.pet, guest.strength, color, isThread, spot) : undefined
+    const source = scenery !== undefined ? sceneSvg(scenery.scene, scenery.strength, color, isThread, spot, guest, e.surface === 'mobile') : guest !== undefined ? sceneSvg(guest.pet, guest.strength, color, isThread, spot) : undefined
 
     return source === undefined ? next(e) : <Svg source={source} alt={`${guest === undefined ? '' : `A ${petLabel(guest.pet)}`}${scenery === undefined ? '' : `${guest === undefined ? 'A' : ' on a'} ${scenery.scene} backdrop`} in the project's color`} isInteractive />
   })
