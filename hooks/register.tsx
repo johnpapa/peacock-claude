@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
@@ -126,6 +126,12 @@ const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
+// Written at a check-in when a time on show has changed, so whatever shows it draws again.
+const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
+
+// How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
+// they read as another project's. One that needs you is at full strength, and the rest are quiet.
+const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
 
@@ -600,7 +606,15 @@ async function beat($: EngineInterface): Promise<void> {
       seen.push(row)
     }
   }
-  seen.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+  // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
+  const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
+  seen.sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
+  // Only when a time on show would change, so the band isn't drawn again at every check-in for nothing.
+  const last = await read($, checkedAt)
+
+  if (seen.some(row => elapsedText(row.since, last) !== elapsedText(row.since, now))) {
+    await update($, checkedAt, () => now)
+  }
   await update($, rows, () => seen)
 }
 
@@ -1158,6 +1172,9 @@ export const register: Register = on => {
     await movePets($).catch(error => $.ui.log(`peacock: pets not carried over: ${String(error)}`))
     // Without a version the status shows just its title.
     version = await readVersion($).catch(() => '')
+    // A session starts out idle, from now. One that already has a start time, as after an update of the mod, keeps it.
+    const startedAt = await $.clock.now()
+    await update($, status, was => ({ ...was, since: was.since ?? startedAt }))
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
 
@@ -1165,8 +1182,9 @@ export const register: Register = on => {
   })
 
   on('session.state', async ($, e, next) => {
-    const current: Status = e.waitingFor === undefined ? { status: e.status } : { status: e.status, waitingFor: e.waitingFor }
-    await update($, status, () => current)
+    const at = await $.clock.now()
+    // The time starts over only when the status itself changes, not when the same one is reported again.
+    await update($, status, was => ({ status: e.status, ...(e.waitingFor === undefined ? {} : { waitingFor: e.waitingFor }), since: was.status === e.status ? (was.since ?? at) : at }))
     // A full look, not only a check-in: the session may have moved to its project since the last one.
     await sync($).catch(error => $.ui.log(String(error)))
 
@@ -1389,6 +1407,7 @@ export const register: Register = on => {
       )
     }
     const now = await read($, status)
+    const lasted = elapsedText(now.since, await read($, checkedAt))
     // The message box itself keeps the app's look, so the border goes on the row that sits on it.
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
     const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
@@ -1398,9 +1417,17 @@ export const register: Register = on => {
         {color !== undefined && !takesColor(current.glyph) && <Text color={color}>●</Text>}
         <Text color={color}>{current.glyph}</Text>
         <Text bold>{current.name}</Text>
-        <Text color={now.status === 'waiting' ? 'warning' : undefined} dimColor={now.status !== 'waiting'}>
-          {statusText(now)}
-        </Text>
+        <Box flexShrink={now.status === 'waiting' ? 1 : 0}>
+          <Text {...statusLook(now)}>{statusText(now)}</Text>
+        </Box>
+        {/* In a narrow window the name and what it needs wrap; one word and the time stay whole. */}
+        {lasted !== undefined && (
+          <Box flexShrink={0}>
+            <Text {...statusLook(now)} tabular>
+              {lasted}
+            </Text>
+          </Box>
+        )}
         {/* The color's value, always in view and out of the way: the smallest text size, dimmed. */}
         {color !== undefined && (
           <Text dimColor size="caption">
@@ -1494,6 +1521,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     const list = await read($, rows)
+    const now = await read($, checkedAt)
     const paused = await isOff($)
     // Two groups: the sessions whose project has a look, then the ones with none set.
     const lit = list.filter(row => !row.isPlain || row.hasIcon)
@@ -1506,15 +1534,19 @@ export const register: Register = on => {
       const isHere = row.id === sessionId
       const ink = !isHere ? undefined : row.isPlain ? 'inverseText' : contrast(row.color, '#000000') > contrast(row.color, '#ffffff') ? '#000000' : '#ffffff'
       const quiet = isHere ? { color: ink } : { dimColor: true }
+      // The status and its time: no color of their own, and on the fill the same ink as the rest.
+      const said = isHere ? quiet : statusLook(row)
+      const lasted = elapsedText(row.since, now)
       const label = labels.get(row.id)
 
       return (
-        <Box key={`board-${row.id}`} gap="sm" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
+        <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
           {!row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
           {row.isPlain && !row.hasIcon ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>}
-          <Box flexDirection="column" flexGrow={1}>
-            <Box gap="sm">
+          {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
+          <Box flexDirection="column" flexGrow={1} minWidth={0}>
+            <Box columnGap="sm" flexWrap="wrap">
               {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
               {isHere ? (
                 <Text color={ink}>
@@ -1523,7 +1555,20 @@ export const register: Register = on => {
               ) : (
                 <Text>{row.name}</Text>
               )}
-              <Text {...(row.status === 'waiting' && !isHere ? { color: 'warning' } : quiet)}>{statusText(row)}</Text>
+              {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
+                  times line up at the right edge. */}
+              <Box gap="sm" flexGrow={1} justifyContent="space-between">
+                <Box flexShrink={row.status === 'waiting' ? 1 : 0}>
+                  <Text {...said}>{statusText(row)}</Text>
+                </Box>
+                {lasted !== undefined && (
+                  <Box flexShrink={0}>
+                    <Text {...said} tabular>
+                      {lasted}
+                    </Text>
+                  </Box>
+                )}
+              </Box>
             </Box>
             {label !== undefined && (
               <Text {...quiet} wrap="truncate-end">
@@ -1536,14 +1581,15 @@ export const register: Register = on => {
     }
     const group = (title: string, members: Row[]) =>
       members.length > 0 && (
-        <Box flexDirection="column">
+        // Space between the rows, so it's clear where each one, of two or three lines, starts and ends.
+        <Box flexDirection="column" gap="sm">
           <Text dimColor>{title}</Text>
           {members.map(line)}
         </Box>
       )
 
     return (
-      <Box flexDirection="column" gap="sm">
+      <Box flexDirection="column" gap="lg">
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
