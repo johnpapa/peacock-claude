@@ -236,7 +236,7 @@ A command that changes something says what it did and then shows the status, the
 
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
-At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. Needs you is orange, working is blue and idle is gray, except on the filled row, where every word is black or white.
+At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. In a narrow panel, the status and its time move below the name. They have no colors of their own, so the only colors on the board are your projects'.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
 

@@ -129,11 +129,9 @@ const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'row
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
-// A blue that reads on the light page and on the dark one, whatever the project's color. The app has no name for one.
-const WORKING = '#3b82f6'
-
-// How a status and its time are drawn, the same on the board and in the band.
-const statusLook = (s: Status): { color?: string; dimColor?: boolean } => (s.status === 'waiting' ? { color: 'warning' } : s.status === 'busy' ? { color: WORKING } : { dimColor: true })
+// How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
+// they read as another project's. One that needs you is at full strength, and the rest are quiet.
+const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
 
@@ -1536,7 +1534,7 @@ export const register: Register = on => {
       const isHere = row.id === sessionId
       const ink = !isHere ? undefined : row.isPlain ? 'inverseText' : contrast(row.color, '#000000') > contrast(row.color, '#ffffff') ? '#000000' : '#ffffff'
       const quiet = isHere ? { color: ink } : { dimColor: true }
-      // The status and its time: in the status's own color, except on the fill.
+      // The status and its time: no color of their own, and on the fill the same ink as the rest.
       const said = isHere ? quiet : statusLook(row)
       const lasted = elapsedText(row.since, now)
       const label = labels.get(row.id)
@@ -1546,8 +1544,9 @@ export const register: Register = on => {
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
           {!row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
           {row.isPlain && !row.hasIcon ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>}
-          <Box flexDirection="column" flexGrow={1}>
-            <Box gap="sm">
+          {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
+          <Box flexDirection="column" flexGrow={1} minWidth={0}>
+            <Box columnGap="sm" flexWrap="wrap">
               {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
               {isHere ? (
                 <Text color={ink}>
@@ -1556,8 +1555,19 @@ export const register: Register = on => {
               ) : (
                 <Text>{row.name}</Text>
               )}
-              <Box flexShrink={row.status === 'waiting' ? 1 : 0}>
-                <Text {...said}>{statusText(row)}</Text>
+              {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
+                  times line up at the right edge. */}
+              <Box gap="sm" flexGrow={1} justifyContent="space-between">
+                <Box flexShrink={row.status === 'waiting' ? 1 : 0}>
+                  <Text {...said}>{statusText(row)}</Text>
+                </Box>
+                {lasted !== undefined && (
+                  <Box flexShrink={0}>
+                    <Text {...said} tabular>
+                      {lasted}
+                    </Text>
+                  </Box>
+                )}
               </Box>
             </Box>
             {label !== undefined && (
@@ -1566,14 +1576,6 @@ export const register: Register = on => {
               </Text>
             )}
           </Box>
-          {/* The times line up at the right edge, and stay whole in a narrow panel. */}
-          {lasted !== undefined && (
-            <Box flexShrink={0}>
-              <Text {...said} tabular>
-                {lasted}
-              </Text>
-            </Box>
-          )}
         </Box>
       )
     }

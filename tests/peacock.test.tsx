@@ -478,7 +478,7 @@ test('when a session file is missing, damaged or changed, the board loses only t
     return found
   }
   const bare = ['Peacock on', '○', 'payments-api', 'needs you: input needed', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
-  const titled = [...bare.slice(0, 8), 'Fix the login page', ...bare.slice(8)]
+  const titled = [...bare.slice(0, 9), 'Fix the login page', ...bare.slice(9)]
   const damaged: Record<string, string | undefined> = {
     'cannot be read': undefined,
     empty: '',
@@ -1421,19 +1421,24 @@ test('the band shows how long the status has lasted, and starts over when it cha
     await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
     const ui = await $.ui.mount({ ...BAND, surface })
     const text = async (match: RegExp) => ui.find({ type: 'Text', text: match })
-    expect((await text(/^just now$/))?.props.color).toBe('warning')
+    // At full strength, with no color: colors belong to the projects.
+    expect((await text(/^just now$/))?.props).toMatchObject({ tabular: true })
+    expect((await text(/^just now$/))?.props.color).toBeUndefined()
+    expect((await text(/^just now$/))?.props.dimColor).toBeUndefined()
 
     // The same status reported again, even for another reason, doesn't start the time over.
     clock += 20 * 60_000
     await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
-    expect((await text(/^20m$/))?.props.color).toBe('warning')
+    expect(await text(/^20m$/)).toBeDefined()
     expect(store.get('session:s-1')).toMatchObject({ status: 'waiting', since: 1_000_000 })
 
-    // A new status does, and working is blue.
+    // A new status does, and working is quiet, like idle.
     await $.session.state({ status: 'busy' })
     expect(await text(/^20m$/)).toBeUndefined()
-    expect((await text(/^just now$/))?.props.color).toBe('#3b82f6')
-    expect((await text(/^working$/))?.props.color).toBe('#3b82f6')
+    expect((await text(/^just now$/))?.props.color).toBeUndefined()
+    expect((await text(/^just now$/))?.props.dimColor).toBe(true)
+    expect((await text(/^working$/))?.props.color).toBeUndefined()
+    expect((await text(/^working$/))?.props.dimColor).toBe(true)
     expect(store.get('session:s-1')).toMatchObject({ status: 'busy', since: clock })
 
     await $.session.state({ status: 'idle' })
@@ -1534,6 +1539,21 @@ test('a time is never squeezed onto two lines', async ($, on) => {
     expect(boxes.some(box => box.text === 'just now' && box.props.flexShrink === 0)).toBe(true)
     await ui.unmount()
   }
+})
+
+test('in a narrow board, a status and its time move below the name together', async ($, on) => {
+  engine(on).set('auto', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('board'))
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const boxes = await board.findAll({ type: 'Box' })
+  // One box holds both, and the line it is on may wrap, so the time isn't pushed past the end of the filled row.
+  expect(boxes.some(box => box.text === 'idlejust now' && box.props.flexGrow === 1)).toBe(true)
+  expect(boxes.some(box => box.text === 'notes-web (this session)idlejust now' && box.props.flexWrap === 'wrap')).toBe(true)
+  // The column of words can be narrower than a long title, which is then cut.
+  expect(boxes.some(box => box.props.flexDirection === 'column' && box.props.minWidth === 0)).toBe(true)
+  await board.unmount()
 })
 
 test('the board groups sessions: Peacock on, then Peacock off', async ($, on) => {
