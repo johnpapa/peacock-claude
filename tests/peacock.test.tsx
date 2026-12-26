@@ -2943,6 +2943,8 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 
     return file && JSON.stringify(file)
   }
+  waits.length = 0
+  on('clock.after', () => new Promise(resolve => { waits.push(() => resolve({ value: undefined } as never)) }))
   on('tool.list', () => ({ value: app.hasTool ? [{ name: 'mcp__ccd_window__open_session_in', description: '', mcp: true }] : [] }) as never)
   on('tool.call', { tool: 'mcp__ccd_window__open_session_in' }, (_, e) => {
     app.calls.push(e as never)
@@ -2967,7 +2969,9 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 
   return { store, files, app, draw, press }
 }
-const OPEN_HINT = 'Open → shows a session on the right.'
+// Ends each wait the mod started.
+const waits: (() => void)[] = []
+const OPEN_HINT = 'Opens on the right'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
 test('Open on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
@@ -2976,17 +2980,25 @@ test('Open on a board row opens that session beside this one, and says where in 
   expect(before.buttons).toEqual(['open-s-2'])
   // Said before the press too, once and above the rows.
   expect(before.texts.filter(text => text === OPEN_HINT)).toHaveLength(1)
-  expect(before.texts.indexOf(OPEN_HINT)).toBeLessThan(before.texts.indexOf('Peacock on'))
+  expect(before.texts.indexOf(OPEN_HINT)).toBe(before.texts.indexOf('Peacock on') + 1)
   await press()
   expect(app.calls).toHaveLength(1)
   expect(app.calls[0]).toMatchObject({ session_id: 'local_s-2', target: 'split' })
   const { texts } = await draw()
-  expect(texts).toContain('Opened in the pane on the right.')
+  expect(texts).toContain('Opened on the right.')
   expect(texts.join()).not.toContain('local_')
   expect(JSON.stringify([...store.entries()])).not.toMatch(/local_|Opened/)
-  // It goes away by itself.
-  clock += 31_000
-  expect(await draw().then(({ texts }) => texts)).not.toContain('Opened in the pane on the right.')
+  // It stands in for the title and adds no line.
+  expect(texts).toHaveLength(before.texts.length)
+  expect(texts).not.toContain('Title s-2')
+  // Its time is up, and the title comes back with no other change to draw the board again.
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  waits.splice(0).forEach(end => end())
+  await tick()
+  expect((await board.findAll({ type: 'Text' })).map(node => node.text)).toEqual(before.texts)
+  // The app's button is taller than a line of text: its box is one line tall, so the row isn't.
+  expect((await board.findAll({ type: 'Box' })).some(node => node.props.height === 1 && node.props.overflow === 'visible')).toBe(true)
+  await board.unmount()
 })
 
 test('a board row has no Open button when its session cannot be opened', async ($, on) => {
@@ -3040,7 +3052,7 @@ test('while the app waits on one session, a second press on it does nothing and 
   // `tick` also gives what a press started the time to reach the app.
   await tick()
   expect(app.calls).toHaveLength(1)
-  expect(await texts()).toContain('Opening. The app may ask you first.')
+  expect(await texts()).toContain('Opening. The app may ask first.')
   await board.press({ key: 'open-s-2' })
   expect(app.calls).toHaveLength(1)
   app.answer = () => said('Opened session local_s-3 in a split pane.')
@@ -3049,7 +3061,7 @@ test('while the app waits on one session, a second press on it does nothing and 
   // The first one's late answer doesn't take the place of the second's.
   answerFirst({ deny: 'too late' })
   await first
-  expect(await texts()).toContain('Opened in the pane on the right.')
+  expect(await texts()).toContain('Opened on the right.')
   expect((await texts()).join()).not.toContain('too late')
   await board.unmount()
 })

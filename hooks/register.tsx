@@ -1576,6 +1576,10 @@ export const register: Register = on => {
       const said = isHere ? quiet : statusLook(row)
       const lasted = elapsedText(row.since, now)
       const { label, appId } = labels.get(row.id) ?? {}
+      // What came of a press stands in for the title for a few seconds, so the row stays as tall as it was. Only a
+      // failure, which can be long, gets a line of its own.
+      const pressed = lastOpened?.id === row.id ? lastOpened : undefined
+      const isFailed = pressed?.state === 'failed'
 
       return (
         <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
@@ -1611,43 +1615,52 @@ export const register: Register = on => {
             </Box>
             {label !== undefined && (
               <Box flexDirection="column">
-                {/* The button is on the title's line, at the right, so it adds no line and the title gives way to it. */}
-                <Box gap="sm" justifyContent="space-between" alignItems="center">
+                {/* The button is on the title's line, at the right, and the title gives way to it. The app's button is
+                    taller than a line of text, so its box is one line tall and lets it reach down into
+                    the space between the rows: it adds no height, and stays clear of the time above it. */}
+                <Box gap="sm" justifyContent="space-between" alignItems="flex-start">
                   <Box flexShrink={1} minWidth={0}>
-                    <Text {...quiet} wrap="truncate-end">
-                      {label}
-                    </Text>
+                    {pressed !== undefined && !isFailed ? (
+                      <Text wrap="truncate-end">{pressed.text}</Text>
+                    ) : (
+                      <Text {...quiet} wrap="truncate-end">
+                        {label}
+                      </Text>
+                    )}
                   </Box>
                   {canOpenRows && !isHere && appId !== undefined && (
-                    <Box flexShrink={0}>
+                    <Box flexShrink={0} height={1} alignItems="flex-start" overflow="visible">
                       <Button key={`open-${row.id}`} label="Open →" dimColor onPress={() => openBeside($, row.id, appId, row.name)} />
                     </Box>
                   )}
                 </Box>
-                {lastOpened?.id === row.id && <Text>{lastOpened.text}</Text>}
+                {isFailed && <Text>{pressed?.text}</Text>}
               </Box>
             )}
           </Box>
         </Box>
       )
     }
-    const group = (title: string, members: Row[]) =>
+    // Said before a press, once, on the first group's line and right above the buttons, so it takes no line of its own.
+    const hint = canOpenRows && <Text dimColor>Opens on the right</Text>
+    const group = (title: string, members: Row[], isFirst: boolean) =>
       members.length > 0 && (
         // Space between the rows, so it's clear where each one, of two or three lines, starts and ends.
         <Box flexDirection="column" gap="sm">
-          <Text dimColor>{title}</Text>
+          <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" paddingRight={1}>
+            <Text dimColor>{title}</Text>
+            {isFirst && hint}
+          </Box>
           {members.map(line)}
         </Box>
       )
 
     return (
       <Box flexDirection="column" gap="lg">
-        {/* Once, above the rows, so it's read before a press and the buttons stay short. */}
-        {canOpenRows && <Text dimColor>Open → shows a session on the right.</Text>}
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
-        {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
-        {group('Peacock off', plain)}
+        {group(paused ? 'Peacock paused' : 'Peacock on', lit, true)}
+        {group('Peacock off', plain, lit.length === 0)}
         <Text dimColor>Sessions check in every 15 seconds.</Text>
       </Box>
     )
