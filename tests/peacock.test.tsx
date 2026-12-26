@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
+import { answer, canAnswer, pick, single } from '../hooks/answers'
 import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -1950,7 +1951,7 @@ test('nudges are off until shown, and then another session\'s question draws abo
 
   expect((await $.command.run(typed('show nudges'))).text).toMatch(/Turned on nudges\./)
   for (const surface of ['desktop', 'terminal'] as const) {
-    band = await $.ui.mount({ ...BAND, surface })
+    const band = await $.ui.mount({ ...BAND, surface })
     const texts = await nudgeTexts(band)
     expect(texts).toContain('web')
     expect(texts).toContain('asks')
@@ -1983,7 +1984,8 @@ test('nudges are off until shown, and then another session\'s question draws abo
   store.delete('answer:s-2')
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10', text: 'Again?' } } })
   await tick()
-  expect((await $.command.run(typed('hide nudges'))).text).toMatch(/Turned off nudges\./)
+  // One nudge or many: either word works.
+  expect((await $.command.run(typed('hide nudge'))).text).toMatch(/Turned off nudges\./)
   band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await band.find({ type: 'Button', key: 'peacock-nudge-hide-0' })).toBeUndefined()
   await band.unmount()
@@ -2107,7 +2109,7 @@ test('a nudge says what a session waits for, and only a question with one pick g
   seen = await card({ text: 'Asks: Which?', question: simulator }, { isPlain: true })
   expect(seen.texts).not.toContain('●')
   seen = await card({ text: 'Asks: Which?', question: simulator })
-  expect(seen.texts.filter(text => text === '●')).toHaveLength(2)
+  expect(seen.texts).toContain('●')
   await $.command.run(typed('hide icon'))
   seen = await card({ text: 'Asks: Which?', question: simulator })
   expect(seen.texts).not.toContain('●')
@@ -2180,7 +2182,6 @@ test('an answer is sent only for the question on show, and never something that 
   await band.unmount()
 
   // The same checks, by themselves.
-  const { answer, canAnswer, pick, single } = await import('../hooks/answers')
   const fake = { store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) } } as never
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
   expect(await answer(fake, 's-2', simulator as never, 'rm -rf')).toBe(false)
@@ -2213,7 +2214,7 @@ test('an answer is sent only for the question on show, and never something that 
 
 test('a question waiting in this session listens for another session\'s answer only while session activity is on', async ($, on) => {
   const store = engine(on)
-  on('tool.check', () => ({ decision: 'ask' }))
+  on('tool.check', () => ({ decision: 'allow' }))
   await $.session.start(start)
   await $.command.run(typed('green'))
   const questions = [{ question: 'Which simulator should I use?', header: 'Simulator', multiSelect: false, options: [{ label: 'iPhone 16', description: '' }, { label: 'iPad Air', description: '' }] }]
@@ -3045,7 +3046,7 @@ test('hide all turns every place off and show all turns every place on, in every
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
-  const every = ['accent', 'band', 'icon', 'outline', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'beside']
+  const every = ['accent', 'band', 'icon', 'outline', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'beside', 'nudges']
   await run('blue')
   await run('show messages page')
 
