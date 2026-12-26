@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor } from '../hooks/identity'
+import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor, statusText } from '../hooks/identity'
 import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -170,7 +170,7 @@ test('the band names the project and says when it needs you', async ($, on) => {
 
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /needs you: permission prompt/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^needs your permission$/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -195,7 +195,7 @@ test('/peacock color saves the choice for the project and the board lists sessio
   await $.command.run(typed('board'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /^payments-api$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /needs you: input needed/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^needs your input$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^old$/ })).toBeUndefined()
   expect(store.has('session:s-3')).toBe(false)
@@ -473,11 +473,11 @@ test('when a session file is missing, damaged or changed, the board loses only t
     // Whatever happens to the titles, both rows and their statuses are there.
     expect(found).toContain('notes-web (this session)')
     expect(found).toContain('payments-api')
-    expect(found).toContain('needs you: input needed')
+    expect(found).toContain('needs your input')
 
     return found
   }
-  const bare = ['Peacock on', '○', 'payments-api', 'needs you: input needed', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
+  const bare = ['Peacock on', '○', 'payments-api', 'needs your input', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
   const titled = [...bare.slice(0, 9), 'Fix the login page', ...bare.slice(9)]
   const damaged: Record<string, string | undefined> = {
     'cannot be read': undefined,
@@ -1389,6 +1389,17 @@ test('/peacock auto gives every project a look without asking, and is off to beg
   await $.command.run(typed('teal'))
   expect((await $.command.run(typed('auto off'))).text).toMatch(/Color: teal/)
   expect(painted.at(-1)).not.toBeNull()
+})
+
+test('what a session needs from you is said once', () => {
+  const waits = (waitingFor?: string) => statusText({ status: 'waiting', ...(waitingFor === undefined ? {} : { waitingFor }) })
+
+  expect(waits('input needed')).toBe('needs your input')
+  expect(waits('permission prompt')).toBe('needs your permission')
+  // No reason given, as from an older version.
+  expect(waits()).toBe('needs your input')
+  // Any other reason is said as Claude Code gives it.
+  expect(waits('goal proposal')).toBe('needs you: goal proposal')
 })
 
 test('a time shows one unit, rounded down', () => {

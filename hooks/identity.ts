@@ -89,7 +89,9 @@ export const takesColor = (glyph: string): boolean => !/\p{Emoji_Presentation}|\
 
 export const statusText = (s: { status: string; waitingFor?: string }): string => {
   if (s.status === 'waiting') {
-    return `needs you: ${s.waitingFor ?? 'input needed'}`
+    const why = s.waitingFor ?? 'input needed'
+
+    return why === 'input needed' ? 'needs your input' : why === 'permission prompt' ? 'needs your permission' : `needs you: ${why}`
   }
 
   return s.status === 'busy' ? 'working' : 'idle'
