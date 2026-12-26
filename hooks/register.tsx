@@ -944,7 +944,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const [first = '', ...more] = rest
     const names = Object.keys(favorites)
 
-    if (verb === 'favorites' || first === '') {
+    if (first === '') {
       return { text: names.length === 0 ? 'No favorites yet. Save this color with /peacock favorite save <name>.' : `Your favorites:\n\n${names.map(name => `- \`${name}\`: ${favorites[name]}`).join('\n')}\n\nUse one with /peacock favorite <name>.` }
     }
 
