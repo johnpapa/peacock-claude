@@ -468,27 +468,10 @@ async function retell($: EngineInterface): Promise<void> {
   }
 }
 
-// Whether this session turned the details on within the last minute, and how often it changed them.
-const JUST_ON_MS = 60_000
-let isJustOn = false
-let presses = 0
-
 // Turn the board's details on or off, for every session. Off deletes what is saved at once, and each session leaves its
 // line out from its next check-in.
 async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
   await $.store.set('details', isOn)
-  // The board says it worked where the button was, for a minute. The latest press decides.
-  const press = ++presses
-  isJustOn = isOn
-
-  if (isOn) {
-    $.clock.after(JUST_ON_MS, () => {
-      if (press === presses) {
-        isJustOn = false
-        void $.ui.invalidate('ui.render')
-      }
-    })
-  }
 
   if (!isOn) {
     for (const key of await $.store.keys()) {
@@ -1693,11 +1676,8 @@ export const register: Register = on => {
     const isDetailed = await hasDetails($)
     const now = await read($, checkedAt)
     const paused = await isOff($)
-    // Two groups: the sessions whose project has a look, then the ones with none set.
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
-    const lit = list.filter(row => !isBare(row))
-    const plain = list.filter(isBare)
     const labels = await readLabels($)
     const line = (row: Row) => {
       // The session the board is open in is filled across, like the selected row of a list, and says so in words for when
@@ -1731,9 +1711,9 @@ export const register: Register = on => {
               {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
                   times line up at the right edge. */}
               <Box gap="sm" flexGrow={1} justifyContent="space-between">
-                <Box flexShrink={row.status === 'waiting' ? 1 : 0}>
-                  <Text {...said}>{statusText(row)}</Text>
-                </Box>
+                {/* The group's name says working or idle. What a waiting session needs is said here, unless its activity
+                    below says it better. The empty box keeps the time at the right. */}
+                <Box flexShrink={1}>{row.status === 'waiting' && row.doing === undefined && <Text {...said}>{statusText(row)}</Text>}</Box>
                 {lasted !== undefined && (
                   <Box flexShrink={0}>
                     <Text {...said} tabular>
@@ -1774,20 +1754,14 @@ export const register: Register = on => {
         </Box>
       )
     }
-    // It stays at the top, on or off, so a press never moves it and a long board can't hide it. What it does and saves is
-    // said until it has been used once.
-    const isNew = (await $.store.get('details')) === undefined
-    // A session that runs an older version has nothing to show. That is said once, for all of them.
-    const isBehind = isDetailed && list.some(row => row.doing === undefined && !row.canTell)
-    const turn = list.length > 0 && (
-      <Box flexDirection="column" alignItems="flex-start">
-        <Box columnGap="md" flexWrap="wrap" alignItems="center">
-          <Button key="board-details" label={isDetailed ? 'Hide session activity' : 'Show session activity'} onPress={() => setDetails($, !isDetailed)} />
-        </Box>
-        {isBehind ? <Text>Nothing new on a row? Type /reload-plugins in that session.</Text> : isDetailed && isJustOn && <Text>On. Each row now says what it's doing.</Text>}
-        {isNew && <Text dimColor>Says under each name what that session is doing or asking. Saves that line in a file on this computer while the session is open.</Text>}
-      </Box>
-    )
+    // What the rows can't say goes below them, so the sessions come first: that nothing is colored while paused, that a
+    // session runs an older version with nothing to show, and what the button saves, until it has been used once.
+    const notes = [
+      ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
+      ...(isDetailed && list.some(row => row.doing === undefined && !row.canTell) ? ['Nothing new on a row? Type /reload-plugins in that session.'] : []),
+      ...((await $.store.get('details')) === undefined && list.length > 0 ? ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.'] : []),
+      'Sessions check in every 15 seconds.',
+    ]
     const group = (title: string, members: Row[]) =>
       members.length > 0 && (
         // Space between the rows, so it's clear where each one starts and ends.
@@ -1799,12 +1773,26 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="md">
+        <Box flexDirection="column">
+          {/* The button stays here, on or off, so a press never moves it and a long board can't hide it. */}
+          <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
+            <Text bold>Sessions</Text>
+            {list.length > 0 && <Button key="board-details" label={isDetailed ? 'Hide session activity' : 'Show session activity'} onPress={() => setDetails($, !isDetailed)} />}
+          </Box>
+          {/* A line across. The app's letters are not all one width, so there it is longer than the panel and cut without a mark. */}
+          <Text dimColor wrap="clip">
+            {'─'.repeat(Math.max(1, e.props.bodyColumns) * (e.surface === 'terminal' ? 1 : 3))}
+          </Text>
+        </Box>
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
-        {turn}
-        {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
-        {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
-        {group('Peacock off', plain)}
-        <Text dimColor>Sessions check in every 15 seconds.</Text>
+        {group('Needs you', list.filter(row => rank(row) === 0))}
+        {group('Working', list.filter(row => rank(row) === 1))}
+        {group('Idle', list.filter(row => rank(row) === 2))}
+        <Box flexDirection="column">
+          {notes.map(note => (
+            <Text dimColor>{note}</Text>
+          ))}
+        </Box>
       </Box>
     )
   })

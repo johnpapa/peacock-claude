@@ -15,6 +15,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
+- **The board is grouped by what each session needs:** **Needs you**, **Working**, then **Idle**, in place of Peacock on and Peacock off. It has a title, and its notes are below the sessions. ([#155](https://github.com/johnpapa/peacock-claude/issues/155))
 - A place's name works in the singular or the plural: `/peacock hide icons` is `/peacock hide icon`, and `/peacock show heading` is `/peacock show headings`. The `icon`, `pet` and `backdrop` commands do too, such as `/peacock icons ★`. It used to ask whether you meant the other one. ([#159](https://github.com/johnpapa/peacock-claude/pull/159))
 - A session waiting on you says "needs your input" or "needs your permission". It used to say "needs you: input needed" and "needs you: permission prompt". ([#123](https://github.com/johnpapa/peacock-claude/issues/123))
 - The board fills the whole row of the session you are in with its color, and says "(this session)". It was only in bold, which was hard to spot. Under each name is the session's title, or when it started if it has no title yet, so you can tell two sessions in one project apart. The icon is beside the name, on the first line, and there is space between the rows. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
