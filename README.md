@@ -197,9 +197,9 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock show all` | Turns every place on |
 | **Backdrop** | |
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
-| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `aurora`, `bubbles`, `firefly` or `snowflakes`. [See them](#backdrop) |
+| `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `bubbles`, `firefly` or `snowflakes`. [See them](#backdrop) |
 | `/peacock backdrop strength <level>` | How strong it draws: `soft`, `medium` or `bold`. `soft` to begin with |
-| `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop aurora bold` |
+| `/peacock backdrop <scene> <level>` | Both at once, such as `/peacock backdrop bubbles bold` |
 | `/peacock backdrop off` | Turns the backdrop off, the same as `/peacock hide backdrop` |
 | **Pet** | |
 | `/peacock pet` | Says which pet the project has, whether it shows, and the choices |
@@ -241,7 +241,7 @@ Name Peacock in your request, and Claude runs the command for you:
 | You say | Claude runs |
 | --- | --- |
 | "make Peacock teal with a rocket icon" | `/peacock color teal`, then `/peacock icon 🚀` |
-| "use the aurora backdrop in Peacock" | `/peacock backdrop aurora` |
+| "use the bubbles backdrop in Peacock" | `/peacock backdrop bubbles` |
 | "give me a Peacock dog" | `/peacock pet dog` |
 | "give me a Peacock red panda" | `/peacock pet redpanda` |
 | "what is set in Peacock right now?" | `/peacock status` |
@@ -336,16 +336,15 @@ Here is one session with every place on except `page`, in dark mode and light mo
 
 The `backdrop` place draws a scene behind the conversation in the project's color. The messages and the message box sit on frosted panels over it, so the text stays easy to read. It shows in the desktop app only: the terminal and VS Code have no backdrop, and the mobile app draws none of Peacock for Claude yet ([#8](https://github.com/johnpapa/peacock-claude/issues/8)).
 
-It is off to begin with. Pick a scene to turn it on:
+It is off to begin with, and a project shows none until you pick one for it. If you use `/peacock show backdrop` first, the reply names the choices. Pick a scene to turn it on:
 
 | Scene | What it is |
 | --- | --- |
-| `aurora` | Glowing arcs of light swaying across the top. The one you get if you turn the backdrop on without picking |
 | `bubbles` | Bubbles floating up, most of them beside the text |
 | `firefly` | A few fireflies with glowing tails, the boldest |
 | `snowflakes` | Snowflakes drifting down, most of them beside the text |
 
-![Mockups of the Claude desktop app with each backdrop, the cat and the dog, in teal at bold, light mode on the left and dark mode on the right: aurora, bubbles, firefly, a kitten sitting beside the message box, a Cavapoo puppy lying beside it, and the puppy under the aurora](docs/screenshots/backdrop-scenes.png)
+![Mockups of the Claude desktop app with two of the backdrops, the cat and the dog, in teal at bold, light mode on the left and dark mode on the right: bubbles, firefly, a kitten sitting beside the message box, and a Cavapoo puppy lying beside it](docs/screenshots/backdrop-scenes.png)
 
 ![Mockups of the Claude desktop app with the snowflakes backdrop in teal at bold: light mode on the left, dark mode on the right](docs/screenshots/backdrop-snowflakes.png)
 

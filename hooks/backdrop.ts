@@ -6,7 +6,6 @@ import { COLORS, tone } from './identity'
 // the strength of the shapes switch with the app's mode inside the SVG itself.
 
 export const SCENES = {
-  aurora: 'soft bands of light drifting across the top',
   bubbles: 'a few bubbles floating up at the open sides',
   firefly: 'fireflies with glowing tails, the boldest',
   snowflakes: 'snowflakes drifting down at the open sides',
@@ -34,7 +33,8 @@ export const STRENGTHS = {
 
 export type Strength = keyof typeof STRENGTHS
 
-export const DEFAULT_SCENE: Scene = 'aurora'
+// Scenes there once were. A project that has one saved shows no backdrop until the person picks another.
+export const GONE_SCENES: readonly string[] = ['waves', 'aurora']
 export const DEFAULT_STRENGTH: Strength = 'soft'
 // A pet sits beside the text, not behind it, so it starts strong. At soft it looks faded.
 export const DEFAULT_PET_STRENGTH: Strength = 'bold'
@@ -62,7 +62,7 @@ export type Guest = { pet: Pet; strength: Strength }
 export type Drawn = { scenery?: Scenery; guest?: Guest; color: string }
 
 // The name the theme carries for it: letters, digits and dashes only, so the color goes without its #. At most 64 characters.
-// peacock-aurora-soft-0a7c74, peacock-dog-bold-0a7c74 or peacock-aurora-soft-dog-bold-0a7c74.
+// peacock-bubbles-soft-0a7c74, peacock-dog-bold-0a7c74 or peacock-bubbles-soft-dog-bold-0a7c74.
 export const sceneName = ({ scenery, guest, color }: Drawn): string =>
   ['peacock', ...(scenery === undefined ? [] : [scenery.scene, scenery.strength]), ...(guest === undefined ? [] : [guest.pet, guest.strength]), color.replace('#', '').toLowerCase()].join('-')
 
@@ -109,63 +109,6 @@ function bubbles(c: string, gain: number, isThread: boolean): { css: string; bod
   const fill = pair(0.06, gain)
   const css = `.b{fill:${c};fill-opacity:${fill.light};stroke:${c};stroke-opacity:${o.light};stroke-width:2;animation:rise 36s linear infinite}@media (prefers-color-scheme: dark){.b{fill-opacity:${fill.dark};stroke-opacity:${o.dark}}}@keyframes rise{from{transform:translateY(0);opacity:0}10%{opacity:1}85%{opacity:1}to{transform:translateY(-900px);opacity:0}}`
   const body = spots.map(([x, y, r, delay]) => `<circle class="b" cx="${x}" cy="${y}" r="${r}" style="animation-delay:-${delay}s"/>`).join('')
-
-  return { css, body }
-}
-
-function aurora(c: string, gain: number, _isThread: boolean, _hasPet: boolean, isPhone: boolean): { css: string; body: string } {
-  // Soft arcs of light across the sky, as an aurora: a bright, sharper lower edge, a glow fading upward, and faded
-  // ends, so nothing has a hard line. Each arc sways and leans in a few seconds, and its light swells and dims.
-  const o = pair(0.62, gain)
-  const css =
-    `.r{opacity:${o.light}}@media (prefers-color-scheme: dark){.r{opacity:${o.dark}}}` +
-    `.c1{animation:sway1 7s ease-in-out infinite alternate}.c2{animation:sway2 9s ease-in-out infinite alternate}.c3{animation:sway3 8s ease-in-out infinite alternate}` +
-    `.b1{animation:swell 3.5s ease-in-out infinite alternate}.b2{animation:swell 4.5s ease-in-out infinite alternate-reverse}.b3{animation:swell 4s ease-in-out infinite alternate}` +
-    `@keyframes sway1{from{transform:translate(-280px,20px) skewX(12deg)}to{transform:translate(280px,-30px) skewX(-12deg)}}` +
-    `@keyframes sway2{from{transform:translate(300px,-20px) skewX(-11deg)}to{transform:translate(-300px,30px) skewX(11deg)}}` +
-    `@keyframes sway3{from{transform:translate(-240px,-25px) skewX(-10deg)}to{transform:translate(260px,25px) skewX(10deg)}}` +
-    `@keyframes swell{from{opacity:0.35}to{opacity:1}}`
-  // An arc's lower edge is a curve from (x0, y0) bowing to (x1, y1); its upper edge follows it, h higher.
-  const curtain = (x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string => {
-    const mx = (x0 + x1) / 2
-    const my = (y0 + y1) / 2 + bow
-    const edge = (lift: number): string => `${x0} ${y0 - lift} Q ${mx} ${my - lift} ${x1} ${y1 - lift}`
-
-    return `M ${edge(0)} L ${x1} ${y1 - h} Q ${mx} ${my - h} ${x0} ${y0 - h} Z`
-  }
-  // Each arc twice: a tall, very soft glow, and a thin band along its lower edge that is brighter and less blurred.
-  // On the desktop an arc is a rectangle filled with a picture of it. A mask inside a moving shape makes the app draw
-  // the blurs again each time anything in the window changes, such as a reply streaming in; a fill is drawn once.
-  // The picture starts at 0 0, because Chrome puts blurs in the wrong place in one that starts anywhere else.
-  // Phones keep the mask: this was measured only in Chrome, which the desktop app is built on.
-  const one = (n: number, x0: number, y0: number, x1: number, y1: number, bow: number, h: number): string => {
-    const arc =
-      `<path d="${curtain(x0, y0, x1, y1, bow, h)}" fill="url(#glow)" filter="url(#soft)"/>` +
-      `<path d="${curtain(x0, y0, x1, y1, bow, 70)}" fill="url(#edge)" filter="url(#crisp)"/>`
-
-    if (isPhone) {
-      return `<g class="r c${n}"><g class="b${n}" mask="url(#ends)">${arc}</g></g>`
-    }
-    const top = Math.min(y0, y1) - h - Math.abs(bow)
-    const size = `width="${x1 - x0}" height="${Math.max(y0, y1) + Math.abs(bow) - top}"`
-
-    return (
-      `<pattern id="arc${n}" patternUnits="userSpaceOnUse" ${size}><g mask="url(#ends)" transform="translate(${-x0} ${-top})">${arc}</g></pattern>` +
-      `<g class="r c${n}"><g class="b${n}"><rect transform="translate(${x0} ${top})" ${size} fill="url(#arc${n})"/></g></g>`
-    )
-  }
-  const body =
-    `<defs>` +
-    `<linearGradient id="glow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="0.45" stop-color="${c}" stop-opacity="0.55"/><stop offset="0.85" stop-color="${c}"/><stop offset="1" stop-color="${c}"/></linearGradient>` +
-    `<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity="0.2"/><stop offset="0.75" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0.6"/></linearGradient>` +
-    `<linearGradient id="fadeEnds" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.22" stop-color="#fff"/><stop offset="0.78" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
-    `<mask id="ends" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#fadeEnds)"/></mask>` +
-    `<filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>` +
-    `<filter id="crisp" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>` +
-    `</defs>` +
-    one(1, -200, 560, 1100, 230, 130, 380) +
-    one(2, 600, 170, 1800, 470, 120, 320) +
-    one(3, 250, 400, 1400, 360, -110, 260)
 
   return { css, body }
 }
@@ -486,7 +429,7 @@ function penguin(c: string, gain: number, isThread: boolean, spot: Spot, isAlone
   return pet(c, gain, isThread, spot, isAlone, css, body, '52 58 296 347', PET_WIDTH.penguin)
 }
 
-const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean, isPhone: boolean) => { css: string; body: string }> = { aurora, bubbles, firefly, snowflakes }
+const SCENERY: Record<Scene, (c: string, gain: number, isThread: boolean, hasPet: boolean) => { css: string; body: string }> = { bubbles, firefly, snowflakes }
 const PET = { cat, dog, penguin, redpanda }
 
 const made = new Map<string, string>()
@@ -495,8 +438,8 @@ const made = new Map<string, string>()
 export const CHAT_COLUMN = 7.86
 
 // The whole SVG for a scene or a pet, or for a `guest` pet on a scene, built once for each look and place and then kept.
-export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, isThread = false, spot: Spot = {}, guest?: Guest, isPhone = false): string {
-  const id = `${what}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}|${guest?.pet}|${guest?.strength}|${isPhone}`
+export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, isThread = false, spot: Spot = {}, guest?: Guest): string {
+  const id = `${what}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}|${guest?.pet}|${guest?.strength}`
   const kept = made.get(id)
 
   if (kept !== undefined) {
@@ -506,7 +449,7 @@ export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, i
   const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
   const rest = isPet(what) ? { pet: what, strength } : guest
   const pet = rest === undefined ? { css: '', body: '' } : PET[rest.pet](color, GAIN[rest.strength], isThread, spot, isPet(what))
-  const scenery = isPet(what) ? { css: '', body: '' } : SCENERY[what](color, GAIN[strength], isThread, rest !== undefined, isPhone)
+  const scenery = isPet(what) ? { css: '', body: '' } : SCENERY[what](color, GAIN[strength], isThread, rest !== undefined)
   // A pet by itself has no ground: the app's own page shows behind it, untinted unless `page` is on.
   const css = `<style>${isPet(what) ? '' : ground}${scenery.css}${pet.css}</style>`
   // A scene fills the window and crops to it. A pet keeps its own size and places itself from the bottom right, so on a
