@@ -58,6 +58,9 @@ let manifest: string | undefined
 // Any other file the mod can read, by its path.
 let disk: (path: string) => string | undefined = () => undefined
 
+// The temporary folder the desktop app starts a session in, until it moves the session to the project.
+let movedFrom: string | undefined
+
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
@@ -81,8 +84,9 @@ const engine = (on: TestOn) => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
   on('session.id', () => ({ value: 's-1' }))
-  on('session.repo', () => ({ value: { root: '/work/notes-web', remote: null, internal: false, name: null } }))
-  on('session.cwd', () => ({ value: '/work/notes-web/src' }))
+  movedFrom = undefined
+  on('session.repo', () => ({ value: movedFrom === undefined ? { root: '/work/notes-web', remote: null, internal: false, name: null } : null }) as never)
+  on('session.cwd', () => ({ value: movedFrom ?? '/work/notes-web/src' }))
   on('session.surfaces', () => ({ value: ['desktop'] }))
   on('clock.now', () => ({ value: 1_000_000 }))
   // The person's answer to an "are you sure?" question: the first option is yes.
@@ -2523,4 +2527,43 @@ test('show all in a project with no color says the backdrop needs one, and place
   expect((await $.command.run(typed('hide all'))).text).toMatch(/\/peacock show accent band turns on what was on/)
   expect(store.get('places')).toEqual([])
   expect((await $.command.run(typed('show all'))).text).toMatch(/^\*\*⚠️ This project has no color/)
+})
+
+test('a session that starts in a temporary folder uses the project it moves to', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+
+  // The app moves the session, and the first thing sent is a command.
+  movedFrom = undefined
+  const first = (await $.command.run(typed('blue'))).text ?? ''
+  expect(first).toContain('notes-web is now blue')
+  expect(first).toMatch(/Color: blue/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect([...store.keys()].filter(key => key.includes('spare'))).toEqual([])
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.blue })
+})
+
+test('a session that moved shows its project when the first message is sent, with no command', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+  expect(store.get('session:s-1')).toMatchObject({ name: 'spare-jusJK2', isPlain: true })
+
+  movedFrom = undefined
+  await $.session.state({ status: 'working' } as never)
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
+})
+
+test('the board opened first in a session that moved lists it under its project', async ($, on) => {
+  const store = engine(on)
+  movedFrom = '/home/me/.claude/spares/spare-jusJK2'
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  await $.session.start({ cwd: movedFrom, surface: 'desktop', isInteractive: true })
+
+  movedFrom = undefined
+  await $.command.run(typed('board'))
+  expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
+  expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
 })
