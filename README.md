@@ -232,7 +232,9 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the session you are in is in bold. In each group, the sessions waiting on you come first.
+`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the row of the session you are in is filled with its color and says **(this session)**. In each group, the sessions waiting on you come first.
+
+Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
 
@@ -447,6 +449,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
+- **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 
 ## Privacy

@@ -311,6 +311,7 @@ test('the accent is the color as chosen, and pause and resume undo and restore i
 
 test('an emoji icon gets a dot in the color, on the band and the board', async ($, on) => {
   const store = engine(on)
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
 
@@ -332,8 +333,172 @@ test('an emoji icon gets a dot in the color, on the band and the board', async (
 
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await board.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
+  // This session's row is filled with the color, so only the other one needs the dot.
+  const dots = await board.findAll({ type: 'Text', text: '●' })
+  expect(dots.map(dot => dot.props.color)).toEqual(['#c9661a'])
   await board.unmount()
+})
+
+test('the board fills the row of the session you are in, and only that one', async ($, on) => {
+  const store = engine(on)
+  // Another session in the same project: the same name, icon, color and status.
+  store.set('session:s-2', { id: 's-2', name: 'notes-web', root: '/work/notes-web', color: '#f9e64f', glyph: '○', status: 'idle', at: 999_000 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // How the board marks this session: the fill, and the color of the words on it.
+  const marked = async () => {
+    await $.command.run(typed('board'))
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const names = await board.findAll({ type: 'Text', text: /^notes-web$/ })
+    const words = await board.findAll({ type: 'Text', text: /^notes-web \(this session\)$/ })
+    const fills = (await board.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor !== undefined)
+    await board.unmount()
+    // The name and the word are one run of text, so they stay together when a narrow panel wraps them.
+    expect(names).toHaveLength(2)
+    expect(names.filter(name => name.props.bold === true)).toHaveLength(1)
+    expect(words).toHaveLength(1)
+    expect(fills).toHaveLength(1)
+
+    return { fill: fills[0]?.props.backgroundColor, ink: words[0]?.props.color }
+  }
+  // With no color set, the app's own text colors, so it works in light and dark mode.
+  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
+  // An icon alone brings no color with it.
+  await $.command.run(typed('icon ★'))
+  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
+
+  // The exact color, with words on it that can be read, however light or dark it is.
+  for (const color of ['#f9e64f', '#2f6fd0', '#000000', '#ffffff', '#777777']) {
+    await $.command.run(typed(color))
+    const { fill, ink } = await marked()
+    expect(fill).toBe(color)
+    expect(contrast(color, ink as string)).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+test('the board says what each session is working on, and nothing breaks when it can\'t', async ($, on) => {
+  const store = engine(on)
+  const row = (id: string) => store.set(`session:${id}`, { id, name: 'notes-web', root: '/work/notes-web', color: '#2f6fd0', glyph: '○', status: 'idle', at: 999_000 })
+  ;['s-2', 's-3', 's-4', 's-5', 's-6'].forEach(row)
+  const reads: string[] = []
+  const session = (sessionId: string, more: object) => JSON.stringify({ sessionId, startedAt: 1_000, ...more })
+  const files: Record<string, string> = {
+    '11.json': session('s-1', { name: 'Fix the login page', nameSource: 'auto' }),
+    '12.json': session('s-2', { name: ` Write\n the \u001b notes ${'🚀'.repeat(200)}`, nameSource: 'user' }),
+    // Not a title: the app made it from the folder's name.
+    '13.json': session('s-3', { name: 'notes-web-5e', nameSource: 'derived' }),
+    // Left behind by a crash, then resumed: the later start wins, whichever is read first.
+    '14.json': session('s-4', { name: 'Newer', startedAt: 2_000 }),
+    '15.json': session('s-4', { name: 'Older' }),
+    // Cut short, not a session, and of the wrong shape.
+    '16.json': '{"sessionId":"s-5","na',
+    '17.json': 'null',
+    '18.json': JSON.stringify({ sessionId: 's-6', name: 7, startedAt: 'soon' }),
+    // A key sits beside each file. It is never opened.
+    '11.abc123.key': 'secret',
+  }
+  let isThere = true
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', (_, e) => {
+    if (!isThere || (e as { path: string }).path !== '/home/ada/.claude/sessions') {
+      throw new Error('ENOENT')
+    }
+
+    return { value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) } as never
+  })
+  disk = path => {
+    reads.push(path)
+
+    return files[path.slice('/home/ada/.claude/sessions/'.length)]
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('board'))
+  const texts = async (): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+
+    return found
+  }
+  const shown = await texts()
+  expect(shown).toContain('Fix the login page')
+  expect(shown.find(text => text.startsWith('Write the notes 🚀'))).toHaveLength('Write the notes '.length + 64 * 2)
+  expect(shown).toContain('Newer')
+  expect(shown).not.toContain('Older')
+  expect(shown).not.toContain('notes-web-5e')
+  expect(shown.filter(text => text.startsWith('started '))).toHaveLength(1)
+  expect(shown.filter(text => text === 'notes-web')).toHaveLength(6)
+  expect(reads.filter(path => path.endsWith('.key'))).toEqual([])
+  // Titles are read as the board draws. None is saved.
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/login page|Newer/)
+
+  // A Claude Code that keeps no such files: the rows are there, without the second line.
+  isThere = false
+  const bare = await texts()
+  expect(bare.filter(text => text === 'notes-web')).toHaveLength(6)
+  expect(bare).not.toContain('Fix the login page')
+})
+
+test('when a session file is missing, damaged or changed, the board loses only that title', async ($, on) => {
+  const store = engine(on)
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status: 'waiting', waitingFor: 'input needed', at: 999_000 })
+  const good = JSON.stringify({ sessionId: 's-1', name: 'Fix the login page', nameSource: 'auto', startedAt: 1_000 })
+  // What the folder holds, and what reading the other session's file gives; undefined when it can't be read.
+  let folder: () => unknown = () => [{ name: '1.json' }, { name: '2.json' }]
+  let other: string | undefined
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', (_, e) => {
+    if (!(e as { path: string }).path.endsWith('/.claude/sessions')) {
+      throw new Error('ENOENT')
+    }
+
+    return { value: folder() } as never
+  })
+  disk = path => (path.endsWith('/1.json') ? good : other)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('board'))
+  const lines = async (): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+    // Whatever happens to the titles, both rows and their statuses are there.
+    expect(found).toContain('notes-web (this session)')
+    expect(found).toContain('payments-api')
+    expect(found).toContain('needs you: input needed')
+
+    return found
+  }
+  const bare = ['Peacock on', '○', 'payments-api', 'needs you: input needed', '★', 'notes-web (this session)', 'notes-web', 'idle', 'Sessions check in every 15 seconds.']
+  const titled = [...bare.slice(0, 8), 'Fix the login page', ...bare.slice(8)]
+  const damaged: Record<string, string | undefined> = {
+    'cannot be read': undefined,
+    empty: '',
+    'half written': '{"sessionId":"s-2","name":"Add ref',
+    'not an object': '[]',
+    'a word': '"s-2"',
+    'the id has another name': JSON.stringify({ id: 's-2', name: 'Add refunds', startedAt: 1_000 }),
+    'the id is a number': JSON.stringify({ sessionId: 2, name: 'Add refunds', startedAt: 1_000 }),
+    'the start is a date in words': JSON.stringify({ sessionId: 's-2', name: 'Add refunds', startedAt: '2026-12-26T16:00:00Z' }),
+    'the start is no real date': JSON.stringify({ sessionId: 's-2', startedAt: 1e300 }),
+    'a session that is not on the board': JSON.stringify({ sessionId: 's-9', name: 'Closed long ago', startedAt: 1_000 }),
+  }
+
+  for (const [what, text] of Object.entries(damaged)) {
+    other = text
+    expect([what, await lines()]).toEqual([what, titled])
+  }
+  // A title that is gone, blank or of another kind leaves the start time.
+  for (const name of [undefined, '', '  \n', 7, { text: 'Add refunds' }]) {
+    other = JSON.stringify({ sessionId: 's-2', name, startedAt: 1_000 })
+    expect((await lines()).filter(text => text.startsWith('started '))).toHaveLength(1)
+  }
+  // The folder is empty, or gone.
+  for (const gone of [() => [], () => { throw new Error('ENOENT') }]) {
+    folder = gone
+    expect(await lines()).toEqual(bare)
+  }
 })
 
 test('every built-in color stands out in light mode and in dark mode', () => {
@@ -2212,8 +2377,8 @@ test('an icon in a project with no color shows without turning on a color', asyn
   }
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBeUndefined()
-  expect(await board.find({ type: 'Text', text: '🚀' })).toBeDefined()
+  // On the board this session's row is filled with the app's own text color, so what is on it takes the opposite one.
+  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBe('inverseText')
   expect(await board.find({ type: 'Text', text: '●' })).toBeUndefined()
   await board.unmount()
 

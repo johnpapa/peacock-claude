@@ -293,14 +293,61 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
 // Where Claude Code keeps each plugin's saved values: a JSON file per installed copy, peacock_<where it came from>.json.
 // The docs don't name the files, so anything unexpected here means there is nothing to bring over.
 async function storeFolder($: EngineInterface): Promise<string | undefined> {
+  const config = await configFolder($)
+
+  return config === undefined ? undefined : `${config}/plugins/store`
+}
+
+// Where Claude Code keeps its own files.
+async function configFolder($: EngineInterface): Promise<string | undefined> {
   const config = await $.env.get('CLAUDE_CONFIG_DIR').catch(() => undefined)
 
   if (config) {
-    return `${config}/plugins/store`
+    return config
   }
   const home = (await $.env.get('HOME').catch(() => undefined)) || (await $.env.get('USERPROFILE').catch(() => undefined))
 
-  return home ? `${home}/.claude/plugins/store` : undefined
+  return home ? `${home}/.claude` : undefined
+}
+
+const TITLE_MAX = 80
+
+// What tells two sessions in one project apart: each one's title, or when it started if it has none yet. Claude Code
+// keeps a small file for each open session. The docs don't describe it, so anything unexpected means no label. The
+// board reads them as it draws, and nothing here is saved.
+async function readLabels($: EngineInterface): Promise<Map<string, string>> {
+  const labels = new Map<string, string>()
+  const config = await configFolder($)
+
+  if (config === undefined) {
+    return labels
+  }
+  const newest = new Map<string, number>()
+  const today = new Date(await $.clock.now()).toDateString()
+
+  for (const file of await $.fs.list(`${config}/sessions`).catch(() => [])) {
+    if (!/^\d+\.json$/.test(file.name)) {
+      continue
+    }
+    try {
+      const { sessionId: id, name, nameSource, startedAt } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
+
+      // A session that crashed leaves its file behind, so one that was resumed can have two. The later start is the live one.
+      if (typeof id !== 'string' || typeof startedAt !== 'number' || Number.isNaN(new Date(startedAt).getTime()) || startedAt < (newest.get(id) ?? -Infinity)) {
+        continue
+      }
+      // `derived` is a name made from the folder's, which says nothing the row doesn't.
+      const title = typeof name === 'string' && nameSource !== 'derived' ? [...name.replace(/[\s\p{C}]+/gu, ' ').trim()].slice(0, TITLE_MAX).join('') : ''
+      const start = new Date(startedAt)
+      const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
+      newest.set(id, startedAt)
+      labels.set(id, title || `started ${started}`)
+    } catch {
+      // A file cut short while it is being written. The next draw reads it whole.
+    }
+  }
+
+  return labels
 }
 
 // Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
@@ -1451,17 +1498,42 @@ export const register: Register = on => {
     // Two groups: the sessions whose project has a look, then the ones with none set.
     const lit = list.filter(row => !row.isPlain || row.hasIcon)
     const plain = list.filter(row => row.isPlain && !row.hasIcon)
-    const line = (row: Row) => (
-      <Box key={`board-${row.id}`} gap="sm">
-        {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
-        {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-        {row.isPlain && !row.hasIcon ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
-        <Text bold={row.id === sessionId}>{row.name}</Text>
-        <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
-          {statusText(row)}
-        </Text>
-      </Box>
-    )
+    const labels = await readLabels($)
+    const line = (row: Row) => {
+      // The session the board is open in is filled across, like the selected row of a list, and says so in words for when
+      // the color can't be seen. Black or white goes on top, whichever reads better. With no color set, the fill is the
+      // app's own text color.
+      const isHere = row.id === sessionId
+      const ink = !isHere ? undefined : row.isPlain ? 'inverseText' : contrast(row.color, '#000000') > contrast(row.color, '#ffffff') ? '#000000' : '#ffffff'
+      const quiet = isHere ? { color: ink } : { dimColor: true }
+      const label = labels.get(row.id)
+
+      return (
+        <Box key={`board-${row.id}`} gap="sm" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
+          {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
+          {!row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
+          {row.isPlain && !row.hasIcon ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>}
+          <Box flexDirection="column" flexGrow={1}>
+            <Box gap="sm">
+              {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
+              {isHere ? (
+                <Text color={ink}>
+                  <Text bold>{row.name}</Text> (this session)
+                </Text>
+              ) : (
+                <Text>{row.name}</Text>
+              )}
+              <Text {...(row.status === 'waiting' && !isHere ? { color: 'warning' } : quiet)}>{statusText(row)}</Text>
+            </Box>
+            {label !== undefined && (
+              <Text {...quiet} wrap="truncate-end">
+                {label}
+              </Text>
+            )}
+          </Box>
+        </Box>
+      )
+    }
     const group = (title: string, members: Row[]) =>
       members.length > 0 && (
         <Box flexDirection="column">
@@ -1476,7 +1548,7 @@ export const register: Register = on => {
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
         {group('Peacock off', plain)}
-        <Text dimColor>Sessions check in every 15 seconds. This one is in bold.</Text>
+        <Text dimColor>Sessions check in every 15 seconds.</Text>
       </Box>
     )
   })
