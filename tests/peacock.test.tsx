@@ -332,6 +332,40 @@ test('an emoji icon gets a dot in the color, on the band and the board', async (
   await board.unmount()
 })
 
+test('the board fills the name of the session you are in, and only that one', async ($, on) => {
+  const store = engine(on)
+  // Another session in the same project: the same name, icon, color and status.
+  store.set('session:s-2', { id: 's-2', name: 'notes-web', root: '/work/notes-web', color: '#f9e64f', glyph: '○', status: 'idle', at: 999_000 })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // How the board marks this session: the fill, and the color of the words on it.
+  const marked = async () => {
+    await $.command.run(typed('board'))
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const names = await board.findAll({ type: 'Text', text: /^notes-web$/ })
+    const words = await board.findAll({ type: 'Text', text: /^notes-web · here$/ })
+    const fills = (await board.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor !== undefined)
+    await board.unmount()
+    // The name and the word are one run of text, so they stay together when a narrow panel wraps them.
+    expect(names).toHaveLength(2)
+    expect(names.filter(name => name.props.bold === true)).toHaveLength(1)
+    expect(words).toHaveLength(1)
+    expect(fills).toHaveLength(1)
+
+    return { fill: fills[0]?.props.backgroundColor, ink: words[0]?.props.color }
+  }
+  // With no color set, the app's own text colors, so it works in light and dark mode.
+  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
+
+  // The exact color, with words on it that can be read, however light or dark it is.
+  for (const color of ['#f9e64f', '#2f6fd0', '#000000', '#ffffff', '#777777']) {
+    await $.command.run(typed(color))
+    const { fill, ink } = await marked()
+    expect(fill).toBe(color)
+    expect(contrast(color, ink as string)).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
 test('every built-in color stands out in light mode and in dark mode', () => {
   // The app's least forgiving surfaces: the darkest light one and the lightest dark one.
   const LIGHT = '#f9f9f7'

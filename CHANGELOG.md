@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- The board marks the session you are in so you can't miss it: its name is filled with its color, with the word "here" after it. It was only in bold, which was hard to spot, above all with two sessions in one project. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
+
 ### Fixed
 
 - A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))

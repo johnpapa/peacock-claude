@@ -1333,12 +1333,27 @@ export const register: Register = on => {
     // Two groups: the sessions whose project has a look, then the ones with none set.
     const lit = list.filter(row => !row.isPlain)
     const plain = list.filter(row => row.isPlain)
+    // The session the board is open in: its name filled with its color, and the word for when the color can't be seen.
+    // Black or white goes on top, whichever reads better. With no color set, the fill is the app's own text color.
+    const here = (row: Row) => {
+      const fill = row.isPlain ? 'text' : row.color
+      const ink = row.isPlain ? 'inverseText' : contrast(row.color, '#000000') > contrast(row.color, '#ffffff') ? '#000000' : '#ffffff'
+
+      return (
+        <Box backgroundColor={fill} paddingX={1}>
+          {/* One run of text, so a long name wraps in a narrow panel and the word stays right after it. */}
+          <Text color={ink}>
+            <Text bold>{row.name}</Text> · here
+          </Text>
+        </Box>
+      )
+    }
     const line = (row: Row) => (
       <Box key={`board-${row.id}`} gap="sm">
         {/* A project with no color set is listed plainly, with a small dot where its icon would be. */}
         {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
         {row.isPlain ? <Text dimColor>·</Text> : <Text color={row.color}>{row.glyph}</Text>}
-        <Text bold={row.id === sessionId}>{row.name}</Text>
+        {row.id === sessionId ? here(row) : <Text>{row.name}</Text>}
         <Text color={row.status === 'waiting' ? 'warning' : undefined} dimColor={row.status !== 'waiting'}>
           {statusText(row)}
         </Text>
@@ -1358,7 +1373,7 @@ export const register: Register = on => {
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
         {group('Peacock off', plain)}
-        <Text dimColor>Sessions check in every 15 seconds. This one is in bold.</Text>
+        <Text dimColor>Sessions check in every 15 seconds. The one you are in is marked “here”.</Text>
       </Box>
     )
   })
