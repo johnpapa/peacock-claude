@@ -206,7 +206,7 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock pet <pet> <level>` | Both at once, such as `/peacock pet dog bold` |
 | `/peacock hide pet` | Hides the pet. `/peacock show pet` brings it back |
 | **Icon** | |
-| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it |
+| `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it. In a project with no color, the icon shows in the app's own text color and no color is turned on |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
@@ -217,7 +217,7 @@ A command that changes something says what it did and then shows the status, the
 | **Turn off and undo** | |
 | `/peacock pause` | No colors from Peacock for Claude anywhere: Claude looks as it did before Peacock for Claude, in every project. Your choices are kept |
 | `/peacock resume` | Brings the colors back |
-| `/peacock clear` | Forgets everything you set for this project: its color and its icon. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
+| `/peacock clear` | Forgets everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if `/peacock auto` is on. Asks first |
 | `/peacock clear all` | Deletes everything Peacock for Claude has saved, in every project, and leaves Peacock for Claude paused. Asks first |
 
 ### Status
@@ -259,7 +259,7 @@ Three ways back:
 | You want | Type | What is kept |
 | --- | --- | --- |
 | Claude's own look in every project | `/peacock pause` | Everything. `/peacock resume` brings it back |
-| This project back to the color and icon Peacock for Claude picks | `/peacock clear` | Your places and favorites, and every other project |
+| This project as if you had set nothing for it: no color, icon, backdrop or pet of its own | `/peacock clear` | Your places and favorites, and every other project |
 | A clean slate, as if Peacock for Claude had never been used | `/peacock clear all` | Only whether you turned [asking Claude](#ask-claude) off |
 
 `/peacock pause` and `/peacock resume` are the switch for every project. `/peacock clear` is for this project only, and leaves Peacock for Claude running.
@@ -447,7 +447,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
-- **Your choices:** each project's folder path with the color and icon you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
+- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
 - **The board:** while a session is open, one line with its project name, folder path, status and what it is waiting for. The line is removed when the session ends.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.

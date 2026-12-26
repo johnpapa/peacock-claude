@@ -7,6 +7,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Changed
 
 - The board marks the session you are in so you can't miss it: its name is filled with its color, with the word "here" after it. It was only in bold, which was hard to spot, above all with two sessions in one project. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
+- `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Fixed
 
@@ -16,6 +17,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - A damaged session line no longer makes every command fail. The board leaves that line out, and drops a closed session whose line is dated in the future. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - One damaged favorite no longer empties the `/peacock pick` list or makes its command fail. The rest still work. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock clear` asks about everything it forgets. It named only the color and the icon, then deleted the project's backdrop and pet too. The question now lists what the project has, and a project with only a pet or a backdrop can be cleared: it used to say there was nothing to clear. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Docs
 

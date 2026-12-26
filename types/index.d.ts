@@ -9,8 +9,10 @@ export type Look = {
   root: string
   color: string
   glyph: string
-  /** Set when the person has chosen no color or icon for the project and automatic looks are off: nothing is drawn for it. */
+  /** Set when the person has chosen no color for the project and automatic looks are off: it is drawn in no color. */
   isPlain?: true
+  /** Set on a plain project whose icon the person chose: the icon shows, in the app's own text color. */
+  hasIcon?: true
 }
 
 /** One session's line on the board, kept in the store so other sessions read it. */
