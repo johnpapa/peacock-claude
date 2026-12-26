@@ -2929,11 +2929,16 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 
   return { store, files, app, draw, press }
 }
+const OPEN_HINT = 'Open → shows a session on the right.'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
 test('Open on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
   const { store, app, draw, press } = await openable($, on)
-  expect((await draw()).buttons).toEqual(['open-s-2'])
+  const before = await draw()
+  expect(before.buttons).toEqual(['open-s-2'])
+  // Said before the press too, once and above the rows.
+  expect(before.texts.filter(text => text === OPEN_HINT)).toHaveLength(1)
+  expect(before.texts.indexOf(OPEN_HINT)).toBeLessThan(before.texts.indexOf('Peacock on'))
   await press()
   expect(app.calls).toHaveLength(1)
   expect(app.calls[0]).toMatchObject({ session_id: 'local_s-2', target: 'split' })
@@ -2952,8 +2957,11 @@ test('a board row has no Open button when its session cannot be opened', async (
   delete files['3.json']?.hostSessionId
   files['4.json'] = { ...files['4.json'], hostSessionId: 'local_../../x' }
   expect((await draw()).buttons).toEqual(['open-s-2'])
+  // With no button anywhere, no line about one.
+  expect(await draw('terminal').then(({ texts }) => texts)).not.toContain(OPEN_HINT)
   expect((await draw('terminal')).buttons).toEqual([])
   app.hasTool = false
+  expect(await draw().then(({ texts }) => texts)).not.toContain(OPEN_HINT)
   const { texts, buttons } = await draw()
   expect(buttons).toEqual([])
   expect(texts).toContain('Title s-2')

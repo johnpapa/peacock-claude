@@ -1635,6 +1635,8 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="lg">
+        {/* Once, above the rows, so it's read before a press and the buttons stay short. */}
+        {canOpenRows && <Text dimColor>Open → shows a session on the right.</Text>}
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}

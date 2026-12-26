@@ -234,7 +234,7 @@ A command that changes something says what it did and then shows the status, the
 
 `/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the row of the session you are in is filled with its color and says **(this session)**. In each group, the sessions waiting on you come first, longest wait at the top.
 
-In the desktop app, press **Open →** on a row to open that session in a pane beside this one. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
+In the desktop app, press **Open →** on a row to open that session in a pane on the right, beside this one. A line above the rows says so. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
 
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
