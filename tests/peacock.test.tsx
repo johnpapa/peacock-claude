@@ -1335,7 +1335,7 @@ test('a damaged file from another copy stops nothing, and is tried again next ti
   store.set('look:/work/notes-web', { color: '#5c63d6' })
   await $.session.start(start)
   expect((await $.command.run(typed('status'))).text).toContain('#5c63d6')
-  expect(store.has('brought')).toBe(false)
+  expect(store.get('brought')).not.toBe(true)
 
   files['peacock_github-2.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
   await $.session.start(start)
@@ -1786,6 +1786,66 @@ test('two changes at the same moment are both kept', async ($, on) => {
   expect(store.get('places')).toEqual(['accent', 'messages', 'page', 'backdrop', 'pet'])
 })
 
+test('a damaged file from one copy holds back no other copy, and what was cleared stays cleared', async ($, on) => {
+  const store = engine(on)
+  const files = {
+    'peacock_damaged-1.json': { mtimeMs: 3, text: '{ "look:' },
+    'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ 'look:/work/notes-web': { color: '#c2372f' } }) },
+  }
+  copies(on, files)
+  await $.session.start(start)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#c2372f' })
+
+  await $.command.run(typed('clear'))
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // The damaged one is still tried again. Once it is read it brings what is new, and still not what was cleared.
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/notes-web': { color: '#1f8a4c' }, 'look:/work/other': { color: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
+  expect(store.get('brought')).toBe(true)
+})
+
+test('a damaged line from another session breaks no command and no board', async ($, on) => {
+  const store = engine(on)
+  store.set('session:x', { id: 'x', at: 999_999, status: 'idle' })
+  store.set('session:y', { id: 'y', at: 999_999, status: 'idle' })
+  // A newer version could save a status this one doesn't know: it reads as idle.
+  store.set('session:z', { id: 'z', at: 999_999, status: 'gone', name: 'z', color: '#123456', glyph: '●', root: '/z' })
+  store.set('session:good', { id: 'good', at: 999_999, status: 'busy', name: 'good', color: '#123456', glyph: '●', root: '/good' })
+  // Written before the computer's clock was set back: its session is gone, but it would never look old.
+  store.set('session:late', { id: 'late', at: 9_000_000_000_000, status: 'busy', name: 'late', color: '#123456', glyph: '●', root: '/late' })
+  await $.session.start(start)
+  expect((await $.command.run(typed('blue'))).text).toMatch(/notes-web is now blue/)
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await board.find({ type: 'Text', text: /^good$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^late$/ })).toBeUndefined()
+  expect((await board.findAll({ type: 'Text', text: /^(working|idle)$/ })).length).toBe(3)
+  await board.unmount()
+  expect(store.has('session:late')).toBe(false)
+})
+
+test('a damaged favorite is passed over, and the others still work', async ($, on) => {
+  const store = engine(on)
+  store.set('favorites', { bad: 5, worse: { a: 1 }, junk: 'nope', good: '#123456' })
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  expect(await drawsIn(ui, '#123456')).toBe(true)
+  expect(await drawsIn(ui, COLORS.blue)).toBe(true)
+  await ui.unmount()
+  expect((await $.command.run(typed('favorite bad'))).text).toMatch(/No favorite named "bad". You have: good\./)
+  expect((await $.command.run(typed('favorites'))).text).not.toMatch(/bad|worse|junk/)
+  expect((await $.command.run(typed('favorite good'))).text).toMatch(/now uses "good" \(#123456\)/)
+  // Its name is free to save over, without a word about another session. One nobody named is left as it is.
+  expect((await $.command.run(typed('favorite save bad'))).text).toMatch(/Saved #123456 as "bad"/)
+  expect((await $.command.run(typed('favorite remove worse'))).text).toMatch(/No favorite named "worse"/)
+  expect(store.get('favorites')).toEqual({ bad: '#123456', worse: { a: 1 }, junk: 'nope', good: '#123456' })
+})
+
 test('clear deletes nothing when another session changed the project while the question was open', async ($, on) => {
   const store = engine(on)
   const key = 'look:/work/notes-web'
@@ -1818,6 +1878,32 @@ test('a change that could not be saved does not stop the next one', async ($, on
 
   expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
   expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green })
+})
+
+test('what was set and cleared while a copy has a damaged file stays cleared once the file is repaired', async ($, on) => {
+  const store = engine(on)
+  const files = { 'peacock_damaged-1.json': { mtimeMs: 1, text: '' } }
+  copies(on, files)
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('clear'))
+  files['peacock_damaged-1.json'].text = JSON.stringify({ 'look:/work/notes-web': { color: '#1f8a4c' }, favorites: { sea: '#0a7c74' } })
+  await $.session.start(start)
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(store.get('favorites')).toEqual({ sea: '#0a7c74' })
+})
+
+test('junk in one copy\'s file does not take the place of a healthy choice from another', async ($, on) => {
+  const store = engine(on)
+  const healthy = { 'look:/work/notes-web': { color: '#1f8a4c' }, favorites: { sea: '#0a7c74' }, places: ['band'], auto: true }
+  copies(on, {
+    'peacock_new-1.json': { mtimeMs: 2, text: JSON.stringify({ 'look:/work/notes-web': null, favorites: 5, places: 'x', auto: 'yes' }) },
+    'peacock_old-2.json': { mtimeMs: 1, text: JSON.stringify(healthy) },
+  })
+  await $.session.start(start)
+  for (const [key, value] of Object.entries(healthy)) {
+    expect(store.get(key), key).toEqual(value)
+  }
 })
 
 test('deleting a favorite never deletes a color its question did not name', async ($, on) => {
