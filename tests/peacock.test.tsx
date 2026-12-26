@@ -843,6 +843,45 @@ test('favorites are listed one per line', async ($, on) => {
   expect((await $.command.run(typed('favorites'))).text).toBe('Your favorites:\n\n- `grape`: #7a4fd6\n- `sea`: #0a7c74\n\nUse one with /peacock favorite <name>.')
 })
 
+test('favorites does everything favorite does', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  // Without a name, save changes nothing and says what is missing.
+  expect((await $.command.run(typed('favorites save'))).text).toMatch(/Give a name/)
+  expect(store.has('favorites')).toBe(false)
+  expect((await $.command.run(typed('favorites save  Client   Work '))).text).toMatch(/Saved .* as "client work"/)
+  expect(store.get('favorites')).toEqual({ 'client work': COLORS.blue })
+
+  // With nothing after it, either word lists.
+  const list = (await $.command.run(typed('favorites'))).text
+  expect(list).toMatch(/^Your favorites:/)
+  expect((await $.command.run(typed('favorite'))).text).toBe(list)
+  expect((await $.command.run(typed('favorites  '))).text).toBe(list)
+
+  await $.command.run(typed('teal'))
+  expect((await $.command.run(typed('favorites client work'))).text).toMatch(/now uses "client work"/)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect((await $.command.run(typed('favorites nope'))).text).toBe('No favorite named "nope". You have: client work.')
+
+  // Deleting and replacing still ask first, typed or from Claude.
+  await $.command.run(typed('teal'))
+  asks.length = 0
+
+  try {
+    saysYes = false
+    expect((await $.command.run(typed('favorites remove client work'))).text).toBe('Nothing was deleted.')
+    expect(await claudeRuns($, 'favorites save client work')).toMatch(/Nothing was saved/)
+    expect(asks).toHaveLength(2)
+    expect(store.get('favorites')).toEqual({ 'client work': COLORS.blue })
+  } finally {
+    saysYes = true
+  }
+
+  expect((await $.command.run(typed('favorites remove client work'))).text).toBe('Removed "client work".')
+  expect(store.get('favorites')).toEqual({})
+})
+
 test('/preen is a second name for /peacock, sharing its hint', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
