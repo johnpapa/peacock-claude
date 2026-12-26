@@ -1025,10 +1025,16 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, `${project} now shows ${glyph}.${fresh.isPlain ? ' It has no color yet: set one with a command such as /peacock green.' : ''}`)
   }
 
+  // A color on its own ran above, so here it has words after it, and they are what is wrong.
+  if (parseColor(verb) !== undefined) {
+    return { text: `A color is a whole command, so leave out "${value}". Try /peacock ${colorWord(verb)}. /peacock help lists every command.` }
+  }
+
+  // A misspelled color is a whole command too, so the hint leaves out the words after it.
   const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
 
   if (meant !== undefined) {
-    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${[meant, ...rest].join(' ')}? /peacock help lists every command.` }
+    return { text: `Peacock doesn't know "${verb}". Did you mean /peacock ${(own(COLORS, meant) ? [meant] : [meant, ...rest]).join(' ')}? /peacock help lists every command.` }
   }
 
   return { text: `Peacock doesn't know "${verb}".\n\n${HELP}` }
