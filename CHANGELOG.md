@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
+
 ### Changed
 
 - The `aurora` backdrop looks the same and takes much less work to draw in the desktop app while anything else in the window changes, such as a reply streaming in. ([#130](https://github.com/johnpapa/peacock-claude/issues/130))
