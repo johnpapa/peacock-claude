@@ -8,8 +8,8 @@ const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
 // The app's own id for a session. It isn't the one the board and the hooks use.
 const APP_ID = /^local_[\w-]{1,100}$/
 const SAID_MAX = 160
-/** How long "Opened" stays under a row. A failure stays until the next press. */
-const OPENED_MS = 30_000
+/** How long "Opened" stands in for a row's title. A failure stays until the next press. */
+const OPENED_MS = 8_000
 
 const opened = atom({ plugin: 'peacock', key: 'opened' } as const, null, { shape: 'opened-1' })
 
@@ -35,7 +35,7 @@ export async function canOpen($: EngineInterface): Promise<boolean> {
 export async function readOpened($: EngineInterface): Promise<Opened | null> {
   const last = await read($, opened)
 
-  return last?.state === 'opened' && (await $.clock.now()) - last.at > OPENED_MS ? null : last
+  return last === null || last.state === 'done' || (last.state === 'opened' && (await $.clock.now()) - last.at > OPENED_MS) ? null : last
 }
 
 export async function openBeside($: EngineInterface, id: string, appId: string, name: string): Promise<void> {
@@ -47,7 +47,7 @@ export async function openBeside($: EngineInterface, id: string, appId: string, 
   }
   const at = await $.clock.now()
   const press = (last?.press ?? 0) + 1
-  await update($, opened, () => ({ id, press, at, state: 'opening', text: 'Opening. The app may ask you first.' }))
+  await update($, opened, () => ({ id, press, at, state: 'opening', text: 'Opening. The app may ask first.' }))
   let state: Opened['state'] = 'failed'
   let text: string
 
@@ -58,7 +58,7 @@ export async function openBeside($: EngineInterface, id: string, appId: string, 
 
     if (answer.deny === undefined && answer.isError !== true && /^opened\b/i.test(said)) {
       state = 'opened'
-      text = 'Opened in the pane on the right.'
+      text = 'Opened on the right.'
     } else if (answer.deny === undefined && answer.isError !== true) {
       // It can answer without opening anything, such as when the session is already in view. Its words say which.
       text = said || 'The app gave no answer. Look for the session in the sidebar.'
@@ -71,4 +71,9 @@ export async function openBeside($: EngineInterface, id: string, appId: string, 
   const now = await $.clock.now()
   // A later press has its own answer to show.
   await update($, opened, current => (current?.press === press ? { id, press, at: now, state, text } : current))
+
+  // The board draws again only when something it shows changes, so the title comes back by this and not by the clock alone.
+  if (state === 'opened') {
+    $.clock.after(OPENED_MS, () => void update($, opened, (current): Opened | null => (current?.press === press ? { ...current, state: 'done', text: '' } : current)).catch(() => undefined))
+  }
 }

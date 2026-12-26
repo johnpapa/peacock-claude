@@ -234,7 +234,7 @@ A command that changes something says what it did and then shows the status, the
 
 `/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the row of the session you are in is filled with its color and says **(this session)**. In each group, the sessions waiting on you come first, longest wait at the top.
 
-In the desktop app, press **Open →** on a row to open that session in a pane beside this one. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
+In the desktop app, press **Open →** on a row to open that session in a pane on the right, beside this one. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
 
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
@@ -255,11 +255,10 @@ Press **Show session activity** at the top of the board. In a terminal, click it
 | waiting for its agents | `Waiting on 3 agents` |
 | idle after it stopped early | `You stopped it, with 2 of 5 steps done` |
 | idle after it finished | `Finished: edited notes.md and 2 more files`, or `Finished, ready for your next message` |
-| running an older version | `Opened before the update. Type /reload-plugins in it to see what it is doing.` |
 
-Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself, or from a [nudge](#nudges).
+A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. The top of the board says so while there is one. Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself, or from a [nudge](#nudges).
 
-It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, at the bottom of the board, turns it off again and deletes what was saved.
+It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, in the same place, turns it off again and deletes what was saved.
 
 ### Nudges
 
