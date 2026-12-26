@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
+import { Activity, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
@@ -55,7 +56,7 @@ const NEXT: Record<string, string> = {
   pet: 'a pet beside the message box',
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
-  board: 'every open session',
+  board: 'every open session, and what each one is doing',
   ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
@@ -107,6 +108,8 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
+    ['/peacock board details on', 'show what each session is doing, in every project: its current step, or the question it is asking. Off to begin with, because it saves that line in a file on this computer while the session is open'],
+    ['/peacock board details off', 'stop showing and saving it'],
     ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
     ['/peacock help', 'this list'],
@@ -157,6 +160,8 @@ const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof
 const rank = (row: Row): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
 
 let sessionId = ''
+// What this session is doing, from its own events.
+let activity = new Activity()
 
 // The version of the copy that is running, or '' if it can't be read. Read once at start, not each time it is shown:
 // an update can change the file on disk while the old code is still running.
@@ -202,7 +207,7 @@ const editLook = ($: EngineInterface, key: string, change: Saved): Promise<void>
 const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): Promise<void> => edit($, 'places', now => change(placesIn(now)))
 
 // The choices that cover every project, next to each project's own under look:<folder>.
-const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details']
 const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
 // Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
 const isSound = (key: string, value: unknown): boolean =>
@@ -424,6 +429,41 @@ async function isAsk($: EngineInterface): Promise<boolean> {
   return (await $.store.get('ask')) !== false
 }
 
+// Whether each session saves what it is doing for the board to show. Off unless the person turns it on. Saved under 'details'.
+async function hasDetails($: EngineInterface): Promise<boolean> {
+  return (await $.store.get('details')) === true
+}
+
+// Save this session's line again when what it is doing changed after its status did. Nothing to do while details are off.
+async function retell($: EngineInterface): Promise<void> {
+  try {
+    if (await hasDetails($)) {
+      await beat($)
+    }
+  } catch (error) {
+    $.ui.log(`peacock: board line not saved: ${String(error)}`)
+  }
+}
+
+// Turn the board's details on or off, for every session. Off deletes what is saved at once, and each session leaves its
+// line out from its next check-in.
+async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
+  await $.store.set('details', isOn)
+
+  if (!isOn) {
+    for (const key of await $.store.keys()) {
+      const row = key.startsWith('session:') ? await $.store.get(key) : undefined
+
+      if (isRow(row) && row.doing !== undefined) {
+        const { doing: _dropped, ...kept } = row
+        await $.store.set(key, kept)
+      }
+    }
+  }
+  await beat($)
+  await $.ui.invalidate('ui.render')
+}
+
 // What Claude reads about its tool. It rides on every request, so it is the commands and their choices only, and one line while ask is off.
 const TOOL_ON = `Runs one Peacock for Claude command for the person: this project's color, icon, backdrop and pet, their favorites and the board. Use it only when they name Peacock, or are following up on a Peacock for Claude change. "Make this teal" or "show my sessions" alone can mean their own code or something else, so don't use it for those. Several changes: one call each, in order. Then tell them what changed.
 
@@ -586,7 +626,11 @@ async function beat($: EngineInterface): Promise<void> {
     return
   }
   const now = await $.clock.now()
-  const mine: Row = { ...current, ...(await read($, status)), id: sessionId, at: now }
+  const state = await read($, status)
+  const isDetailed = await hasDetails($)
+  // The agents matter only once Claude's own turn is over and the session is still busy.
+  const doing = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
+  const mine: Row = { ...current, ...state, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
   const seen: Row[] = []
@@ -603,7 +647,9 @@ async function beat($: EngineInterface): Promise<void> {
       continue
     }
     if (isWholeRow(row)) {
-      seen.push(row)
+      const { doing: saved, ...line } = row
+      const theirs = isDetailed ? readDoing(saved) : undefined
+      seen.push(theirs === undefined ? line : { ...line, doing: theirs })
     }
   }
   // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
@@ -669,6 +715,9 @@ async function sync($: EngineInterface): Promise<void> {
   await beat($)
 }
 
+const DETAILS_ON = 'The board now shows what each session is doing. Every open session adds its line within 15 seconds. The line is saved in a file on this computer while the session is open. /peacock board details off turns this off.'
+const DETAILS_OFF = 'The board no longer shows what each session is doing, and the saved lines are deleted. Every open session stops within 15 seconds.'
+
 const STATUS_TITLE = '**Peacock status**'
 // The icon shares the color's line, after this.
 const ICON_LABEL = ' · Icon: '
@@ -688,6 +737,8 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is off: on is how it starts.
     ...((await isAsk($)) ? [] : ['- Ask Claude: off; /peacock ask on turns it on']),
+    // Said only when it is on: off is how it starts.
+    ...((await hasDetails($)) ? ['- Board details: on; /peacock board details off turns them off'] : []),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
     ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
@@ -763,6 +814,21 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === 'help') {
     return { text: HELP }
+  }
+
+  if (verb === 'board' && value !== '') {
+    const [first = '', word = '', ...extra] = value.toLowerCase().split(' ')
+
+    if (first !== 'details' || extra.length > 0 || !['', 'on', 'off'].includes(word)) {
+      return { text: `Peacock doesn't know "board ${value}". Use /peacock board to open it, or /peacock board details on or off.` }
+    }
+    if (word === '') {
+      return { text: `Board details are ${(await hasDetails($)) ? 'on: the board shows what each session is doing. /peacock board details off turns them off.' : 'off. /peacock board details on shows what each session is doing.'}` }
+    }
+    await setDetails($, word === 'on')
+
+    // Without the line about a missing color: this shows with or without one.
+    return { text: `${word === 'on' ? DETAILS_ON : DETAILS_OFF}\n\n${await statusBlock($)}` }
   }
 
   if (verb === 'board') {
@@ -1158,6 +1224,7 @@ async function settle($: EngineInterface, tries: number): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
+    activity = new Activity()
     // One command with two names: /preen is the short one, so it shares the description and the hint.
     await $.command.register({
       name: 'peacock',
@@ -1184,9 +1251,74 @@ export const register: Register = on => {
   on('session.state', async ($, e, next) => {
     const at = await $.clock.now()
     // The time starts over only when the status itself changes, not when the same one is reported again.
+    if (e.status !== 'waiting') {
+      activity.answered()
+    }
     await update($, status, was => ({ status: e.status, ...(e.waitingFor === undefined ? {} : { waitingFor: e.waitingFor }), since: was.status === e.status ? (was.since ?? at) : at }))
     // A full look, not only a check-in: the session may have moved to its project since the last one.
     await sync($).catch(error => $.ui.log(String(error)))
+
+    return next(e)
+  })
+
+  // What this session is doing, for its line on the board. Each of these only watches: the answer is always the one
+  // beneath. An agent's own calls are left out, because the session's line is about the session.
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) {
+      activity.start()
+      void retell($)
+    }
+
+    return next(e)
+  })
+
+  on('turn.complete', ($, e, next) => {
+    if (e.agentId === undefined) {
+      activity.end(e.reason)
+
+      // The session can say it is idle before this is heard, so one that stopped early has its line saved again.
+      if (e.reason !== 'answer') {
+        void retell($)
+      }
+    }
+
+    return next(e)
+  })
+
+  on('tool.check', (_$, e, next) => {
+    // Claude's own calls: a mod's, such as this one's "are you sure?", are not what the session is doing.
+    if (e.agentId === undefined && e.tool_use_id !== undefined && e.op === undefined && next.origin.plugin === 'engine') {
+      activity.call(e.tool_use_id, e.tool, e.input)
+    }
+
+    return next(e)
+  })
+
+  on('classic.PermissionRequest', ($, e, next) => {
+    activity.ask(e.tool_name, e.tool_input)
+    // The session can say it is waiting before this is heard, so its line is saved again.
+    void retell($)
+
+    return next(e)
+  })
+
+  on('classic.PostToolUse', (_$, e, next) => {
+    activity.done(e.tool_use_id, e.tool_name, e.tool_input, e.tool_response)
+
+    return next(e)
+  })
+
+  on('classic.PostToolUseFailure', (_$, e, next) => {
+    activity.done(e.tool_use_id, e.tool_name, e.tool_input, { success: false })
+
+    return next(e)
+  })
+
+  // Every call Claude made together has ended. One that was refused is heard only here.
+  on('classic.PostToolBatch', (_$, e, next) => {
+    if (e.agent_id === undefined) {
+      activity.settled()
+    }
 
     return next(e)
   })
@@ -1217,6 +1349,10 @@ export const register: Register = on => {
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
+          : words[0] === 'board' && words.length === 2
+            ? starts(['details']).map(word => ({ text: word, description: 'what each session is doing: on or off' }))
+          : words[0] === 'board' && words[1] === 'details' && words.length === 3
+            ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'show what each session is doing' : 'stop showing and saving it' }))
           : words[0] === 'ask' && words.length === 2
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
           : words[0] === 'auto'
@@ -1519,8 +1655,9 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const list = await read($, rows)
+    const isDetailed = await hasDetails($)
     const now = await read($, checkedAt)
     const paused = await isOff($)
     // Two groups: the sessions whose project has a look, then the ones with none set.
@@ -1575,14 +1712,44 @@ export const register: Register = on => {
                 {label}
               </Text>
             )}
+            {/* What it is doing, at full strength: the title above says what the session is about, and this says what is
+                happening now. A question is shown whole, because the person may answer from it. Anything else stops after two lines. */}
+            {row.doing !== undefined && (
+              <Text color={ink} {...(row.status !== 'waiting' && { maxLines: 2 })}>
+                {row.doing.text}
+              </Text>
+            )}
+            {row.doing?.question !== undefined && row.doing.question.options.length > 0 && (
+              <Text {...quiet}>
+                {row.doing.question.multi ? 'Possible answers, pick any: ' : 'Possible answers: '}
+                {row.doing.question.options.join(' · ')}
+              </Text>
+            )}
+            {row.doing?.question?.more !== undefined && <Text {...quiet}>{`Then ${row.doing.question.more} more question${row.doing.question.more === 1 ? '' : 's'}`}</Text>}
           </Box>
         </Box>
       )
     }
+    // The one button on the board. It sits at the top, where a long board can't hide it, until the person has used it.
+    // After that it stays out of the way at the bottom, where it turns the details off and on again.
+    const isOffer = !isDetailed && (await $.store.get('details')) === undefined
+    const turn = list.length > 0 && (
+      <Box flexDirection="column" alignItems="flex-start">
+        <Button
+          key="board-details"
+          label={isDetailed ? 'Stop showing what each session is doing' : 'Show what each session is doing'}
+          onPress={async () => {
+            await setDetails($, !isDetailed)
+            $.ui.log(isDetailed ? DETAILS_OFF : DETAILS_ON)
+          }}
+        />
+        {!isDetailed && <Text dimColor>Adds each session's current step or question to this list, and saves it in a file on this computer while the session is open.</Text>}
+      </Box>
+    )
     const group = (title: string, members: Row[]) =>
       members.length > 0 && (
-        // Space between the rows, so it's clear where each one, of two or three lines, starts and ends.
-        <Box flexDirection="column" gap="sm">
+        // Space between the rows, so it's clear where each one starts and ends. Rows with details are taller and get more.
+        <Box flexDirection="column" gap={isDetailed ? 'md' : 'sm'}>
           <Text dimColor>{title}</Text>
           {members.map(line)}
         </Box>
@@ -1591,9 +1758,11 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="lg">
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
+        {isOffer ? turn : null}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
         {group('Peacock off', plain)}
+        {isOffer ? null : turn}
         <Text dimColor>Sessions check in every 15 seconds.</Text>
       </Box>
     )

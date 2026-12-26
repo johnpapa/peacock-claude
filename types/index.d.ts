@@ -17,8 +17,26 @@ export type Look = {
   hasIcon?: true
 }
 
+/** What a session is doing now, saved only while the person has board details on. */
+export type Doing = {
+  /** The whole line, ready to draw, such as "Editing notes.md" or "Step 4 of 7: Fixing the tests". */
+  text: string
+  /** Set while a question of Claude's waits for the person. */
+  question?: {
+    /** The id of the call that asks it. */
+    id: string
+    text: string
+    /** The answers offered, in order. */
+    options: string[]
+    /** Set when more than one answer can be picked. */
+    multi?: true
+    /** How many more questions the same dialog asks after this one. */
+    more?: number
+  }
+}
+
 /** One session's line on the board, kept in the store so other sessions read it. */
-export type Row = Look & Status & { id: string; at: number }
+export type Row = Look & Status & { id: string; at: number; doing?: Doing }
 
 declare module 'claude-code' {
   interface PluginState {
