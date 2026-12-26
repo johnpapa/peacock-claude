@@ -108,8 +108,6 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
-    ['/peacock board details on', 'show what each session is doing, in every project: its current step, or the question it is asking. Off to begin with, because it saves that line in a file on this computer while the session is open'],
-    ['/peacock board details off', 'stop showing and saving it'],
     ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
     ['/peacock help', 'this list'],
@@ -460,10 +458,27 @@ async function retell($: EngineInterface): Promise<void> {
   }
 }
 
+// Whether this session turned the details on within the last minute, and how often it changed them.
+const JUST_ON_MS = 60_000
+let isJustOn = false
+let presses = 0
+
 // Turn the board's details on or off, for every session. Off deletes what is saved at once, and each session leaves its
 // line out from its next check-in.
 async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
   await $.store.set('details', isOn)
+  // The board says it worked where the button was, for a minute. The latest press decides.
+  const press = ++presses
+  isJustOn = isOn
+
+  if (isOn) {
+    $.clock.after(JUST_ON_MS, () => {
+      if (press === presses) {
+        isJustOn = false
+        void $.ui.invalidate('ui.render')
+      }
+    })
+  }
 
   if (!isOn) {
     for (const key of await $.store.keys()) {
@@ -652,7 +667,7 @@ async function beat($: EngineInterface): Promise<void> {
   const isDetailed = await hasDetails($)
   // The agents matter only once Claude's own turn is over and the session is still busy.
   const doing = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
-  const mine: Row = { ...current, ...state, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
+  const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
   const seen: Row[] = []
@@ -737,9 +752,6 @@ async function sync($: EngineInterface): Promise<void> {
   await beat($)
 }
 
-const DETAILS_ON = 'The board now shows what each session is doing. Every open session adds its line within 15 seconds. The line is saved in a file on this computer while the session is open. /peacock board details off turns this off.'
-const DETAILS_OFF = 'The board no longer shows what each session is doing, and the saved lines are deleted. Every open session stops within 15 seconds.'
-
 const STATUS_TITLE = '**Peacock status**'
 // The icon shares the color's line, after this.
 const ICON_LABEL = ' · Icon: '
@@ -760,8 +772,6 @@ async function statusBlock($: EngineInterface): Promise<string> {
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is off: on is how it starts.
     ...((await isAsk($)) ? [] : ['- Ask Claude: off; /peacock ask on turns it on']),
-    // Said only when it is on: off is how it starts.
-    ...((await hasDetails($)) ? ['- Board details: on; /peacock board details off turns them off'] : []),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
     ...(paused ? ['- Peacock: paused in every project; /peacock resume brings the colors back'] : []),
     `- Places on: ${lit.length === 0 ? 'none' : lit.join(', ')}`,
@@ -837,21 +847,6 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === 'help') {
     return { text: HELP }
-  }
-
-  if (verb === 'board' && value !== '') {
-    const [first = '', word = '', ...extra] = value.toLowerCase().split(' ')
-
-    if (first !== 'details' || extra.length > 0 || !['', 'on', 'off'].includes(word)) {
-      return { text: `Peacock doesn't know "board ${value}". Use /peacock board to open it, or /peacock board details on or off.` }
-    }
-    if (word === '') {
-      return { text: `Board details are ${(await hasDetails($)) ? 'on: the board shows what each session is doing. /peacock board details off turns them off.' : 'off. /peacock board details on shows what each session is doing.'}` }
-    }
-    await setDetails($, word === 'on')
-
-    // Without the line about a missing color: this shows with or without one.
-    return { text: `${word === 'on' ? DETAILS_ON : DETAILS_OFF}\n\n${await statusBlock($)}` }
   }
 
   if (verb === 'board') {
@@ -1298,11 +1293,8 @@ export const register: Register = on => {
   on('turn.complete', ($, e, next) => {
     if (e.agentId === undefined) {
       activity.end(e.reason)
-
-      // The session can say it is idle before this is heard, so one that stopped early has its line saved again.
-      if (e.reason !== 'answer') {
-        void retell($)
-      }
+      // The session can say it is idle before this is heard, so its line is saved again.
+      void retell($)
     }
 
     return next(e)
@@ -1372,10 +1364,6 @@ export const register: Register = on => {
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
           ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
-          : words[0] === 'board' && words.length === 2
-            ? starts(['details']).map(word => ({ text: word, description: 'what each session is doing: on or off' }))
-          : words[0] === 'board' && words[1] === 'details' && words.length === 3
-            ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'show what each session is doing' : 'stop showing and saving it' }))
           : words[0] === 'ask' && words.length === 2
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
           : words[0] === 'auto'
@@ -1747,6 +1735,10 @@ export const register: Register = on => {
                 {row.doing.text}
               </Text>
             )}
+            {/* A session with no line says why, so turning this on always shows something on every row. */}
+            {isDetailed && row.doing === undefined && (
+              <Text {...quiet}>{row.canTell ? 'Its line appears within 15 seconds.' : 'Opened before the update. Type /reload-plugins in it to see what it is doing.'}</Text>
+            )}
             {row.doing?.question !== undefined && row.doing.question.options.length > 0 && (
               <Text {...quiet}>
                 {row.doing.question.multi ? 'Possible answers, pick any: ' : 'Possible answers: '}
@@ -1765,13 +1757,10 @@ export const register: Register = on => {
       <Box flexDirection="column" alignItems="flex-start">
         <Button
           key="board-details"
-          label={isDetailed ? 'Stop showing what each session is doing' : 'Show what each session is doing'}
-          onPress={async () => {
-            await setDetails($, !isDetailed)
-            $.ui.log(isDetailed ? DETAILS_OFF : DETAILS_ON)
-          }}
+          label={isDetailed ? 'Hide session activity' : 'Show session activity'}
+          onPress={() => setDetails($, !isDetailed)}
         />
-        {!isDetailed && <Text dimColor>Adds each session's current step or question to this list, and saves it in a file on this computer while the session is open.</Text>}
+        {!isDetailed && <Text dimColor>Says under each name what that session is doing or asking. Saves that line in a file on this computer while the session is open.</Text>}
       </Box>
     )
     const group = (title: string, members: Row[]) =>
@@ -1787,6 +1776,7 @@ export const register: Register = on => {
       <Box flexDirection="column" gap="lg">
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {isOffer ? turn : null}
+        {isDetailed && isJustOn && <Text>Session activity is on. The line under each name says what that session is doing.</Text>}
         {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
         {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
         {group('Peacock off', plain)}

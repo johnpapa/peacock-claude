@@ -479,7 +479,7 @@ test('when a session file is missing, damaged or changed, the board loses only t
     return found
   }
   const rows = ['Peacock on', '○', 'payments-api', 'needs your input', '★', 'notes-web (this session)', 'notes-web', 'idle', 'just now', 'Sessions check in every 15 seconds.']
-  const offer = "Adds each session's current step or question to this list, and saves it in a file on this computer while the session is open."
+  const offer = 'Says under each name what that session is doing or asking. Saves that line in a file on this computer while the session is open.'
   const bare = [offer, ...rows]
   const titled = [...bare.slice(0, 10), 'Fix the login page', ...bare.slice(10)]
   const damaged: Record<string, string | undefined> = {
@@ -2780,19 +2780,19 @@ test('the board shows and saves what a session is doing only once its button is 
   // Off to begin with: nothing is saved, and the button says what it does. It is first, so a long board can't hide it.
   expect(saved()).toBeUndefined()
   let { board, texts, buttons } = await readBoard($)
-  expect(buttons).toEqual(['Show what each session is doing'])
-  expect(texts[0]).toMatch(/saves it in a file on this computer/)
+  expect(buttons).toEqual(['Show session activity'])
+  expect(texts[0]).toMatch(/saves that line in a file on this computer/i)
   expect(texts).not.toContain('Thinking')
   logs.length = 0
   await board.press({ key: 'board-details' })
   await board.unmount()
   expect(store.get('details')).toBe(true)
   expect(saved()).toBe('Thinking')
-  expect(logs.join()).toMatch(/details off/)
+  expect(logs).toEqual([])
 
   ;({ board, texts, buttons } = await readBoard($))
   expect(texts).toContain('Thinking')
-  expect(buttons).toEqual(['Stop showing what each session is doing'])
+  expect(buttons).toEqual(['Hide session activity'])
   // Another session's saved line goes too, at once.
   store.set('session:s-2', { ...(store.get('session:s-1') as object), id: 's-2', doing: { text: 'Editing secret-plan.md' } })
   await board.press({ key: 'board-details' })
@@ -2802,27 +2802,41 @@ test('the board shows and saves what a session is doing only once its button is 
 
   // It was turned off on purpose, so the button waits at the bottom.
   ;({ board, texts, buttons } = await readBoard($))
-  expect(buttons).toEqual(['Show what each session is doing'])
+  expect(buttons).toEqual(['Show session activity'])
   expect(texts[0]).toBe('Peacock off')
   await board.unmount()
 })
 
-test('/peacock board details turns the line on and off, and says which it is', async ($, on) => {
+test('turning the line on shows something on every row, whatever each session is doing or running', async ($, on) => {
   const store = engine(on)
+  const other = (id: string, more: object) => store.set(`session:${id}`, { id, name: id, root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'idle', at: 999_000, ...more })
+  other('older', {})
+  other('older-plain', { isPlain: true })
+  other('older-busy', { status: 'busy' })
+  other('newer', { canTell: true })
+  other('odd', { canTell: true, doing: 7 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  const run = async (args: string) => (await $.command.run(typed(args)) as { text: string }).text
+  // Said before it is turned on too, so the first look after the press already tells the two kinds apart.
+  expect(store.get('session:s-1')).toMatchObject({ canTell: true })
+  expect(store.get('session:s-1')).not.toHaveProperty('doing')
 
-  expect(await run('board details')).toMatch(/details are off/)
-  expect(await run('board details on')).toMatch(/^The board now shows what each session is doing[^]*Board details: on/)
-  expect(store.get('details')).toBe(true)
-  expect(await run('BOARD  Details'.toLowerCase())).toMatch(/details are on/)
-  for (const wrong of ['board detail', 'board details maybe', 'board details on now', 'board 🚀', `board ${'x'.repeat(5_000)}`]) {
-    expect(await run(wrong)).toMatch(/doesn't know "board/)
-  }
-  expect(store.get('details')).toBe(true)
-  expect(await run('board details OFF')).toMatch(/^The board no longer shows/)
-  expect(store.get('details')).toBe(false)
-  expect(await run('status')).not.toMatch(/Board details/)
+  let { board, texts } = await readBoard($)
+  expect(texts.filter(text => /reload-plugins|within 15|Ready/.test(text))).toEqual([])
+  logs.length = 0
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  ;({ board, texts } = await readBoard($))
+  // The board itself says that it worked, first, and the chat stays out of it.
+  expect(texts[0]).toBe('Session activity is on. The line under each name says what that session is doing.')
+  expect(logs).toEqual([])
+  expect(texts.filter(text => text.startsWith('Opened before the update. Type /reload-plugins'))).toHaveLength(3)
+  expect(texts.filter(text => text === 'Its line appears within 15 seconds.')).toHaveLength(2)
+  expect(texts).toContain('Ready for your next message')
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  ;({ board, texts } = await readBoard($))
+  expect(texts.filter(text => /reload-plugins|appears within|Ready|activity is on/.test(text))).toEqual([])
+  await board.unmount()
 })
 
 test('a waiting session shows its question with the possible answers as plain text, and nothing once answered', async ($, on) => {
@@ -2843,7 +2857,7 @@ test('a waiting session shows its question with the possible answers as plain te
     expect(texts).toContain('Possible answers: Postgres · SQLite')
     expect(texts).toContain('Then 1 more question')
     // Nothing that can't be pressed looks like a button.
-    expect(buttons).toEqual(['Stop showing what each session is doing'])
+    expect(buttons).toEqual(['Hide session activity'])
     expect(texts.filter(text => text.startsWith('damaged-'))).toHaveLength(9)
     expect(texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
     await board.unmount()
@@ -2886,8 +2900,7 @@ test('what a session is doing starts with a verb or a clear state', () => {
   const busy = { status: 'busy' }
   const activity = new Activity()
   const say = (status: { status: string } = busy, agents: { description: string; status: string }[] = []) => activity.now(status, agents)?.text
-  // A new session is idle, and that says it all.
-  expect(say({ status: 'idle' })).toBeUndefined()
+  expect(say({ status: 'idle' })).toBe('Ready for your next message')
   activity.start()
   const during = (tool: string, input: unknown): string | undefined => {
     activity.call('c', tool, input)
@@ -2906,8 +2919,8 @@ test('what a session is doing starts with a verb or a clear state', () => {
   expect(during('WebFetch', { url: 'not a url' })).toBe('Reading a page')
   expect(during('mcp__claude_ai_Google_Drive__search_files', {})).toBe('Using Google Drive')
   expect(during('Agent', { description: 'Review the diff' })).toBe('Waiting on an agent: review the diff')
-  // A tool whose name would say nothing gives no line, and bad input breaks none.
-  expect(during('ToolSearch', {})).toBeUndefined()
+  // A tool whose name would say nothing isn't named, and bad input breaks none.
+  expect(during('ToolSearch', {})).toBe('Working on your last message')
   for (const input of [undefined, null, 7, 'text', [], { description: {} , file_path: 7, url: null, skill: [] }]) {
     for (const tool of ['Bash', 'Read', 'Edit', 'Write', 'WebFetch', 'Agent', 'Skill', 'AskUserQuestion', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TodoWrite', 'constructor', 'mcp____', '']) {
       expect(() => during(tool, input)).not.toThrow()
@@ -2923,7 +2936,52 @@ test('what a session is doing starts with a verb or a clear state', () => {
   activity.end('answer')
   expect(say(busy, [{ description: 'Review the diff', status: 'running' }, { description: 'old', status: 'completed' }])).toBe('Waiting on an agent: review the diff')
   expect(say(busy, [{ description: 'a', status: 'running' }, { description: 'b', status: 'waiting' }])).toBe('Waiting on 2 agents')
-  expect(say({ status: 'idle' })).toBeUndefined()
+})
+
+test('an idle session says what became of the last message', () => {
+  const activity = new Activity()
+  const idle = (): string => activity.now({ status: 'idle' }).text
+  const turn = (calls: [tool: string, path: string, result?: object][], reason = 'answer'): string => {
+    activity.start()
+    for (const [at, [tool, path, result]] of calls.entries()) {
+      activity.call(`c-${at}`, tool, { file_path: path })
+      activity.done(`c-${at}`, tool, { file_path: path }, result)
+    }
+    activity.end(reason)
+
+    return idle()
+  }
+  expect(turn([])).toBe('Finished, ready for your next message')
+  expect(turn([['Read', '/a/x.ts']])).toBe('Finished, ready for your next message')
+  // By name only, once for each file, and only what was changed.
+  expect(turn([['Edit', '/secret client/a.ts'], ['Edit', '/secret client/a.ts'], ['Read', '/b.ts']])).toBe('Finished: edited a.ts')
+  expect(turn([['Edit', '/a.ts'], ['Write', '/b.ts']])).toBe('Finished: edited a.ts and b.ts')
+  expect(turn([['Edit', '/x/a.ts'], ['Write', '/y/a.ts'], ['Edit', '/c.ts'], ['Edit', '/d.ts']])).toBe('Finished: edited a.ts and 3 more files')
+  expect(turn([['Edit', '/a.ts', { success: false }]])).toBe('Finished, ready for your next message')
+  expect(turn([['Edit', '/a.ts']], 'aborted')).toBe('You stopped it')
+  expect(turn([['Edit', '/a.ts']], 'error')).toBe('Stopped by an error')
+
+  // Claude Code reports a refused permission or a closed question as an answer: it didn't finish, so it doesn't say so.
+  for (const [tool, input] of [['Write', { file_path: '/a.ts' }], ['AskUserQuestion', { questions: [{ question: 'Which?' }] }]] as const) {
+    for (const isBatchHeard of [true, false]) {
+      activity.start()
+      activity.call('c', tool, input)
+      activity.answered()
+      if (isBatchHeard) {
+        activity.settled()
+      }
+      activity.end('answer')
+      expect(idle()).toBe('Ready for your next message')
+    }
+  }
+  // Claude carried on after a refusal.
+  activity.start()
+  activity.call('c-1', 'Write', { file_path: '/a.ts' })
+  activity.settled()
+  activity.call('c-2', 'Write', { file_path: '/b.ts' })
+  activity.done('c-2', 'Write', { file_path: '/b.ts' })
+  activity.end('answer')
+  expect(idle()).toBe('Finished: edited b.ts')
 })
 
 test('the line counts the steps when Claude keeps a list, and never makes up a count', () => {
@@ -2954,7 +3012,7 @@ test('the line counts the steps when Claude keeps a list, and never makes up a c
   activity.start()
   set('2', 'completed')
   activity.end('answer')
-  expect(activity.now(idle)).toBeUndefined()
+  expect(activity.now(idle).text).toBe('Finished, ready for your next message')
   // A new list counts from one again.
   activity.start()
   create('4', 'Next')
@@ -2976,7 +3034,7 @@ test('several permissions at once, and a question, show the one the person sees 
   const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
   const activity = new Activity()
   activity.start()
-  expect(activity.now(waiting)).toBeUndefined()
+  expect(activity.now(waiting).text).toBe('Waiting for your answer')
   activity.ask('Bash', { command: 'a', description: 'Publish it' })
   activity.ask('Write', { file_path: '/x/notes.md' })
   activity.ask('NewTool', {})
@@ -2998,7 +3056,7 @@ test('several permissions at once, and a question, show the one the person sees 
   // What one session saves, another reads the same.
   expect(readDoing(JSON.parse(JSON.stringify(line)))).toEqual(line)
   activity.done('q-1', 'AskUserQuestion', input)
-  expect(activity.now(waiting)).toBeUndefined()
+  expect(activity.now(waiting).text).toBe('Waiting for your answer')
   expect(questionIn('q', { questions: 'none' })).toBeUndefined()
   expect(oneLine('🚀'.repeat(500), 10)).toBe(`${'🚀'.repeat(9)}…`)
 })

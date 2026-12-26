@@ -102,10 +102,17 @@ export class Activity {
   // Whether a task was seen that this copy never saw made, as after an update of the mod. Then a count would be wrong.
   private isPartial = false
   private isTurn = false
+  // The files changed since the person's last message, by path, each with its name.
+  private readonly edited = new Map<string, string>()
+  // Whether the last call never ran: refused, or a question closed without an answer. The turn then ends as if Claude had
+  // answered, so this keeps the line from saying it finished.
+  private isRefused = false
   private ended: string | undefined
 
   start(): void {
     this.running.clear()
+    this.edited.clear()
+    this.isRefused = false
     this.asks = []
     this.question = undefined
     this.isTurn = true
@@ -113,7 +120,7 @@ export class Activity {
   }
 
   end(reason: string): void {
-    this.start()
+    this.settled()
     this.isTurn = false
     this.ended = reason
   }
@@ -121,9 +128,8 @@ export class Activity {
   call(id: string, tool: string, input: unknown): void {
     if (tool === 'AskUserQuestion') {
       this.question = questionIn(id, input)
-
-      return
     }
+    this.isRefused = false
     this.running.set(id, { tool, input })
   }
 
@@ -148,11 +154,18 @@ export class Activity {
     if (asked >= 0) {
       this.asks.splice(asked, 1)
     }
+    const { file_path: path, notebook_path: notebook } = fields(input)
+    const changed = path ?? notebook
+
+    if (EDITS.has(tool) && typeof changed === 'string' && fields(result).success !== false) {
+      this.edited.set(changed, file(changed))
+    }
     this.track(tool, fields(input), fields(result))
   }
 
   /** No call is running any more, whatever became of each. */
   settled(): void {
+    this.isRefused ||= this.running.size > 0
     this.running.clear()
     this.answered()
   }
@@ -208,8 +221,19 @@ export class Activity {
     return { done: all.filter(task => task.status === 'completed').length, of: all.length, ...(current === undefined ? {} : { name: current.name }) }
   }
 
-  /** The line for this moment, or undefined when the status beside it already says it all. */
-  now(status: { status: string; waitingFor?: string }, agents: readonly { description: string; status: string }[] = []): Doing | undefined {
+  // What became of the last message, for a session that is idle.
+  private outcome(): string {
+    if (this.ended === undefined || this.isRefused) {
+      return 'Ready for your next message'
+    }
+    const [first, second, ...rest] = [...this.edited.values()]
+    const files = second === undefined ? first : rest.length === 0 ? `${first} and ${second}` : `${first} and ${rest.length + 1} more files`
+
+    return files === undefined ? 'Finished, ready for your next message' : `Finished: edited ${files}`
+  }
+
+  /** The line for this moment. There always is one, so a row never leaves the person guessing whether it works. */
+  now(status: { status: string; waitingFor?: string }, agents: readonly { description: string; status: string }[] = []): Doing {
     const say = (text: string): Doing => ({ text: oneLine(text) })
 
     if (status.status === 'waiting') {
@@ -218,7 +242,7 @@ export class Activity {
       }
       const [first, ...rest] = this.asks
 
-      return first === undefined ? undefined : say(rest.length === 0 ? first.text : `${first.text}, and ${rest.length} more`)
+      return first === undefined ? say('Waiting for your answer') : say(rest.length === 0 ? first.text : `${first.text}, and ${rest.length} more`)
     }
     const { done, of, name } = this.steps()
 
@@ -238,15 +262,18 @@ export class Activity {
         return say(working.length === 1 ? `Waiting on an agent${about(working[0]!.description)}` : `Waiting on ${working.length} agents`)
       }
 
-      return this.isTurn && this.running.size === 0 ? say('Thinking') : undefined
+      return this.isTurn && this.running.size === 0 ? say('Thinking') : say('Working on your last message')
     }
-    // Idle needs no line when Claude finished. One that stopped early says so.
+    // One that stopped early says so, before anything it did.
     const left = !this.isPartial && done < of ? `${done} of ${of} steps done` : ''
     const why = this.ended === 'aborted' ? 'You stopped it' : this.ended === 'error' ? 'Stopped by an error' : this.ended === 'refusal' ? 'Claude declined to go on' : ''
 
-    return why === '' && left === '' ? undefined : say(why === '' ? `Stopped with ${left}` : left === '' ? why : `${why}, with ${left}`)
+    return why === '' && left === '' ? say(this.outcome()) : say(why === '' ? `Stopped with ${left}` : left === '' ? why : `${why}, with ${left}`)
   }
 }
+
+// The tools that change a file.
+const EDITS = new Set(['Edit', 'MultiEdit', 'NotebookEdit', 'Write'])
 
 const keyOf = (tool: string, input: unknown): string => `${tool} ${JSON.stringify(input)}`
 

@@ -17,7 +17,7 @@ export type Look = {
   hasIcon?: true
 }
 
-/** What a session is doing now, saved only while the person has board details on. */
+/** What a session is doing now, saved only while the person has session activity on. */
 export type Doing = {
   /** The whole line, ready to draw, such as "Editing notes.md" or "Step 4 of 7: Fixing the tests". */
   text: string
@@ -35,8 +35,11 @@ export type Doing = {
   }
 }
 
-/** One session's line on the board, kept in the store so other sessions read it. */
-export type Row = Look & Status & { id: string; at: number; doing?: Doing }
+/**
+ * One session's line on the board, kept in the store so other sessions read it. `canTell` is set by every version that can
+ * save `doing`, on or off, so a session still running an older one can be told apart.
+ */
+export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing }
 
 declare module 'claude-code' {
   interface PluginState {
