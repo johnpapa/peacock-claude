@@ -1976,37 +1976,45 @@ export const register: Register = on => {
     const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && (await canOpen($))
     const lastOpened = canOpenRows ? await readOpened($) : null
     const line = (row: Row) => {
-      // The session the board is open in is filled across, like the selected row of a list, and says so in words for when
-      // the color can't be seen. Black or white goes on top, whichever reads better. With no color set, the fill is the
-      // app's own text color.
+      // The session the board is open in has a slim bar down its left edge, in its project's color, and says so in words for
+      // when the color can't be seen. With no color set, the bar is the app's own gray.
       const isHere = row.id === sessionId
-      const ink = !isHere ? undefined : row.isPlain ? 'inverseText' : contrast(row.color, '#000000') > contrast(row.color, '#ffffff') ? '#000000' : '#ffffff'
-      const quiet = isHere ? { color: ink } : { dimColor: true }
-      // The status and its time: no color of their own, and on the fill the same ink as the rest.
-      const said = isHere ? quiet : statusLook(row)
+      // The status and its time have no color of their own.
+      const said = statusLook(row)
       const lasted = elapsedText(row.since, now)
       const { label, appId } = labels.get(row.id) ?? {}
       // What came of a press stands in for the title for a few seconds, so the row stays as tall as it was. Only a
       // failure, which can be long, gets a line of its own.
       const pressed = lastOpened?.id === row.id ? lastOpened : undefined
       const isFailed = pressed?.state === 'failed'
+      // With icons hidden, the name takes the color.
+      const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
 
       return (
-        <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
+        <Box key={`board-${row.id}`} gap="sm" alignItems="stretch" paddingRight={1}>
+          {/* As tall as the row. Every row keeps the space for it, so the icons and names line up. */}
+          <Box width={1} flexShrink={0} {...(isHere && { backgroundColor: row.isPlain ? 'inactive' : row.color })} />
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be.
-              With icons hidden nothing stands here, and the name takes the color. */}
-          {icons && !row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-          {icons && (isBare(row) ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>)}
-          {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
+              With icons hidden nothing stands here. */}
+          {icons && (
+            <Box gap="sm" alignItems="flex-start" flexShrink={0}>
+              {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
+              {isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
+            </Box>
+          )}
+          {/* No wider than the row, so a long title is cut inside it and not past it. */}
           <Box flexDirection="column" flexGrow={1} minWidth={0}>
             <Box columnGap="sm" flexWrap="wrap">
               {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
               {isHere ? (
-                <Text color={ink}>
-                  <Text bold>{row.name}</Text> (this session)
+                <Text>
+                  <Text bold color={named}>
+                    {row.name}
+                  </Text>{' '}
+                  (this session)
                 </Text>
               ) : (
-                <Text color={icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)}>{row.name}</Text>
+                <Text color={named}>{row.name}</Text>
               )}
               {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
                   times line up at the right edge. */}
@@ -2035,7 +2043,7 @@ export const register: Register = on => {
                     {pressed !== undefined && !isFailed ? (
                       <Text wrap="truncate-end">{pressed.text}</Text>
                     ) : (
-                      <Text {...quiet} wrap="truncate-end">
+                      <Text dimColor wrap="truncate-end">
                         {label}
                       </Text>
                     )}
@@ -2043,12 +2051,12 @@ export const register: Register = on => {
                 )}
                 {row.doing !== undefined && (
                   <Box flexShrink={1} minWidth={0}>
-                    <Text color={ink} {...(row.status !== 'waiting' && { wrap: 'truncate-end' as const })}>
+                    <Text {...(row.status !== 'waiting' && { wrap: 'truncate-end' as const })}>
                       {row.doing.text}
                     </Text>
                   </Box>
                 )}
-                {isDetailed && row.doing === undefined && row.canTell && <Text {...quiet}>Shows within 15 seconds</Text>}
+                {isDetailed && row.doing === undefined && row.canTell && <Text dimColor>Shows within 15 seconds</Text>}
               </Box>
               {canOpenRows && !isHere && appId !== undefined && (
                 <Box flexShrink={0} height={1} alignItems="flex-start" overflow="visible">
@@ -2058,12 +2066,12 @@ export const register: Register = on => {
             </Box>
             {isFailed && <Text>{pressed?.text}</Text>}
             {row.doing?.question !== undefined && row.doing.question.options.length > 0 && (
-              <Text {...quiet}>
+              <Text dimColor>
                 {row.doing.question.multi ? 'Possible answers, pick any: ' : 'Possible answers: '}
                 {row.doing.question.options.join(' · ')}
               </Text>
             )}
-            {row.doing?.question?.more !== undefined && <Text {...quiet}>{`Then ${row.doing.question.more} more question${row.doing.question.more === 1 ? '' : 's'}`}</Text>}
+            {row.doing?.question?.more !== undefined && <Text dimColor>{`Then ${row.doing.question.more} more question${row.doing.question.more === 1 ? '' : 's'}`}</Text>}
           </Box>
         </Box>
       )
