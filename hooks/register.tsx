@@ -296,6 +296,8 @@ const call = (pet: Parameters<typeof petCallSvg>[0], color: string) => petCallSv
 
 // The room kept at a card's left edge for its arrow, in cells.
 const ARROW_ROOM = 4
+// What opens and closes something, the same on a card and on the board. The last character keeps it from being drawn as an emoji.
+const arrow = (isOpen: boolean): string => (isOpen ? '▼' : '▶\uFE0E')
 // The place every card's pet or dot is drawn in, in points, so the names after it line up whatever the pet.
 const ICON_WIDTH = 34
 const ICON_HEIGHT = 26
@@ -355,7 +357,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           {/* Every card in a stack keeps the arrow's place, also one with nothing to open, so the pets and names line up. */}
           {shown.length > 1 && (
             <Box width={ARROW_ROOM} flexShrink={0} justifyContent="center">
-              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▼' : '▶\uFE0E'} plain onPress={() => pressNudge($, ask.key, 'more')} />}
+              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={arrow(isOpen)} plain onPress={() => pressNudge($, ask.key, 'more')} />}
             </Box>
           )}
           {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
@@ -2317,7 +2319,7 @@ export const register: Register = on => {
           <Box flexDirection="column" gap="sm">
             {/* The same arrow as on a nudge's card. Closed, the line still says when one of them waits, so none waits unseen. */}
             <Box gap="sm" alignItems="center">
-              <Button key="board-elsewhere" label={isOpen ? '▾' : '▸'} plain dimColor onPress={() => update($, isElsewhereOpen, now => !now)} />
+              <Button key="board-elsewhere" label={arrow(isOpen)} plain onPress={() => update($, isElsewhereOpen, now => !now)} />
               <Text>
                 <Text dimColor>{`In other apps (${elsewhere.length})`}</Text>
                 {waitsElsewhere > 0 && ` · ${waitsElsewhere} ${waitsElsewhere === 1 ? 'needs' : 'need'} you`}
