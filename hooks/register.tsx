@@ -1600,8 +1600,9 @@ export const register: Register = on => {
               With icons hidden nothing stands here, and the name takes the color. */}
           {icons && !row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
           {icons && (isBare(row) ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>)}
-          {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
-          <Box flexDirection="column" flexGrow={1} minWidth={0}>
+          {/* No wider than the row, so a long title is cut inside the fill and not past it. The gap is set to none because the
+              desktop app puts one between the lines of a Box that holds a button. */}
+          <Box flexDirection="column" flexGrow={1} minWidth={0} gap={0}>
             <Box columnGap="sm" flexWrap="wrap">
               {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
               {isHere ? (
@@ -1627,7 +1628,7 @@ export const register: Register = on => {
               </Box>
             </Box>
             {label !== undefined && (
-              <Box flexDirection="column">
+              <Box flexDirection="column" gap={0}>
                 {/* The button is on the title's line, at the right, and the title gives way to it. The app's button is
                     taller than a line of text, so its box is one line tall and lets it reach down into
                     the space between the rows: it adds no height, and stays clear of the time above it. */}
