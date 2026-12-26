@@ -4,12 +4,12 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Ask, Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
-import { Activity, readDoing } from './doing'
+import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
-import type { BubbleProps } from './bubble'
+import { answer, canAnswer, listen, single } from './answers'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
@@ -132,187 +132,204 @@ const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'row
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
-// ---- TEST ONLY, not the feature: the pet's bubble. It answers three questions in the desktop app: does a bubble
-// draw beside the prompt, move and hear a press; can it show another session's question and answer it; and does it
-// hold in a narrow window. Off until /peacock bubble on. Everything it saves starts with "bubble:" and is deleted
-// when the question is answered and at /peacock bubble off.
-const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-1' })
-const BUBBLE_ON = 'bubble:on'
-const BUBBLE_MS = 2_000
-// The widest the bubble gets, and the narrowest it is still worth reading at, in character cells.
-const BUBBLE_WIDE = 36
-const BUBBLE_NARROW = 18
-// Asks the person set aside with Later, or already answered from here. Gone when the session ends.
-const later = new Set<string>()
-// Where the test draws the bubble, so each can be tried in the app: a card in the band, with the app's own font and
-// real buttons; a small pane the app seats in the corner; or floating beside the prompt, which takes neither.
-type Where = 'band' | 'widget' | 'float'
-const WHERES: readonly Where[] = ['band', 'widget', 'float']
-let where: Where = 'band'
-const BUBBLE_PANE = 'peacock-bubble'
-// A made-up ask, so the bubble can be tried with one session open.
-let demo: Ask | undefined
-// The timer that looks for other sessions' asks, once it runs.
-let stopWatch: { cancel: () => void } | undefined
+// ---- The card above the message box: another session that waits on the person speaks up here, with its project's pet.
+// It is drawn only while session activity is on, from what the sessions already save for the board.
+const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-2' })
+const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
+// How often a session looks for others that wait. The store can't tell it, so it asks.
+const ASK_MS = 3_000
+// How long a finished reply is worth a card. After that the board still says so.
+const FINISHED_MS = 30 * 60_000
+// What the person hid here. Gone when the session ends, and each is asked about again only if it waits anew.
+const hidden = new Set<string>()
+// The call of this session's question that is listening for an answer from another session.
+let listening: string | undefined
 
-const isBubbleOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(BUBBLE_ON).catch(() => undefined)) === true
-
-const isOpenAsk = (value: unknown): value is Ask => {
-  const ask = value as Ask
-
-  return typeof value === 'object' && value !== null && typeof ask.id === 'string' && typeof ask.from === 'string' && typeof ask.name === 'string' && typeof ask.question === 'string' && typeof ask.at === 'number' && typeof ask.canAnswer === 'boolean' && Array.isArray(ask.options) && ask.options.every(one => typeof one === 'string')
-}
-
-// The question in lines of the bubble's width, three at most, the last ending in an ellipsis when there was more.
-export function wrapLines(text: string, width: number, most = 3): string[] {
-  const lines: string[] = []
-  // Line breaks and runs of blanks become one blank. A word longer than a line is cut into pieces.
-  const words = text.replace(/\s+/g, ' ').trim().split(' ').flatMap(word => word.match(new RegExp(`.{1,${Math.max(1, width)}}`, 'gu')) ?? [])
-
-  for (const word of words) {
-    const last = lines[lines.length - 1]
-
-    if (last !== undefined && `${last} ${word}`.length <= width) {
-      lines[lines.length - 1] = `${last} ${word}`
-    } else {
-      lines.push(word)
-    }
-  }
-  if (lines.length > most) {
-    const kept = lines.slice(0, most)
-
-    kept[most - 1] = `${kept[most - 1]!.slice(0, Math.max(0, width - 1))}…`
-
-    return kept
-  }
-
-  return lines
-}
-
-// Reads every other session's open question from the store, and draws again when what is on show changed.
+// Reads the other sessions' lines from the store, and draws again when who waits has changed.
 async function watchAsks($: EngineInterface): Promise<void> {
   const found: Ask[] = []
+  const was = await read($, asks)
+  const seenKeys: string[] = []
 
-  if (await isBubbleOn($)) {
+  if (sessionId !== '' && (await readPlaces($)).includes('nudges') && (await hasDetails($))) {
     const now = await $.clock.now()
+    let labels: Awaited<ReturnType<typeof readLabels>> | undefined
+    const hasPets = (await savedPlaces($)).includes('pet')
 
     for (const key of await $.store.keys()) {
-      if (!key.startsWith('bubble:ask:')) {
+      const row = key.startsWith('session:') ? await $.store.get(key) : undefined
+
+      // One whose session stopped checking in was left by a crash.
+      if (!isRow(row) || row.id === sessionId || !(Math.abs(now - row.at) <= STALE_MS) || typeof row.name !== 'string') {
         continue
       }
-      const ask = await $.store.get(key)
+      const doing = readDoing(row.doing)
+      const isFinished = row.status === 'idle' && doing !== undefined && doing.text.startsWith('Finished') && typeof row.since === 'number' && now - row.since >= 0 && now - row.since <= FINISHED_MS
 
-      // One this session asked is its own dialog. One whose session stopped checking in was left by a crash.
-      if (!isOpenAsk(ask) || ask.from === sessionId || later.has(ask.id)) {
+      if (doing === undefined || (row.status !== 'waiting' && !isFinished)) {
         continue
       }
-      const row = await $.store.get(`session:${ask.from}`)
+      const question = row.status === 'waiting' ? doing.question : undefined
+      const hideKey = `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`
 
-      if (isRow(row) && Math.abs(now - row.at) <= STALE_MS) {
-        found.push(ask)
+      seenKeys.push(hideKey)
+
+      if (hidden.has(hideKey)) {
+        continue
       }
+      labels ??= await readLabels($).catch(() => new Map())
+      const { label, appId } = labels.get(row.id) ?? {}
+      const pet = hasPets && typeof row.root === 'string' ? (await readPet($, row.root).catch(() => undefined))?.pet : undefined
+      const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
+
+      found.push({
+        key: hideKey,
+        from: row.id,
+        name: oneLine(row.name, 60),
+        ...(label === undefined ? {} : { title: label }),
+        ...(hasColor ? { color: row.color } : {}),
+        ...(pet === undefined ? {} : { pet }),
+        kind: question !== undefined ? 'question' : isFinished ? 'finished' : 'waiting',
+        text: doing.text,
+        ...(question === undefined ? {} : { question }),
+        ...(typeof row.since === 'number' ? { since: row.since } : {}),
+        ...(appId === undefined ? {} : { appId }),
+      })
     }
   }
-  if (demo !== undefined) {
-    found.push(demo)
-  }
-  found.sort((a, b) => a.at - b.at)
+  // What needs an answer comes before what is only finished, and the longest wait first.
+  const order = (ask: Ask): number => (ask.kind === 'finished' ? 1 : 0)
+  found.sort((a, b) => order(a) - order(b) || (a.since ?? Infinity) - (b.since ?? Infinity) || a.from.localeCompare(b.from))
 
-  if (JSON.stringify(await read($, asks)) !== JSON.stringify(found)) {
+  if (found.length < 2) {
+    isStackOpen = false
+  }
+  // A hide is kept only while what it hid still waits, so the list can't grow without end.
+  const waitingNow = new Set(seenKeys)
+  for (const key of hidden) {
+    if (!waitingNow.has(key)) {
+      hidden.delete(key)
+    }
+  }
+  if (JSON.stringify(was) !== JSON.stringify(found)) {
     await update($, asks, () => found)
   }
-  // The corner pane is there only while it has something to say.
-  if (where === 'widget' && found.length > 0) {
-    await $.ui.open({ id: BUBBLE_PANE, title: 'Peacock', placement: 'widget' }).catch(() => undefined)
-  } else {
-    await $.ui.close({ id: BUBBLE_PANE }).catch(() => undefined)
-  }
 }
 
-// What a press in the bubble does. An answer is named by its place among the options on show, never by text a
-// line sent, and only for the ask still on show: anything else answers nothing.
-async function pressBubble($: EngineInterface, id: string, pick: number | 'later'): Promise<void> {
-  const shown = (await read($, asks)).find(ask => ask.id === id)
+// A press on the card. It acts only on what is still on show: anything else does nothing.
+async function pressNudge($: EngineInterface, key: string, press: number | 'open' | 'hide' | 'stack'): Promise<void> {
+  const ask = (await read($, asks)).find(one => one.key === key)
 
-  if (shown === undefined) {
+  if (ask === undefined) {
     return
   }
-  if (pick !== 'later') {
-    const label = shown.canAnswer ? shown.options[pick] : undefined
+  if (press === 'stack') {
+    isStackOpen = !isStackOpen
+    await $.ui.invalidate('ui.render')
 
-    if (label === undefined) {
+    return
+  }
+  if (press === 'open') {
+    if (ask.appId !== undefined) {
+      await openBeside($, ask.from, ask.appId, ask.name)
+      const came = await readOpened($)
+      $.ui.toast(came?.id === ask.from ? `${ask.name}: ${came.text}` : `${ask.name}: opening on the right.`)
+    }
+
+    return
+  }
+  if (press === 'hide') {
+    hidden.add(ask.key)
+    $.ui.toast(`Hidden here. ${ask.name} is still waiting for you.`)
+  } else {
+    const label = canAnswer(ask.question) ? ask.question.options[press] : undefined
+
+    if (label === undefined || !canAnswer(ask.question)) {
       return
     }
-    if (shown.from === 'demo') {
-      $.ui.toast(`Test bubble: you picked ${label}`)
+    if (!(await answer($, ask.from, ask.question, label))) {
+      $.ui.toast(`${ask.name} is no longer asking that, so nothing was sent.`)
     } else {
-      await $.store.set(`bubble:answer:${shown.from}`, { id: shown.id, label })
-      $.ui.toast(`Answered ${shown.name}: ${label}`)
+      hidden.add(ask.key)
+      $.ui.toast(`Answered ${ask.name}: ${label}`)
     }
   }
-  if (shown.from === 'demo') {
-    demo = undefined
-  }
-  later.add(shown.id)
   await watchAsks($)
+  await $.ui.invalidate('ui.render')
 }
 
-// TEST ONLY: the bubble as a card with the app's own font and real buttons, for the band and for the corner pane.
-function bubbleCard($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], first: Ask, waited: string | undefined) {
-  const { Box, Button, Text } = $.ui.resolve(e)
+// Whether the rest of the stack is open. Closed again once nobody else waits.
+let isStackOpen = false
+
+// The card itself, in the app's own font with real buttons. Three things can be done, always in the same places: answer
+// under the question, and Open and Hide at the top right. Several sessions stay one card: the first in full, the rest
+// as a count that opens into a line each.
+async function nudgeCard($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number) {
+  const first = list[0]!
+  const table = $.ui.resolve(e)
+  const { Box, Button, Text } = table
+  const Svg = e.surface === 'desktop' && 'Svg' in table ? table.Svg : undefined
+  const canOpenAny = e.surface === 'desktop' && list.some(ask => ask.appId !== undefined) && (await canOpen($))
+  const icons = await isIcons($)
+  const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
+  const says = (ask: Ask): string => (ask.kind === 'question' ? 'asks' : ask.kind === 'finished' ? 'is ready for your reply' : isPermission(ask) ? 'needs your permission' : 'is waiting on you')
+
+  // Who waits and for what, on one line, with the two things that can always be done at its right end.
+  const head = (ask: Ask, at: number) => {
+    const pet = ask.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
+    const waited = elapsedText(ask.since, now)
+
+    return (
+      <Box gap="sm" alignItems="flex-start">
+        {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
+        {pet !== undefined && Svg !== undefined ? <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} /> : ask.color !== undefined && icons ? <Text color={ask.color}>●</Text> : null}
+        <Box gap="sm" flexShrink={1} minWidth={0} flexWrap="wrap">
+          <Text bold>{ask.name}</Text>
+          {ask.title !== undefined && <Text dimColor>{ask.title}</Text>}
+          <Text>{says(ask)}</Text>
+          {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
+        </Box>
+        <Box flexGrow={1} />
+        <Box gap="sm" flexShrink={0}>
+          {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
+          <Button key={`peacock-nudge-hide-${at}`} label="Hide" dimColor onPress={() => pressNudge($, ask.key, 'hide')} />
+        </Box>
+      </Box>
+    )
+  }
+  const question = first.kind === 'question' ? first.question : undefined
+  // The question has its own line. Anything else is said by the session's line, unless that only repeats the heading.
+  const line = question !== undefined ? question.text : isPermission(first) ? `To ${first.text.slice('Asks to '.length)}` : first.kind === 'finished' ? (first.text.startsWith('Finished:') ? first.text : '') : first.text === 'Waiting for your answer' ? '' : first.text
+  const answers = canAnswer(question) ? question.options : []
+  const where = canOpenAny && first.appId !== undefined ? 'open it to answer' : 'answer it in its own session'
+  const rest = list.slice(1)
 
   return (
     <Box flexDirection="column" gap="sm" borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} paddingX={1}>
-      <Box gap="sm">
-        <Text color={first.color}>●</Text>
-        <Text bold>{first.name}</Text>
-        <Text>needs your input</Text>
-        {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
-      </Box>
-      <Text>{first.question}</Text>
-      <Box gap="sm" flexWrap="wrap">
-        {first.options.map((label, index) =>
-          // An answer that can't be pressed must not look as if it could: plain and dim.
-          first.canAnswer ? (
-            <Button key={`peacock-bubble-pick-${index}`} variant="primary" onPress={() => pressBubble($, first.id, index)}>
-              {label}
-            </Button>
-          ) : (
-            <Text dimColor>{label}</Text>
-          ),
-        )}
-        <Button key="peacock-bubble-later" onPress={() => pressBubble($, first.id, 'later')}>
-          Later
-        </Button>
-      </Box>
+      {head(first, 0)}
+      {line !== '' && <Text>{line}</Text>}
+      {answers.length > 0 && (
+        <Box gap="sm" flexWrap="wrap">
+          {answers.map((label, index) => (
+            <Button key={`peacock-nudge-pick-${index}`} label={label} variant="primary" onPress={() => pressNudge($, first.key, index)} />
+          ))}
+        </Box>
+      )}
+      {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
+      {question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
+      {question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
+      {rest.length > 0 && (
+        <Box gap="sm">
+          <Text dimColor>{rest.length === 1 ? '1 more session is waiting' : `${rest.length} more sessions are waiting`}</Text>
+          <Box flexGrow={1} />
+          <Button key="peacock-nudge-stack" label={isStackOpen ? 'Show fewer ▴' : 'Show all ▾'} dimColor onPress={() => pressNudge($, first.key, 'stack')} />
+        </Box>
+      )}
+      {isStackOpen && rest.map((ask, index) => head(ask, index + 1))}
     </Box>
   )
 }
-
-// Starts looking, once, in a session where the test is on.
-async function startWatch($: EngineInterface): Promise<void> {
-  if (stopWatch === undefined && (await isBubbleOn($))) {
-    stopWatch = $.clock.every(BUBBLE_MS, () => void watchAsks($).catch(() => undefined))
-    await watchAsks($)
-  }
-}
-
-// Turns the test off and deletes everything it saved, questions included.
-async function endBubble($: EngineInterface): Promise<void> {
-  stopWatch?.cancel()
-  stopWatch = undefined
-  demo = undefined
-  where = 'band'
-  later.clear()
-
-  for (const key of await $.store.keys()) {
-    if (key.startsWith('bubble:')) {
-      await $.store.delete(key)
-    }
-  }
-  await update($, asks, () => [])
-}
-// ---- End of the test's own part. ----
+// ---- End of the card's own part. ----
 
 // How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
@@ -673,9 +690,14 @@ async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
         const { doing: _dropped, ...kept } = row
         await $.store.set(key, kept)
       }
+      // An answer on its way to a question is no use any more.
+      if (key.startsWith('answer:')) {
+        await $.store.delete(key)
+      }
     }
   }
   await beat($)
+  await watchAsks($)
   await $.ui.invalidate('ui.render')
 }
 
@@ -851,7 +873,9 @@ async function beat($: EngineInterface): Promise<void> {
   const state = await read($, status)
   const isDetailed = await hasDetails($)
   // The agents matter only once Claude's own turn is over and the session is still busy.
-  const doing = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
+  const told = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
+  // The question says so while this session listens for an answer from another one.
+  const doing = told?.question !== undefined && told.question.id === listening ? { ...told, question: { ...told.question, canAnswer: true as const } } : told
   const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
@@ -1041,33 +1065,6 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
   }
 
-  // TEST ONLY: the pet's bubble.
-  if (verb === 'bubble') {
-    const word = value.trim().toLowerCase()
-
-    if (word === 'on') {
-      await $.store.set(BUBBLE_ON, true)
-      await startWatch($)
-
-      return { text: 'The bubble test is on, on this computer. While another session asks a question, its text and options are saved here so this session can show them; they are deleted when it is answered. /peacock bubble off turns the test off and deletes what is left.' }
-    }
-    if (word === 'off') {
-      await endBubble($)
-
-      return { text: 'The bubble test is off, and everything it saved is deleted.' }
-    }
-    const [first, second] = word.split(/\s+/)
-
-    if (first === 'demo' && (second === undefined || WHERES.includes(second as Where))) {
-      where = (second as Where | undefined) ?? 'band'
-      demo = { id: `demo-${await $.clock.now()}`, from: 'demo', name: 'mobile', color: COLORS.purple, question: 'Which simulator should I use for the screenshots?', options: ['iPhone 16', 'iPad Air'], canAnswer: true, at: await $.clock.now() }
-      await watchAsks($)
-
-      return { text: `A made-up question from a project called mobile is showing ${where === 'band' ? 'above the message box, with buttons' : where === 'widget' ? 'in a small pane, which the desktop app seats in a corner of the chat' : 'in a bubble floating above the message box on the right'}. Press an answer, or Later. To try another spot: /peacock bubble demo band, /peacock bubble demo widget or /peacock bubble demo float.` }
-    }
-
-    return { text: 'Test only. /peacock bubble on, /peacock bubble off, or /peacock bubble demo, which takes band, widget or float after it.' }
-  }
 
   if (verb === 'pick') {
     const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
@@ -1208,6 +1205,19 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const named = isAll ? (Object.keys(PLACES) as Place[]) : rest.map(word => word.toLowerCase()).filter(isPlace)
     await editPlaces($, now => (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? now.includes(place) || named.includes(place) : now.includes(place) && !named.includes(place))))
     await apply($)
+    // Nudges are drawn from what each session saves about itself, so asking for them by name turns that on, and says so.
+    // Every place at once does not: that is saved only when the person asks for it.
+    const turnedOn = verb === 'show' && !isAll && named.includes('nudges') && !(await hasDetails($))
+
+    if (turnedOn) {
+      await setDetails($, true)
+    }
+    const nudgeNote = turnedOn
+      ? ' Nudges need session activity, so that is on now too: while it is on, each session saves one line about what it is doing, and a waiting question with its answers, on this computer. The board\'s Hide session activity button turns it off and deletes them.'
+      : verb === 'show' && named.includes('nudges') && !(await hasDetails($))
+        ? ' Nudges stay quiet until session activity is on: /peacock show nudges turns it on.'
+        : ''
+    await watchAsks($)
     await $.ui.invalidate('ui.render')
     const chosen = await readBackdrop($, current.root)
     const isBare = verb === 'show' && named.includes('backdrop') && chosen.scene === undefined
@@ -1217,7 +1227,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}${nudgeNote}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
@@ -1474,12 +1484,9 @@ export const register: Register = on => {
     const startedAt = await $.clock.now()
     await update($, status, was => ({ ...was, since: was.since ?? startedAt }))
     await apply($)
-    $.clock.every(BEAT_MS, () => {
-      void sync($).catch(error => $.ui.log(String(error)))
-      // TEST ONLY: a session open before the bubble test was turned on starts looking at its next check-in.
-      void startWatch($).catch(() => undefined)
-    })
-    await startWatch($).catch(() => undefined)
+    $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
+    // Another session's question should show soon after it is asked, sooner than a check-in comes round.
+    $.clock.every(ASK_MS, () => void watchAsks($).catch(() => undefined))
 
     return next(e)
   })
@@ -1605,6 +1612,10 @@ export const register: Register = on => {
   // Not at session start: with a tool listed there, the desktop app's spinner kept going when the first thing sent was a command.
   on('prompt.submit', async ($, e, next) => {
     await listTool($)
+    // From the first message on, this session shows who else waits.
+    if (!(await read($, spoken))) {
+      await update($, spoken, () => true)
+    }
 
     return next(e)
   })
@@ -1635,85 +1646,38 @@ export const register: Register = on => {
     return turn
   }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
 
-  // TEST ONLY: while the model's question waits in this session, its text and options are in the store for the other
-  // sessions' bubbles, and an answer one of them saves there ends the wait. Only a question the model asked: never the
-  // mod's own "are you sure?", and never a permission prompt, which is no question.
+  // While Claude's question waits in this session, another session can answer it: the question is on this session's
+  // line, marked as listening, and an answer saved for this call ends the wait. Only a question Claude asked, with one
+  // pick: never the mod's own "are you sure?", and never a permission prompt, which is no question.
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
-    if (sessionId === '' || next.origin.plugin !== 'engine' || !(await isBubbleOn($))) {
-      return next(e)
-    }
-    type Asked = { question?: unknown; options?: { label?: unknown }[]; multiSelect?: unknown; kind?: unknown }
-    const questions = (e as unknown as { questions?: Asked[] }).questions
-    const first = Array.isArray(questions) ? questions[0] : undefined
+    const asked = single(e)
+    const id = e.tool_use_id
 
-    if (first === undefined || typeof first.question !== 'string') {
+    if (sessionId === '' || id === undefined || asked === undefined || next.origin.plugin !== 'engine' || (e as { agentId?: unknown }).agentId !== undefined || (await isOff($)) || !(await hasDetails($))) {
       return next(e)
     }
-    const question = first.question
-    const options = (Array.isArray(first.options) ? first.options : []).map(one => one?.label).filter((label): label is string => typeof label === 'string')
-    // One question with one pick is all a press can answer. Anything else shows, and is answered in its own session.
-    const canAnswer = questions!.length === 1 && first.multiSelect !== true && (first.kind === undefined || first.kind === 'choice') && options.length > 0
-    const at = await $.clock.now()
-    const id = e.tool_use_id ?? `ask-${at}`
-    const askKey = `bubble:ask:${sessionId}`
-    const answerKey = `bubble:answer:${sessionId}`
-    const current = await read($, look)
-    const ask: Ask = { id, from: sessionId, name: current?.name ?? 'A session', ...(current === null || current.isPlain ? {} : { color: current.color }), question, options, canAnswer, at }
-    let timer: { cancel: () => void } | undefined
+    const wait = listen($, sessionId, id, asked.labels)
 
     try {
-      await $.store.delete(answerKey)
-      await $.store.set(askKey, ask)
-      const asked = next(e)
+      listening = id
+      const dialog = next(e)
       // Once another session has answered, the dialog is ended and its own result no longer counts.
-      asked.catch(() => undefined)
-      const elsewhere = new Promise<string>(resolve => {
-        timer = $.clock.every(1_000, () => {
-          void $.store
-            .get(answerKey)
-            .then(answer => {
-              const given = answer as { id?: unknown; label?: unknown } | undefined
-
-              // Only one of the options as asked, for this ask: nothing else typed into the store answers it.
-              if (canAnswer && given?.id === id && typeof given.label === 'string' && options.includes(given.label)) {
-                resolve(given.label)
-              }
-            })
-            .catch(() => undefined)
-        })
-      })
-      const won = await Promise.race([asked.then(result => ({ result })), elsewhere.then(label => ({ label }))])
+      dialog.catch(() => undefined)
+      void retell($)
+      const won = await Promise.race([dialog.then(result => ({ result })), wait.answered.then(label => ({ label }))])
 
       if ('result' in won) {
         return won.result
       }
       $.ui.toast(`Answered from another session: ${won.label}`)
 
-      return { result: { questions, answers: { [question]: won.label } } } as never
+      return { result: { questions: (e as unknown as { questions: unknown }).questions, answers: { [asked.question]: won.label } } } as never
     } finally {
-      timer?.cancel()
-      await $.store.delete(askKey).catch(() => undefined)
-      await $.store.delete(answerKey).catch(() => undefined)
+      if (listening === id) {
+        listening = undefined
+      }
+      await wait.stop()
     }
-  })
-
-  // TEST ONLY: a press in the bubble. An option saves the answer for the session that asked; Later hides it here.
-  on('ui.message', async ($, e, next) => {
-    const data = e.data as { bubble?: unknown; id?: unknown } | null
-
-    if (!e.module.endsWith('bubble.tsx') || typeof data !== 'object' || data === null || typeof data.id !== 'string') {
-      return next(e)
-    }
-    const index = /^peacock-bubble-pick-(\d+)$/.exec(e.element)?.[1]
-
-    // Which line was pressed says what it means: what the line itself sent is not trusted.
-    if (data.bubble === 'pick' && index !== undefined) {
-      await pressBubble($, data.id, Number(index))
-    } else if (data.bubble === 'later' && e.element === 'peacock-bubble-later') {
-      await pressBubble($, data.id, 'later')
-    }
-
-    return {}
   })
 
   // The backdrop's scene and the pet, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
@@ -1823,18 +1787,19 @@ export const register: Register = on => {
     )
   })
 
-  // TEST ONLY: the card above the band's row. A hook of its own around the band's, whose code is left as it is.
+  // The card above the band's row. A hook of its own around the band's, so it shows with the band off or no color set.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const first = (await read($, asks))[0]
+    const list = await read($, asks)
 
-    if (where !== 'band' || first === undefined || e.props.hasSurvey || e.props.isCollapsed) {
+    // A session the person hasn't written in yet stays as the app drew it.
+    if (list.length === 0 || e.props.hasSurvey || e.props.isCollapsed || !(await read($, spoken))) {
       return next(e)
     }
     const { Box } = $.ui.resolve(e)
 
     return (
-      <Box flexDirection="column" gap="sm">
-        {bubbleCard($, e, first, elapsedText(first.at, await read($, checkedAt)))}
+      <Box flexDirection="column" gap="sm" backgroundColor="transparent">
+        {await nudgeCard($, e, list, await $.clock.now())}
         {await next(e)}
       </Box>
     )
@@ -1901,59 +1866,6 @@ export const register: Register = on => {
         {small !== undefined && <Box flexGrow={1} />}
         {small}
       </Box>
-    )
-  })
-
-  // TEST ONLY: the same card in a small pane, which the desktop app seats in a corner of the chat.
-  on('ui.render', { component: 'Pane', requestId: BUBBLE_PANE }, async ($, e) => {
-    const first = (await read($, asks))[0]
-    const { Text } = $.ui.resolve(e)
-
-    return first === undefined ? <Text dimColor>No session needs you.</Text> : bubbleCard($, e, first, elapsedText(first.at, await read($, checkedAt)))
-  })
-
-  // TEST ONLY: the bubble. A hook of its own around the marker's, so the marker's code is left as it is.
-  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
-    // TEST ONLY: the bubble floats from this spot, above the prompt, at the right edge of the chat.
-    const first = (await read($, asks))[0]
-    const table = $.ui.resolve(e)
-    const Frame = table.Box
-    // The phone and VS Code have no such region, and don't draw this spot.
-    const Client = 'Client' in table ? table.Client : undefined
-    const width = Math.min(BUBBLE_WIDE, e.props.floatColumns - 4)
-
-    if (where !== 'float' || first === undefined || Client === undefined || width < BUBBLE_NARROW) {
-      return next(e)
-    }
-    // How tall it may get. The app wraps the words itself and its lines come out shorter than the width asked for,
-    // so this counts on the long side: a bubble left out is better than one cut in half.
-    const height = 2 + wrapLines(first.question, width - 8, 99).length + first.options.length
-
-    if (e.props.floatRows < height + 2) {
-      return next(e)
-    }
-    const { Text } = table
-    const waited = elapsedText(first.at, await read($, checkedAt))
-    // One line each, so a long answer is cut, never wrapped onto a second row.
-    const short = (label: string): string => (label.length > width - 8 ? `${label.slice(0, Math.max(1, width - 9))}…` : label)
-    const part = (key: string, props: BubbleProps, columns: number) => <Client key={`peacock-bubble-${key}`} module="./bubble.tsx" props={props} width={columns} height={1} />
-
-    return (
-      <Frame>
-        {await next(e)}
-        <Frame position="absolute" anchor="above" right={0} width={width} flexDirection="column" borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} backgroundColor="userMessageBackground" paddingX={1}>
-          <Frame gap="sm">
-            {part('dot', { part: 'dot', id: first.id, ...(first.color === undefined ? {} : { color: first.color }) }, 1)}
-            <Text bold>{`${first.name} needs your input${waited === undefined || waited === 'just now' ? '' : ` · ${waited}`}`}</Text>
-          </Frame>
-          <Text>{first.question}</Text>
-          {first.options.map((label, index) =>
-            // An answer that can't be pressed must not look as if it could: plain and dim.
-            first.canAnswer ? part(`pick-${index}`, { part: 'pick', id: first.id, label: short(label) }, width - 4) : <Text dimColor>{short(label)}</Text>,
-          )}
-          {part('later', { part: 'later', id: first.id, label: 'Later' }, width - 4)}
-        </Frame>
-      </Frame>
     )
   })
 

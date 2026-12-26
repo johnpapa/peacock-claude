@@ -1930,246 +1930,373 @@ test('a project thread keeps its own place for the cat, whatever the chat\'s wid
   expect((await ui.find({ type: 'Svg' }))?.props.source).toBe(sceneSvg('cat', 'bold', COLORS.green!, true))
 })
 
-// ---- TEST ONLY: the pet's bubble. ----
-const BUBBLE = <S extends 'desktop' | 'terminal' = 'desktop'>(floatColumns = 60, floatRows = 14, surface: S = 'desktop' as S) =>
-  ({ plugin: 'peacock', component: 'BesidePrompt' as const, surface, props: { maxColumns: 20, floatRows, floatColumns, isWorking: false, view: {} as never } })
-const other = { id: 'toolu_9', from: 's-2', name: 'web', color: COLORS.blue, question: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'], canAnswer: true, at: 1_000_000 }
-const bubbleKeys = (store: Map<string, unknown>) => [...store.keys()].filter(key => key.startsWith('bubble:')).sort()
+// ---- Nudges: the card above the message box when another session needs the person. ----
+const asking = { id: 's-2', name: 'web', root: '/w', color: COLORS.blue, glyph: '○', status: 'waiting', since: 940_000, at: 1_000_000, canTell: true }
+const simulator = { id: 'toolu_9', text: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'], canAnswer: true }
+const nudgeTexts = async (ui: { findAll: (query: { type: string }) => Promise<{ text: string }[]> }) => (await ui.findAll({ type: 'Text' })).map(node => node.text)
 
-test('the bubble test is off until asked for, and a made-up question draws, takes a press and goes', async ($, on) => {
+test('nudges are off until shown, and then another session\'s question draws above the band with its answers', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   await $.command.run(typed('green'))
-  // Off: a question from another session in the store is not shown, and asking saves nothing.
-  store.set('bubble:ask:s-2', other)
-  store.set('session:s-2', { id: 's-2', at: clock, name: 'web', color: COLORS.blue, glyph: '●', root: '/w', status: 'waiting' })
+  store.set('details', true)
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  await $.prompt.submit({ text: 'hello' } as never)
   await tick()
-  let ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-  store.delete('bubble:ask:s-2')
+  // Off: session activity alone draws no card.
+  let band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Button', key: 'peacock-nudge-pick-0' })).toBeUndefined()
+  await band.unmount()
 
-  // With the marker on, both draw: the bubble's hook goes around the marker's.
-  await $.command.run(typed('show beside'))
-  expect((await $.command.run(typed('bubble on'))).text).toMatch(/bubble test is on/)
-  // By default it is a card above the band's row, with the app's own font and a real button for each answer.
-  expect((await $.command.run(typed('bubble demo'))).text).toMatch(/above the message box, with buttons/)
-  for (const surface of ['desktop', 'terminal', 'mobile'] as const) {
-    const band = await $.ui.mount({ ...BAND, surface })
-    expect(await band.find({ type: 'Text', text: /^Which simulator should I use for the screenshots\?$/ })).toBeDefined()
-    expect(await band.find({ type: 'Button', key: 'peacock-bubble-pick-0' })).toBeDefined()
-    // The band's own row is still under it.
-    expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect((await $.command.run(typed('show nudges'))).text).toMatch(/Turned on nudges\./)
+  for (const surface of ['desktop', 'terminal'] as const) {
+    band = await $.ui.mount({ ...BAND, surface })
+    const texts = await nudgeTexts(band)
+    expect(texts).toContain('web')
+    expect(texts).toContain('asks')
+    expect(texts).toContain('1m')
+    expect(texts).toContain('Which simulator should I use?')
+    expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Hide', 'iPhone 16', 'iPad Air'])
+    expect((await band.find({ type: 'Button', key: 'peacock-nudge-pick-0' }))?.props.variant).toBe('primary')
+    // The band's own row is still there, under the card.
+    expect(texts).toContain('notes-web')
     await band.unmount()
   }
-  // And nothing floats beside the prompt then.
-  ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-  let band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await band.press({ key: 'peacock-bubble-pick-1' })
-  expect(toasts).toEqual(['Test bubble: you picked iPad Air'])
+  // A survey holds the band, or the person collapsed it: the card stays out of the way.
+  for (const props of [{ hasSurvey: true }, { isCollapsed: true }]) {
+    band = await $.ui.mount({ ...BAND, props: { ...BAND.props, ...props }, surface: 'desktop' })
+    expect(await band.find({ type: 'Button', key: 'peacock-nudge-hide-0' })).toBeUndefined()
+    await band.unmount()
+  }
+
+  // A press saves the answer for the session that asked, says so, and the card goes.
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'peacock-nudge-pick-1' })
+  expect(store.get('answer:s-2')).toEqual({ id: 'toolu_9', label: 'iPad Air' })
+  expect(toasts.at(-1)).toBe('Answered web: iPad Air')
   await band.unmount()
   band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await band.find({ type: 'Button', key: 'peacock-bubble-pick-0' })).toBeUndefined()
+  expect(await band.find({ type: 'Button', key: 'peacock-nudge-pick-0' })).toBeUndefined()
   await band.unmount()
-  // Later takes it away and picks nothing.
-  await $.command.run(typed('bubble demo band'))
+
+  // Hidden again: nothing draws, and nothing of the nudges' own is saved.
+  store.delete('answer:s-2')
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10', text: 'Again?' } } })
+  await tick()
+  expect((await $.command.run(typed('hide nudges'))).text).toMatch(/Turned off nudges\./)
   band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await band.press({ key: 'peacock-bubble-later' })
+  expect(await band.find({ type: 'Button', key: 'peacock-nudge-hide-0' })).toBeUndefined()
   await band.unmount()
-  expect(toasts.length).toBe(1)
-  toasts.length = 0
-
-  // In the corner pane: opened while there is a question, closed after.
-  await $.command.run(typed('bubble demo widget'))
-  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-bubble', surface: 'desktop' })
-  await pane.press({ key: 'peacock-bubble-pick-0' })
-  expect(toasts).toEqual(['Test bubble: you picked iPhone 16'])
-  expect(closed.at(-1)).toBe('peacock-bubble')
-  await pane.unmount()
-  toasts.length = 0
-  expect((await $.command.run(typed('bubble demo nowhere'))).text).toMatch(/^Test only/)
-
-  // Floating beside the prompt, where the app takes no button.
-  expect((await $.command.run(typed('bubble demo float'))).text).toMatch(/floating above the message box/)
-
-  for (const surface of ['desktop', 'terminal'] as const) {
-    const both = await $.ui.mount(BUBBLE(60, 14, surface))
-    expect(await both.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
-    expect(await both.find({ type: 'Text', text: /^mobile needs your input$/ })).toBeDefined()
-    // The question is one text the app wraps itself: no line of it is cut or padded here.
-    expect(await both.find({ type: 'Text', text: /^Which simulator should I use for the screenshots\?$/ })).toBeDefined()
-    // Every line that can be pressed is a region of its own, one row high.
-    for (const key of ['peacock-bubble-pick-0', 'peacock-bubble-pick-1', 'peacock-bubble-later']) {
-      expect((await both.find({ type: 'Client', key }))?.props.height).toBe(1)
-    }
-    expect(await both.find({ in: 'peacock-bubble-pick-0', text: /^> iPhone 16$/ })).toBeDefined()
-    expect(await both.find({ in: 'peacock-bubble-later', text: /^Later$/ })).toBeDefined()
-    await both.unmount()
-  }
-  // Too narrow, or too little room above the prompt: no bubble, and the spot still draws.
-  for (const [columns, rows] of [[20, 14], [60, 5], [0, 0]] as const) {
-    ui = await $.ui.mount(BUBBLE(columns, rows))
-    expect(await ui.find({ type: 'Client' })).toBeUndefined()
-    expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
-    await ui.unmount()
-  }
-  // The narrowest it draws at.
-  ui = await $.ui.mount(BUBBLE(22, 30))
-  expect(await ui.find({ type: 'Client', key: 'peacock-bubble-later' })).toBeDefined()
-  await ui.unmount()
-
-  // The line under the pointer is the one that lights up, and no other.
-  ui = await $.ui.mount(BUBBLE())
-  await ui.pointer({ type: 'enter', x: 0, y: 0, in: 'peacock-bubble-pick-1' })
-  expect((await ui.find({ in: 'peacock-bubble-pick-1', type: 'Text' }))?.props.inverse).toBe(true)
-  expect((await ui.find({ in: 'peacock-bubble-pick-0', type: 'Text' }))?.props.inverse).toBe(false)
-  await ui.pointer({ type: 'leave', x: 0, y: 0, in: 'peacock-bubble-pick-1' })
-  expect((await ui.find({ in: 'peacock-bubble-pick-1', type: 'Text' }))?.props.inverse).toBe(false)
-  // A press on the dot does nothing. One on the second answer picks the second answer.
-  await ui.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: 'peacock-bubble-dot' })
-  expect(toasts).toEqual([])
-  await ui.pointer({ type: 'up', x: 3, y: 0, button: 'left', in: 'peacock-bubble-pick-1' })
-  expect(toasts).toEqual(['Test bubble: you picked iPad Air'])
-  await ui.unmount()
-  ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-  // A made-up question saved nothing.
-  expect(bubbleKeys(store)).toEqual(['bubble:on'])
+  expect([...store.keys()].filter(key => /nudge|answer/.test(key))).toEqual([])
 })
 
-test('the bubble shows another session\'s question, and a press saves the answer for it', async ($, on) => {
+test('showing nudges by name turns session activity on and says so, and showing every place does not', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
-  await $.command.run(typed('bubble on'))
-  // This one is about the bubble that floats: choose that spot, and set the made-up question aside.
-  await $.command.run(typed('bubble demo float'))
-  const made = await $.ui.mount(BUBBLE())
-  await made.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: 'peacock-bubble-later' })
-  await made.unmount()
-  store.set('bubble:ask:s-2', other)
-  // Its session stopped checking in: the question was left by a crash and is not shown.
-  await tick()
-  let ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-  // Damaged, and this session's own: neither shows.
-  store.set('bubble:ask:s-3', { id: 5, question: ['x'] })
-  store.set('bubble:ask:s-1', { ...other, from: 's-1' })
-  store.set('session:s-2', { id: 's-2', at: clock, name: 'web', color: COLORS.blue, glyph: '●', root: '/w', status: 'waiting' })
-  await tick()
-  ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Text', text: /^web needs your input$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^Which simulator should I use\?$/ })).toBeDefined()
-  // What a line says it is doesn't count, only which line was pressed: a made-up label, another ask's id and a
-  // pick sent from a line that is no answer all save nothing.
-  await ui.post({ bubble: 'pick', id: 'toolu_other', label: 'iPad Air' }, { in: 'peacock-bubble-pick-1' })
-  await ui.post({ bubble: 'pick', id: 'toolu_9', label: 'iPad Air' }, { in: 'peacock-bubble-later' })
-  await ui.post({ bubble: 'pick', id: 'toolu_9', label: 'iPad Air' }, { in: 'peacock-bubble-dot' })
-  expect(store.has('bubble:answer:s-2')).toBe(false)
-  await ui.post({ bubble: 'pick', id: 'toolu_9', label: 'rm -rf' }, { in: 'peacock-bubble-pick-0' })
-  expect(store.get('bubble:answer:s-2')).toEqual({ id: 'toolu_9', label: 'iPhone 16' })
-  expect(toasts.at(-1)).toBe('Answered web: iPhone 16')
-  await ui.unmount()
-  ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-
-  // A long question and long answers: the question is whole, an answer is cut to one line, and the press still
-  // saves the whole answer.
-  const long = 'Deploy to the staging cluster in the western region now'
-  store.delete('bubble:answer:s-2')
-  store.set('bubble:ask:s-2', { ...other, id: 'toolu_11', question: 'word '.repeat(30).trim(), options: [long, 'No'] })
-  await tick()
-  ui = await $.ui.mount(BUBBLE(60, 40))
-  expect((await ui.find({ in: 'peacock-bubble-pick-0', type: 'Text' }))?.text).toMatch(/^> Deploy to the staging clust…$/)
-  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'peacock-bubble-pick-0' })
-  expect(store.get('bubble:answer:s-2')).toEqual({ id: 'toolu_11', label: long })
-  await ui.unmount()
-  // With too little room for all of it, it is left out whole.
-  store.set('bubble:ask:s-2', { ...other, id: 'toolu_12', question: 'word '.repeat(30).trim() })
-  await tick()
-  ui = await $.ui.mount(BUBBLE(60, 8))
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-
-  // A question that takes more than one pick shows its options as plain text, and no line of it can be pressed.
-  store.set('bubble:ask:s-2', { ...other, id: 'toolu_10', canAnswer: false })
-  store.delete('bubble:answer:s-2')
-  await tick()
-  ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client', key: 'peacock-bubble-pick-0' })).toBeUndefined()
-  expect((await ui.find({ type: 'Text', text: /^iPad Air$/ }))?.props.dimColor).toBe(true)
-  await ui.post({ bubble: 'pick', id: 'toolu_10', label: 'iPad Air' }, { in: 'peacock-bubble-later' })
-  expect(store.has('bubble:answer:s-2')).toBe(false)
-  // Later hides it here and answers nothing.
-  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'peacock-bubble-later' })
-  expect(store.has('bubble:answer:s-2')).toBe(false)
-  await ui.unmount()
-  ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ type: 'Client' })).toBeUndefined()
-  await ui.unmount()
-
-  // Off deletes every question and answer the test saved.
-  store.set('bubble:answer:s-4', { id: 'x', label: 'y' })
-  expect((await $.command.run(typed('bubble off'))).text).toMatch(/everything it saved is deleted/)
-  expect(bubbleKeys(store)).toEqual([])
+  await $.command.run(typed('green'))
+  expect((await $.command.run(typed('show all'))).text).toMatch(/Nudges stay quiet until session activity is on: \/peacock show nudges turns it on\./)
+  expect(store.get('details')).toBeUndefined()
+  await $.command.run(typed('hide nudges'))
+  expect((await $.command.run(typed('show nudges'))).text).toMatch(/Nudges need session activity, so that is on now too[\s\S]*Hide session activity button turns it off and deletes them/)
+  expect(store.get('details')).toBe(true)
+  // Already on: nothing more to say.
+  expect((await $.command.run(typed('show nudges'))).text).not.toMatch(/session activity/)
+  expect((await $.command.run(typed('show'))).text).toMatch(/\*\*on\*\* `nudges`: a card above the message box when another session needs you/)
 })
 
-test('a question waiting in this session is shared while it waits, and another session\'s answer ends the wait', async ($, on) => {
+test('a nudge never shows what it should not: a new session, this session, a stale or damaged line, a paused mod', async ($, on) => {
   const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show nudges'))
+  const row = { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } }
+  const shows = async (): Promise<boolean> => {
+    await tick()
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const has = (await band.find({ type: 'Button', key: 'peacock-nudge-hide-0' })) !== undefined
+    await band.unmount()
+
+    return has
+  }
+  store.set('session:s-2', row)
+  // A session the person hasn't written in yet stays as the app drew it.
+  expect(await shows()).toBe(false)
+  await $.prompt.submit({ text: 'hello' } as never)
+  expect(await shows()).toBe(true)
+  // Its session stopped checking in: left by a crash.
+  store.set('session:s-2', { ...row, at: clock - 61_000 })
+  expect(await shows()).toBe(false)
+  store.delete('session:s-2')
+  // This session's own question is its own dialog.
+  store.set('session:s-1', { ...(store.get('session:s-1') as object), status: 'waiting', doing: row.doing })
+  expect(await shows()).toBe(false)
+  // Damaged, or from a newer version.
+  for (const doing of [null, 7, 'text', [], {}, { text: 9 }, { text: ' \n ' }]) {
+    store.set('session:s-2', { ...asking, doing })
+    expect(await shows(), JSON.stringify(doing)).toBe(false)
+  }
+  for (const bad of [null, 7, 'row', { id: 's-2' }, { ...row, name: 7 }]) {
+    store.set('session:s-2', bad)
+    expect(await shows(), JSON.stringify(bad)).toBe(false)
+  }
+  // Busy, or idle without having finished anything: nobody is waited on.
+  store.set('session:s-2', { ...asking, status: 'busy', doing: { text: 'Running a command' } })
+  expect(await shows()).toBe(false)
+  store.set('session:s-2', { ...asking, status: 'idle', doing: { text: 'Ready for your next message' } })
+  expect(await shows()).toBe(false)
+  store.set('session:s-2', { ...asking, status: 'idle', doing: { text: 'You stopped it' } })
+  expect(await shows()).toBe(false)
+  // Session activity turned off, then the mod paused.
+  store.set('session:s-2', row)
+  expect(await shows()).toBe(true)
+  store.set('details', false)
+  expect(await shows()).toBe(false)
+  store.set('details', true)
+  expect(await shows()).toBe(true)
+  await $.command.run(typed('pause'))
+  expect(await shows()).toBe(false)
+})
+
+test('a nudge says what a session waits for, and only a question with one pick gets answer buttons', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show nudges'))
+  await $.prompt.submit({ text: 'hello' } as never)
+  const card = async (doing: unknown, more: Record<string, unknown> = {}) => {
+    store.set('session:s-2', { ...asking, ...more, doing })
+    await tick()
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const texts = await nudgeTexts(band)
+    const buttons = (await band.findAll({ type: 'Button' })).map(node => node.props.label)
+    await band.unmount()
+
+    return { texts, buttons }
+  }
+  // Permission is asked for there, never given from here: nothing but Hide.
+  let seen = await card({ text: 'Asks to run a command: install the test packages' })
+  expect(seen.texts).toContain('needs your permission')
+  expect(seen.texts).toContain('To run a command: install the test packages')
+  expect(seen.buttons).toEqual(['Hide'])
+  seen = await card({ text: 'Waiting for your answer' })
+  expect(seen.texts).toContain('is waiting on you')
+  expect(seen.texts).not.toContain('Waiting for your answer')
+  // Finished: one line, for half an hour.
+  seen = await card({ text: 'Finished, ready for your next message' }, { status: 'idle', since: clock - 60_000 })
+  expect(seen.texts).toContain('is ready for your reply')
+  expect(seen.texts).not.toContain('Finished, ready for your next message')
+  expect(seen.buttons).toEqual(['Hide'])
+  seen = await card({ text: 'Finished: edited notes.md' }, { status: 'idle', since: clock - 60_000 })
+  expect(seen.texts).toContain('Finished: edited notes.md')
+  seen = await card({ text: 'Finished: edited notes.md' }, { status: 'idle', since: clock - 31 * 60_000 })
+  expect(seen.buttons).toEqual([])
+
+  // A question the asking session isn't listening for, as on an older version: its answers are plain text.
+  const { canAnswer: _mark, ...unheard } = simulator
+  seen = await card({ text: 'Asks: Which simulator should I use?', question: unheard })
+  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.texts).toContain('Possible answers: iPhone 16 · iPad Air')
+  // More than one pick, or more questions after it: one press can't answer those.
+  seen = await card({ text: 'Asks: Which?', question: { ...simulator, multi: true } })
+  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.texts).toContain('It takes more than one answer, so answer it in its own session.')
+  seen = await card({ text: 'Asks: Which?', question: { ...simulator, more: 2 } })
+  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.texts).toContain('It asks 2 more after this, so answer it in its own session.')
+  // A project with no color has no border color and no dot. One with a color has a dot, unless icons are hidden.
+  seen = await card({ text: 'Asks: Which?', question: simulator }, { isPlain: true })
+  expect(seen.texts).not.toContain('●')
+  seen = await card({ text: 'Asks: Which?', question: simulator })
+  expect(seen.texts.filter(text => text === '●')).toHaveLength(2)
+  await $.command.run(typed('hide icon'))
+  seen = await card({ text: 'Asks: Which?', question: simulator })
+  expect(seen.texts).not.toContain('●')
+  // Very long, with control characters: cut and cleaned by the time it is drawn.
+  seen = await card({ text: 'Asks: x', question: { id: 'q', text: `Deploy${' now'.repeat(400)}\u001b[31m`, options: [`A${'b'.repeat(500)}`, ' ', 'Ok'], canAnswer: true } })
+  expect(seen.texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
+  expect(seen.buttons).toHaveLength(3)
+})
+
+test('several waiting sessions stay one card that opens, a question first, and Hide lasts until that session waits anew', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show nudges'))
+  await $.prompt.submit({ text: 'hello' } as never)
+  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', status: 'idle', since: 990_000, doing: { text: 'Finished, ready for your next message' } })
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  await tick()
+  let band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  // The longest wait is first, and what is only finished comes last.
+  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['shop'])
+  expect(await nudgeTexts(band)).toContain('2 more sessions are waiting')
+  await band.press({ key: 'peacock-nudge-stack' })
+  await band.unmount()
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['shop', 'web', 'api'])
+  expect((await band.find({ type: 'Button', key: 'peacock-nudge-stack' }))?.props.label).toBe('Show fewer ▴')
+  // Hiding one in the stack hides that one only, and says the session still waits.
+  await band.press({ key: 'peacock-nudge-hide-2' })
+  expect(toasts.at(-1)).toBe('Hidden here. api is still waiting for you.')
+  await band.unmount()
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['shop', 'web'])
+  expect(await nudgeTexts(band)).toContain('1 more session is waiting')
+  await band.press({ key: 'peacock-nudge-hide-0' })
+  await band.unmount()
+  // The question is on top now, with its answers.
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Hide', 'iPhone 16', 'iPad Air'])
+  await band.unmount()
+  // Still hidden at later looks, until that session waits for something new.
+  await tick()
+  await tick()
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['web'])
+  await band.unmount()
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', since: 999_000, doing: { text: 'Asks to edit cart.ts' } })
+  await tick()
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await nudgeTexts(band)).filter(text => ['web', 'shop', 'api'].includes(text))).toEqual(['web'])
+  expect(await nudgeTexts(band)).toContain('1 more session is waiting')
+  await band.unmount()
+})
+
+test('an answer is sent only for the question on show, and never something that is not one of its options', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show nudges'))
+  await $.prompt.submit({ text: 'hello' } as never)
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  await tick()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  // The session moved on to another question, or stopped listening, before the press landed.
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Sure?', question: { ...simulator, id: 'toolu_10' } } })
+  await band.press({ key: 'peacock-nudge-pick-0' })
+  expect(store.has('answer:s-2')).toBe(false)
+  expect(toasts.at(-1)).toBe('web is no longer asking that, so nothing was sent.')
+  await band.unmount()
+
+  // The same checks, by themselves.
+  const { answer, canAnswer, pick, single } = await import('../hooks/answers')
+  const fake = { store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) } } as never
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  expect(await answer(fake, 's-2', simulator as never, 'rm -rf')).toBe(false)
+  expect(await answer(fake, 's-9', simulator as never, 'iPad Air')).toBe(false)
+  expect(await answer(fake, 's-2', { ...simulator, canAnswer: undefined } as never, 'iPad Air')).toBe(false)
+  store.set('details', false)
+  expect(await answer(fake, 's-2', simulator as never, 'iPad Air')).toBe(false)
+  store.set('details', true)
+  expect(await answer(fake, 's-2', simulator as never, 'iPad Air')).toBe(true)
+  expect(canAnswer(undefined)).toBe(false)
+  expect(canAnswer({ ...simulator, multi: true } as never)).toBe(false)
+  expect(canAnswer({ ...simulator, more: 1 } as never)).toBe(false)
+  expect(canAnswer({ ...simulator, options: [] } as never)).toBe(false)
+
+  // Taking an answer: for this call only, and only when it names exactly one option as asked.
+  const long = `Deploy to staging ${'now '.repeat(30)}`
+  expect(pick({ id: 'c', label: 'Yes' }, 'c', ['Yes', 'No'])).toBe('Yes')
+  expect(pick({ id: 'c', label: oneLine(long, 60) }, 'c', [long, 'No'])).toBe(long)
+  expect(pick({ id: 'c', label: 'Yes' }, 'c', [' Yes ', 'Yes\n'])).toBeUndefined()
+  for (const saved of [undefined, null, 7, 'Yes', [], {}, { id: 'other', label: 'Yes' }, { id: 'c', label: 'Maybe' }, { id: 'c', label: '' }, { id: 'c', label: 7 }, { id: 'c' }]) {
+    expect(pick(saved, 'c', ['Yes', 'No']), JSON.stringify(saved)).toBeUndefined()
+  }
+  // Which dialogs one press can answer.
+  const one = { question: 'Go?', options: [{ label: 'Yes' }, { label: 'No' }] }
+  expect(single({ questions: [one] })).toEqual({ question: 'Go?', labels: ['Yes', 'No'] })
+  for (const input of [undefined, null, {}, { questions: 'x' }, { questions: [] }, { questions: [one, one] }, { questions: [{ ...one, multiSelect: true }] }, { questions: [{ ...one, kind: 'text' }] }, { questions: [{ ...one, options: [] }] }, { questions: [{ ...one, options: 'no' }] }, { questions: [{ options: one.options }] }, { questions: [null] }]) {
+    expect(single(input), JSON.stringify(input)).toBeUndefined()
+  }
+})
+
+test('a question waiting in this session listens for another session\'s answer only while session activity is on', async ($, on) => {
+  const store = engine(on)
+  on('tool.check', () => ({ decision: 'ask' }))
   await $.session.start(start)
   await $.command.run(typed('green'))
   const questions = [{ question: 'Which simulator should I use?', header: 'Simulator', multiSelect: false, options: [{ label: 'iPhone 16', description: '' }, { label: 'iPad Air', description: '' }] }]
-  const ask = () => $.tool.call({ tool: 'AskUserQuestion', questions, tool_use_id: 'toolu_1' } as never) as Promise<{ result?: { answers: Record<string, string> } }>
+  const input = { questions }
+  const ask = async () => {
+    await $.tool.check({ tool: 'AskUserQuestion', input, tool_use_id: 'toolu_1' } as never)
+    await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+
+    return $.tool.call({ tool: 'AskUserQuestion', questions, tool_use_id: 'toolu_1' } as never) as Promise<{ result?: { answers: Record<string, string> } }>
+  }
+  const mine = () => (store.get('session:s-1') as { doing?: { question?: { canAnswer?: boolean; id: string } } }).doing?.question
   let open: () => void = () => {}
 
-  // Off: nothing about the question is saved.
+  // Off: nothing is saved about the question, and an answer left in the store is not taken.
   dialog = new Promise(resolve => { open = resolve })
   let asked = ask()
+  store.set('answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
   await tick()
-  expect(bubbleKeys(store)).toEqual([])
+  expect(mine()).toBeUndefined()
   open()
   expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
+  store.delete('answer:s-1')
 
-  await $.command.run(typed('bubble on'))
-  // Answered in its own session: saved while it waits, deleted after.
+  store.set('details', true)
+  // Answered in its own session: marked while it listens, and nothing is left after.
   dialog = new Promise(resolve => { open = resolve })
   asked = ask()
   await tick()
-  expect(store.get('bubble:ask:s-1')).toMatchObject({ id: 'toolu_1', from: 's-1', name: 'notes-web', color: COLORS.green, question: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'], canAnswer: true })
+  expect(mine()).toMatchObject({ id: 'toolu_1', canAnswer: true })
   open()
   expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
-  expect(bubbleKeys(store)).toEqual(['bubble:on'])
+  expect(store.has('answer:s-1')).toBe(false)
 
-  // Answered from another session while the dialog is open. First an answer for another ask and one that is no option.
+  // Answered from another session while the dialog is open. First an answer for another call, and one that is no option.
   dialog = new Promise(() => {})
   asked = ask()
   await tick()
-  store.set('bubble:answer:s-1', { id: 'toolu_0', label: 'iPad Air' })
+  store.set('answer:s-1', { id: 'toolu_0', label: 'iPad Air' })
   await tick()
-  store.set('bubble:answer:s-1', { id: 'toolu_1', label: 'Something else' })
+  store.set('answer:s-1', { id: 'toolu_1', label: 'Something else' })
   await tick()
-  expect(store.has('bubble:ask:s-1')).toBe(true)
-  store.set('bubble:answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
+  expect(mine()).toMatchObject({ canAnswer: true })
+  store.set('answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
   await tick()
   expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPad Air' })
-  expect(bubbleKeys(store)).toEqual(['bubble:on'])
+  expect(store.has('answer:s-1')).toBe(false)
   expect(toasts.at(-1)).toBe('Answered from another session: iPad Air')
 
-  // The mod's own "are you sure?" is never shared, so no other session can answer it.
+  // Session activity turned off while it waits: the answer is not taken, and turning it off deletes it.
+  dialog = new Promise(resolve => { open = resolve })
+  asked = ask()
+  await tick()
+  store.set('details', false)
+  store.set('answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
+  await tick()
+  open()
+  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
+  store.set('details', true)
+
+  // More than one question, or more than one pick: it is not listening, so it is not marked.
+  for (const many of [[...questions, ...questions], [{ ...questions[0]!, multiSelect: true }]]) {
+    dialog = new Promise(resolve => { open = resolve })
+    await $.tool.check({ tool: 'AskUserQuestion', input: { questions: many }, tool_use_id: 'toolu_2' } as never)
+    const waits = $.tool.call({ tool: 'AskUserQuestion', questions: many, tool_use_id: 'toolu_2' } as never)
+    store.set('answer:s-1', { id: 'toolu_2', label: 'iPad Air' })
+    await tick()
+    expect(mine()?.canAnswer).toBeUndefined()
+    open()
+    await waits
+    store.delete('answer:s-1')
+  }
+
+  // The mod's own "are you sure?" is never listened for, so no other session can answer it.
   dialog = undefined
   await $.command.run(typed('favorite save work'))
-  let shared = false
-  whileAsked = () => { shared ||= bubbleKeys(store).length > 1 }
+  store.set('answer:s-1', { id: 'x', label: 'Clear everything' })
+  saysYes = false
   await $.command.run(typed('clear all'))
-  whileAsked = () => {}
+  saysYes = true
   expect(asks.length).toBeGreaterThan(0)
-  expect(shared).toBe(false)
+  expect(store.has('favorites')).toBe(true)
 })
-// ---- End of the bubble test's tests. ----
+// ---- End of the nudges' tests. ----
 
 test('a pet has its own setting and shows with a backdrop or without one', async ($, on) => {
   const store = engine(on)

@@ -285,7 +285,7 @@ export function readDoing(saved: unknown): Doing | undefined {
   if (line === '') {
     return undefined
   }
-  const { id, text: asked, options, multi, more } = fields(question)
+  const { id, text: asked, options, multi, more, canAnswer } = fields(question)
 
   return typeof id !== 'string' || oneLine(asked) === '' || !Array.isArray(options)
     ? { text: line }
@@ -297,6 +297,7 @@ export function readDoing(saved: unknown): Doing | undefined {
           options: options.slice(0, OPTIONS_MAX).map(option => oneLine(option, OPTION_MAX)).filter(option => option !== ''),
           ...(multi === true ? { multi: true as const } : {}),
           ...(typeof more === 'number' && Number.isInteger(more) && more > 0 ? { more } : {}),
+          ...(canAnswer === true ? { canAnswer: true as const } : {}),
         },
       }
 }

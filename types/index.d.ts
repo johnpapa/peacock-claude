@@ -32,6 +32,8 @@ export type Doing = {
     multi?: true
     /** How many more questions the same dialog asks after this one. */
     more?: number
+    /** Set while the session that asks is listening for an answer from another session. */
+    canAnswer?: true
   }
 }
 
@@ -41,19 +43,28 @@ export type Doing = {
  */
 export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing }
 
-/** TEST ONLY, the pet's bubble: one session's open question, kept in the store while it waits so another session can show it. */
+/** Another session that waits on the person, as the card above the message box shows it. Kept in this session only, never saved. */
 export type Ask = {
-  /** The call's id, so an answer can't land on a later question. */
-  id: string
-  /** The session that asked. */
+  /** What Hide remembers: the session, and the question or the moment it began to wait. */
+  key: string
+  /** The session that waits. */
   from: string
   name: string
+  /** The session's title, where it has one. */
+  title?: string
+  /** Its project's color. Missing when it has none. */
   color?: string
-  question: string
-  options: string[]
-  /** Whether a press on an option can answer it: one question, one pick. */
-  canAnswer: boolean
-  at: number
+  /** Its project's pet, where it has one and pets are on. */
+  pet?: string
+  /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
+  kind: 'question' | 'waiting' | 'finished'
+  /** The session's own line, such as "Asks to run a command". */
+  text: string
+  question?: NonNullable<Doing['question']>
+  /** When it began to wait. */
+  since?: number
+  /** The desktop app's id for the session, which opening it takes. */
+  appId?: string
 }
 
 /** What came of the last press of a row's open button. In memory only: never saved. */
@@ -76,8 +87,10 @@ declare module 'claude-code' {
       rows: Shaped<Row[]>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>
-      /** TEST ONLY, the pet's bubble: the other sessions' open questions on show here. */
+      /** The other sessions that wait on the person, for the card above the message box. */
       asks: Shaped<Ask[]>
+      /** Whether the person has sent a message in this session. A new one shows no card before that. */
+      spoken: Shaped<boolean>
     }
   }
 }
