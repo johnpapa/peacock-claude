@@ -14,6 +14,10 @@ Only the maintainer sees the report. You'll get a reply there, and credit in the
 
 The latest version on the `main` branch. Update Peacock before reporting, in case the problem is already fixed.
 
+## What the board's Open button does
+
+Peacock for Claude asks the desktop app to show another of your sessions, through the app's own tool for it. It does so only when you press **Open →** on the board, and it's the one tool of the app's it uses.
+
 ## What Peacock can and can't do
 
 Peacock reads the project's folder path, the session's status and the titles of your open sessions, saves its own settings on your machine, and draws colors. With session activity on, which is off to begin with, it also notes which tool calls each session makes and saves one line about what the session is doing. It does not read or write your files, run programs, use the network, or act on Claude's tool calls, other than calls to its own `peacock` tool. It has no dependencies. See [Privacy](README.md#privacy) for what it saves.
