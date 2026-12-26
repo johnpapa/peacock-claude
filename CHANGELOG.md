@@ -4,14 +4,20 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- `/peacock hide all` turns every place off and `/peacock show all` turns every place on, in every project. It used to take all eleven names. `hide all` keeps your colors, and its reply gives the command that turns back on what was on. ([#145](https://github.com/johnpapa/peacock-claude/issues/145))
+
 ### Changed
 
 - In a project with no color, replies and the status open with a bold line that says some changes won't show until you set one, and how. It used to say so only for the backdrop, so `/peacock show messages` looked as if it did nothing. The line goes away once the project has a color. ([#143](https://github.com/johnpapa/peacock-claude/issues/143))
+- The `aurora` backdrop looks the same and takes much less work to draw in the desktop app while anything else in the window changes, such as a reply streaming in. ([#130](https://github.com/johnpapa/peacock-claude/issues/130))
 - `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Fixed
 
 - A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock favorites save <name>` saves the color. With the plural, `save`, `remove` and a favorite's name were ignored and you got the list. `favorite` and `favorites` now do the same. ([#139](https://github.com/johnpapa/peacock-claude/issues/139))
 - Two changes made at the same moment, such as one you type and one Claude runs, are both kept. The later one used to save over the earlier. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - `/peacock clear` deletes nothing if another session changed the project while its question was open. It used to delete the new choices too. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - A damaged file from one copy of Peacock for Claude no longer holds back the colors saved by the others, or brings back a color you cleared each time a session starts. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
@@ -21,7 +27,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
-- `/peacock blue green` says to leave out `green` and suggests `/peacock blue`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock blue green` asks whether you meant `/peacock blue` or `/peacock green`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Docs
 

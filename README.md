@@ -190,11 +190,13 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock favorite save <name>` | Saves the current color under a name, for use in any project. Asks before replacing a saved color |
 | `/peacock favorite <name>` | Uses a saved color in this project |
 | `/peacock favorite remove <name>` | Deletes a saved color |
-| `/peacock favorites` | Lists your saved colors |
+| `/peacock favorites` | Lists your saved colors. `favorite` and `favorites` do the same, so `/peacock favorites save <name>` works too |
 | **Places** | |
 | `/peacock show` | Lists the places and which are on |
 | `/peacock show <place>` | Turns a place on, such as `/peacock show messages` |
 | `/peacock hide <place>` | Turns a place off, such as `/peacock hide band` |
+| `/peacock hide all` | Turns every place off, in every project. Your colors are kept, and the reply gives the command that turns back on what was on |
+| `/peacock show all` | Turns every place on |
 | **Backdrop** | |
 | `/peacock backdrop` | Says whether the backdrop is on, its scene and strength, and the choices |
 | `/peacock backdrop <scene>` | Picks the scene and turns the backdrop on: `aurora`, `bubbles` or `firefly`. [See them](#backdrop) |
@@ -300,7 +302,7 @@ With `/peacock auto on`, a project with no color chosen gets one of these automa
 
 ## Places
 
-A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`.
+A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`. `/peacock hide all` and `/peacock show all` change every place at once.
 
 | Place | What gets the color | Default |
 | --- | --- | --- |
