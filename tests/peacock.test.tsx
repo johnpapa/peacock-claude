@@ -1019,7 +1019,9 @@ test('a command that changes something says what it did, then shows the status',
   const status = async (): Promise<string> => (await $.command.run(typed('status'))).text ?? ''
 
   const shown = (await $.command.run(typed('show page'))).text ?? ''
-  expect(shown).toBe(`Turned on page.\n\n${await status()}`)
+  // The line about having no color stays first, above what the command did.
+  const [noColor, ...block] = (await status()).split('\n\n')
+  expect(shown).toBe([noColor, 'Turned on page.', ...block].join('\n\n'))
   expect(shown).toContain('- Places on: accent, band, page')
 
   const colored = (await $.command.run(typed('teal'))).text ?? ''
@@ -1153,7 +1155,7 @@ test('a project has no color until one is set', async ($, on) => {
   await band.unmount()
   expect(painted.at(-1)).toBeNull()
 
-  expect((await $.command.run(typed(''))).text).toMatch(/notes-web has no color yet/)
+  expect((await $.command.run(typed(''))).text).toMatch(/^\*\*⚠️ This project has no color/)
   expect((await $.command.run(typed('status'))).text).toMatch(/Color: none set for this project/)
   expect((await $.command.run(typed('favorite save work'))).text).toMatch(/has no color to save yet/)
   expect(store.has('favorites')).toBe(false)
@@ -2072,20 +2074,59 @@ test('an emoji made of several joined ones is one icon', async ($, on) => {
   expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
 })
 
-test('a backdrop turned on in a project with no color says it needs one', async ($, on) => {
+test('while a project has no color, each reply about what shows opens with a line that says so', async ($, on) => {
   engine(on)
   await $.session.start(start)
-  const needs = /shows? once this project has a color, such as \/peacock green/
-  expect((await $.command.run(typed('backdrop bubbles'))).text).toMatch(needs)
-  expect((await $.command.run(typed('backdrop'))).text).toMatch(needs)
-  expect((await $.command.run(typed('show backdrop'))).text).toMatch(needs)
-  // A pet shows without a color, and hiding needs none.
-  expect((await $.command.run(typed('show pet'))).text).not.toMatch(needs)
-  expect((await $.command.run(typed('hide backdrop'))).text).not.toMatch(needs)
+  const warns = /^\*\*⚠️ This project has no color, so some changes won't show until you set one\.\*\*/
+  const say = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const commands = ['', 'status', 'show', 'show messages page', 'hide page', 'backdrop bubbles', 'backdrop', 'backdrop strength bold', 'show backdrop', 'pet cat', 'icon ★', 'icon reset', 'auto off', 'resume']
 
-  await $.command.run(typed('blue'))
-  expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(needs)
-  expect((await $.command.run(typed('show backdrop'))).text).not.toMatch(needs)
+  for (const args of commands) {
+    const text = await say(args)
+    expect(text).toMatch(warns)
+    expect(text.split('⚠️').length).toBe(2)
+  }
+  // Clearing the color brings the line back at once.
+  await say('blue')
+  expect(await say('clear')).toMatch(warns)
+
+  // An answer that changed nothing, and the full help, don't carry it.
+  for (const args of ['help', 'shw', 'blue green', 'show nowhere', 'icon', 'backdrop nowhere']) {
+    expect(await say(args)).not.toMatch(/⚠️/)
+  }
+
+  // Paused, nothing shows with a color or without, so a color is not the advice.
+  expect(await say('pause')).not.toMatch(/⚠️/)
+  expect(await say('status')).not.toMatch(/⚠️/)
+  await say('resume')
+
+  // The same with every place off. Turning places on brings it back.
+  expect(await say('hide all')).not.toMatch(/⚠️/)
+  expect(await say('status')).not.toMatch(/⚠️/)
+  expect(await say('show all')).toMatch(warns)
+
+  // It goes with the first color, set or automatic.
+  expect(await say('auto on')).not.toMatch(/⚠️/)
+  await say('auto off')
+  for (const args of ['blue', ...commands]) {
+    expect(await say(args)).not.toMatch(/⚠️/)
+  }
+})
+
+test('the no color line is drawn above the status, on the desktop and in the terminal', async ($, on) => {
+  engine(on)
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
+  await $.session.start(start)
+
+  for (const args of ['status', 'show messages']) {
+    const text = (await $.command.run(typed(args))).text ?? ''
+    for (const surface of ['desktop', 'terminal'] as const) {
+      const ui = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args, text: `peacock: ${text}`, isErrored: false }, surface } as never)
+      expect(await ui.find({ type: 'Text', text: /^\*\*⚠️ This project has no color/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
+      await ui.unmount()
+    }
+  }
 })
 
 test('a hint never offers the command that was just refused', async ($, on) => {
@@ -2145,7 +2186,7 @@ test('an icon in a project with no color shows without turning on a color', asyn
   await $.session.start(start)
   painted.length = 0
   const said = (await $.command.run(typed('icon 🚀'))).text ?? ''
-  expect(said).toMatch(/now shows 🚀\. It has no color yet/)
+  expect(said).toMatch(/now shows 🚀\./)
   expect(said).toMatch(/Color: none set for this project · Icon: 🚀/)
   expect(store.get('look:/work/notes-web')).toEqual({ glyph: '🚀' })
   // The app's theme is never touched.
@@ -2243,17 +2284,17 @@ test('a scene picked at the same moment as a strength keeps the strength', async
   expect(store.get('look:/work/notes-web')).toEqual({ scene: 'bubbles', strength: 'bold' })
 })
 
-test('the reason a backdrop is not drawn follows the color as it is now', async ($, on) => {
+test('the no color line follows the color as it is now', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   await $.command.run(typed('backdrop bubbles'))
-  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold\. It shows once this project has a color/)
-  expect((await $.command.run(typed('status'))).text).toContain('Backdrop: bubbles, bold (shows once the project has a color)')
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/⚠️[^]*now bold\./)
+  expect((await $.command.run(typed('status'))).text).toMatch(/⚠️[^]*Backdrop: bubbles, bold$/)
   // Another session sets a color, then clears it, and this one hasn't checked in since.
   store.set('look:/work/notes-web', { color: COLORS.blue })
-  expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/once (this|the) project has a color/)
+  expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/⚠️/)
   store.set('look:/work/notes-web', { scene: 'bubbles' })
-  expect((await $.command.run(typed('show backdrop'))).text).toMatch(/It shows once this project has a color/)
+  expect((await $.command.run(typed('show backdrop'))).text).toMatch(/⚠️/)
 })
 
 test('hide all turns every place off and show all turns every place on, in every project', async ($, on) => {
@@ -2316,6 +2357,5 @@ test('show all in a project with no color says the backdrop needs one, and place
   // Nothing saved yet: what was on is the two places it starts with.
   expect((await $.command.run(typed('hide all'))).text).toMatch(/\/peacock show accent band turns on what was on/)
   expect(store.get('places')).toEqual([])
-  store.set('look:/work/notes-web', { scene: 'bubbles' })
-  expect((await $.command.run(typed('show all'))).text).toMatch(/It shows once this project has a color/)
+  expect((await $.command.run(typed('show all'))).text).toMatch(/^\*\*⚠️ This project has no color/)
 })
