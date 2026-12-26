@@ -232,7 +232,7 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The row of the session you are in is filled with its color and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
+`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a slim bar in its color at the left of its row, and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
 
 In the desktop app, press **Open →** on a row to open that session in a pane on the right, beside this one. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
 

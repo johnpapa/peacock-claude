@@ -353,51 +353,52 @@ test('an emoji icon gets a dot in the color, on the band and the board', async (
 
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // This session's row is filled with the color, so only the other one needs the dot.
   const dots = await board.findAll({ type: 'Text', text: '●' })
-  expect(dots.map(dot => dot.props.color)).toEqual(['#c9661a'])
+  expect(dots.map(dot => dot.props.color)).toEqual(['#2f6fd0', '#c9661a'])
   await board.unmount()
 })
 
-test('the board fills the row of the session you are in, and only that one', async ($, on) => {
+test('the board marks the session you are in with a slim bar in its color, and only that one', async ($, on) => {
   const store = engine(on)
   // Another session in the same project: the same name, icon, color and status.
   store.set('session:s-2', { id: 's-2', name: 'notes-web', root: '/work/notes-web', color: '#f9e64f', glyph: '○', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
-  // How the board marks this session: the fill, and the color of the words on it.
+  // The color of the bar.
   const marked = async () => {
     await $.command.run(typed('board'))
     const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
     const names = await board.findAll({ type: 'Text', text: /^notes-web$/ })
     const words = await board.findAll({ type: 'Text', text: /^notes-web \(this session\)$/ })
-    const said = await board.findAll({ type: 'Text', text: /^(idle|just now)$/ })
-    const fills = (await board.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor !== undefined)
+    const boxes = await board.findAll({ type: 'Box' })
+    const times = await board.findAll({ type: 'Text', text: /^just now$/ })
     await board.unmount()
-    // The name and the word are one run of text, so they stay together when a narrow panel wraps them.
-    expect(names).toHaveLength(2)
+    // The name and the words are one run of text, so they stay together when a narrow panel wraps them.
     expect(names.filter(name => name.props.bold === true)).toHaveLength(1)
     expect(words).toHaveLength(1)
+    // Nothing is filled but the bar: one cell wide, with no text on it. The other row keeps the space, so they line up.
+    const fills = boxes.filter(box => box.props.backgroundColor !== undefined)
     expect(fills).toHaveLength(1)
-    // The time is on the fill too, so it takes the same readable color. The group above says that the session is idle.
-    const inked = words[0]?.props.color
-    expect(said.filter(word => word.props.color === inked).map(word => word.text)).toEqual(['just now'])
+    expect([fills[0]?.props.width, fills[0]?.text]).toEqual([1, ''])
+    expect(boxes.filter(box => box.props.width === 1 && box.text === '')).toHaveLength(2)
+    // The words on the row are the app's own colors, as on the other rows.
+    expect([...words, ...times].map(word => word.props.color)).toEqual([undefined, ...times.map(() => undefined)])
 
-    return { fill: fills[0]?.props.backgroundColor, ink: words[0]?.props.color }
+    return fills[0]?.props.backgroundColor
   }
-  // With no color set, the app's own text colors, so it works in light and dark mode.
-  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
-  // An icon alone brings no color with it.
+  // With no color set, a gray of the app's own, so it works in light and dark mode. An icon alone brings no color with it.
+  expect(await marked()).toBe('inactive')
   await $.command.run(typed('icon ★'))
-  expect(await marked()).toEqual({ fill: 'text', ink: 'inverseText' })
+  expect(await marked()).toBe('inactive')
 
-  // The exact color, with words on it that can be read, however light or dark it is.
-  for (const color of ['#f9e64f', '#2f6fd0', '#000000', '#ffffff', '#777777']) {
+  // The exact color, however light or dark it is.
+  for (const color of ['#f9e64f', '#2f6fd0', '#000000', '#ffffff']) {
     await $.command.run(typed(color))
-    const { fill, ink } = await marked()
-    expect(fill).toBe(color)
-    expect(contrast(color, ink as string)).toBeGreaterThanOrEqual(4.5)
+    expect(await marked()).toBe(color)
   }
+  // Also with icons hidden.
+  await $.command.run(typed('hide icon'))
+  expect(await marked()).toBe('#ffffff')
 })
 
 test('the board says what each session is working on, and nothing breaks when it can\'t', async ($, on) => {
@@ -1580,12 +1581,14 @@ test('in a narrow board, a status and its time move below the name together', as
 
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const boxes = await board.findAll({ type: 'Box' })
-  // One box holds both, and the line it is on may wrap, so the time isn't pushed past the end of the filled row.
+  // One box holds both, and the line it is on may wrap, so the time isn't pushed past the end of the row.
   expect(boxes.some(box => box.text === 'needs your permissionjust now' && box.props.flexGrow === 1)).toBe(true)
   expect(boxes.some(box => box.text === 'notes-web (this session)needs your permissionjust now' && box.props.flexWrap === 'wrap')).toBe(true)
   // The icon sits beside the name, on the first line, and not halfway down the row.
-  const row = boxes.find(box => box.props.backgroundColor !== undefined)
-  expect(row?.props.alignItems).toBe('flex-start')
+  expect(boxes.some(box => /^\S{1,2}$/u.test(box.text) && box.props.alignItems === 'flex-start')).toBe(true)
+  // The bar is as tall as the row, however many lines it takes.
+  const row = boxes.find(box => box.props.alignItems === 'stretch')
+  expect(row?.text).toContain('notes-web (this session)')
   // Space between the rows shows where each starts and ends.
   const group = boxes.find(box => box.text.startsWith('Needs you') && !box.text.includes('Sessions check in'))
   expect(group?.props.gap).toBe('sm')
@@ -3097,8 +3100,9 @@ test('an icon in a project with no color shows without turning on a color', asyn
   }
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // On the board this session's row is filled with the app's own text color, so what is on it takes the opposite one.
-  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBe('inverseText')
+  // On the board too, it is the app's own text color.
+  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBeUndefined()
+  expect(await board.find({ type: 'Text', text: '🚀' })).toBeDefined()
   expect(await board.find({ type: 'Text', text: '●' })).toBeUndefined()
   await board.unmount()
 
@@ -3631,7 +3635,7 @@ test('hide icon leaves nothing where each icon was, gives the name the color, ke
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   // No icon and no dot on any row, not even the gray one of a project with no color. The other project's name has its
-  // color, and this session's row is filled with its own.
+  // color, this session's too.
   expect(await board.find({ type: 'Text', text: /●|·|🚀|🐙|🐸/ })).toBeUndefined()
   expect((await board.find({ type: 'Text', text: /^payments-api$/ }))?.props.color).toBe('#c9661a')
   expect((await board.find({ type: 'Text', text: /^plain-icon$/ }))?.props.color).toBeUndefined()
