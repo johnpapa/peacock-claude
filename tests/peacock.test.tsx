@@ -1846,6 +1846,59 @@ test('a damaged favorite is passed over, and the others still work', async ($, o
   expect(store.get('favorites')).toEqual({ bad: '#123456', worse: { a: 1 }, junk: 'nope', good: '#123456' })
 })
 
+test('clear names everything it will forget, and clears a project that has only a pet or a backdrop', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  // The question names the pet and the backdrop too, and a no keeps them all.
+  for (const args of ['blue', 'icon ★', 'backdrop aurora bold', 'pet cat']) {
+    await $.command.run(typed(args))
+  }
+  const before = store.get(key)
+  const places = store.get('places')
+  saysYes = false
+  expect((await $.command.run(typed('clear'))).text).toBe('Nothing was cleared.')
+  expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its color, icon, backdrop and pet? It cannot be undone.')
+  expect(store.get(key)).toEqual(before)
+
+  // A yes forgets what it named. The places are shared by every project, so they stay.
+  saysYes = true
+  expect((await $.command.run(typed('clear'))).text).toMatch(/Everything you set for notes-web is forgotten/)
+  expect(store.has(key)).toBe(false)
+  expect(store.get('places')).toEqual(places)
+  expect(painted.at(-1)).toBeNull()
+
+  // Any one choice is enough to clear, and only that one is named.
+  const cases: [Record<string, unknown>, string][] = [
+    [{ color: '#2f6fd0' }, 'color'],
+    [{ glyph: '★' }, 'icon'],
+    [{ scene: 'aurora', strength: 'soft' }, 'backdrop'],
+    [{ strength: 'bold' }, 'backdrop'],
+    [{ pet: 'cat' }, 'pet'],
+    // The cat was once a scene, and that is still saved beside the pet it became: it is no backdrop.
+    [{ scene: 'cat', strength: 'soft', pet: 'cat', petStrength: 'soft' }, 'pet'],
+  ]
+
+  for (const [saved, named] of cases) {
+    store.set(key, saved)
+    await $.command.run(typed('clear'))
+    expect(asks.at(-1)).toBe(`Forget everything you set for notes-web: its ${named}? It cannot be undone.`)
+    expect(store.has(key)).toBe(false)
+  }
+
+  // With nothing set, nothing is asked.
+  const asked = asks.length
+  expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+  expect(asks.length).toBe(asked)
+
+  // With automatic colors on, the question says what the project goes back to.
+  store.set('auto', true)
+  store.set(key, { pet: 'cat' })
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its pet? Its color and icon will be the automatic ones. It cannot be undone.')
+})
+
 test('clear deletes nothing when another session changed the project while the question was open', async ($, on) => {
   const store = engine(on)
   const key = 'look:/work/notes-web'
@@ -1859,9 +1912,30 @@ test('clear deletes nothing when another session changed the project while the q
     whileAsked = () => {}
   }
   expect(store.get(key)).toEqual({ color: COLORS.blue, pet: 'dog' })
-  // Asked again, with nothing changed meanwhile, it clears.
+  // Asked again, it names the pet too.
   expect((await $.command.run(typed('clear'))).text).toMatch(/is forgotten/)
+  expect(asks.at(-1)).toContain('its color and pet?')
   expect(store.has(key)).toBe(false)
+
+  // Clear all names them too.
+  await $.command.run(typed('clear all'))
+  expect(asks.at(-1)).toMatch(/every color, icon, backdrop and pet/)
+})
+
+test('a backdrop turned on in a project with no color says it needs one', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const needs = /shows? once this project has a color, such as \/peacock green/
+  expect((await $.command.run(typed('backdrop aurora'))).text).toMatch(needs)
+  expect((await $.command.run(typed('backdrop'))).text).toMatch(needs)
+  expect((await $.command.run(typed('show backdrop'))).text).toMatch(needs)
+  // A pet shows without a color, and hiding needs none.
+  expect((await $.command.run(typed('show pet'))).text).not.toMatch(needs)
+  expect((await $.command.run(typed('hide backdrop'))).text).not.toMatch(needs)
+
+  await $.command.run(typed('blue'))
+  expect((await $.command.run(typed('backdrop aurora'))).text).not.toMatch(needs)
+  expect((await $.command.run(typed('show backdrop'))).text).not.toMatch(needs)
 })
 
 test('a change that could not be saved does not stop the next one', async ($, on) => {
@@ -1878,6 +1952,60 @@ test('a change that could not be saved does not stop the next one', async ($, on
 
   expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
   expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green })
+})
+
+test('an icon in a project with no color shows without turning on a color', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  painted.length = 0
+  const said = (await $.command.run(typed('icon 🚀'))).text ?? ''
+  expect(said).toMatch(/now shows 🚀\. It has no color yet/)
+  expect(said).toMatch(/Color: none set for this project · Icon: 🚀/)
+  expect(store.get('look:/work/notes-web')).toEqual({ glyph: '🚀' })
+  // The app's theme is never touched.
+  expect(painted.every(one => one === null)).toBe(true)
+
+  // The band and the marker show the icon and the name, with no color, no dot and no hex value.
+  await $.command.run(typed('show beside outline messages'))
+  const BESIDE = { plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 40, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } } as never
+  for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, BESIDE]) {
+    const ui = await $.ui.mount(place)
+    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /●|#[0-9a-f]{6}/ })).toBeUndefined()
+    for (const one of [...(await ui.findAll({ type: 'Text' })), ...(await ui.findAll({ type: 'Box' }))]) {
+      expect(one.props.color).toBeUndefined()
+      expect(one.props.borderColor).toBeUndefined()
+    }
+    await ui.unmount()
+  }
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBeUndefined()
+  expect(await board.find({ type: 'Text', text: '🚀' })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: '●' })).toBeUndefined()
+  await board.unmount()
+
+  // A color the person picks is what brings color, and the icon stays.
+  await $.command.run(typed('blue'))
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.blue)
+  await band.unmount()
+
+  // With automatic colors on, the project has its automatic color beside the chosen icon.
+  store.set('look:/work/notes-web', { glyph: '★' })
+  expect((await $.command.run(typed('auto on'))).text).toMatch(/Color: \w+ \(#[0-9a-f]{6}\) · Icon: ★/)
+})
+
+test('an icon that matches the automatic one still shows in every open session', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  // Another session picks the very icon this project would get by itself.
+  store.set('look:/work/notes-web', { glyph: autoLook('/work/notes-web').glyph })
+  await tick()
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  await band.unmount()
 })
 
 test('what was set and cleared while a copy has a damaged file stays cleared once the file is repaired', async ($, on) => {
@@ -1927,4 +2055,17 @@ test('a scene picked at the same moment as a strength keeps the strength', async
   await $.session.start(start)
   await Promise.all([$.command.run(typed('backdrop strength bold')), claudeRuns($, 'backdrop bubbles')])
   expect(store.get('look:/work/notes-web')).toEqual({ scene: 'bubbles', strength: 'bold' })
+})
+
+test('the reason a backdrop is not drawn follows the color as it is now', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('backdrop aurora'))
+  expect((await $.command.run(typed('backdrop strength bold'))).text).toMatch(/now bold\. It shows once this project has a color/)
+  expect((await $.command.run(typed('status'))).text).toContain('Backdrop: aurora, bold (shows once the project has a color)')
+  // Another session sets a color, then clears it, and this one hasn't checked in since.
+  store.set('look:/work/notes-web', { color: COLORS.blue })
+  expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/once (this|the) project has a color/)
+  store.set('look:/work/notes-web', { scene: 'bubbles' })
+  expect((await $.command.run(typed('show backdrop'))).text).toMatch(/It shows once this project has a color/)
 })
