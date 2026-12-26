@@ -10,9 +10,9 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
-- In a project with no color, replies and the status open with a bold line that says some changes won't show until you set one, and how. It used to say so only for the backdrop, so `/peacock show messages` looked as if it did nothing. The line goes away once the project has a color. ([#143](https://github.com/johnpapa/peacock-claude/issues/143))
 - The `aurora` backdrop looks the same and takes much less work to draw in the desktop app while anything else in the window changes, such as a reply streaming in. ([#130](https://github.com/johnpapa/peacock-claude/issues/130))
 - `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- In a project with no color, replies and the status open with a bold line that says some changes won't show until you set one, and how. It used to say so only for the backdrop, so `/peacock show messages` looked as if it did nothing. The line goes away once the project has a color. ([#143](https://github.com/johnpapa/peacock-claude/issues/143))
 
 ### Fixed
 
