@@ -30,6 +30,10 @@ let whileAsked: () => void = () => {}
 let refusesSaves = false
 // Every line the mod wrote to the chat.
 const logs: string[] = []
+// Every toast the mod showed.
+const toasts: string[] = []
+// While set, a question's dialog stays open: nobody has answered it in its own session yet.
+let dialog: Promise<void> | undefined
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
 let period: () => void = () => {}
 const tick = async (): Promise<void> => {
@@ -93,7 +97,8 @@ const engine = (on: TestOn) => {
   on('session.surfaces', () => ({ value: ['desktop'] }))
   on('clock.now', () => ({ value: clock }))
   // The person's answer to an "are you sure?" question: the first option is yes.
-  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+  on('tool.call', { tool: 'AskUserQuestion' }, async (_, e) => {
+    await dialog
     const asked = (e as unknown as { questions: { question: string; options: { label: string }[] }[] }).questions
     asks.push(asked[0]!.question)
     whileAsked()
@@ -101,7 +106,17 @@ const engine = (on: TestOn) => {
     return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
   })
   // A period ends, and the mod's timer runs, only when the test says so.
-  on('clock.every', () => new Promise(resolve => { period = () => resolve({ value: undefined } as never) }))
+  // Every timer waits for the same period: the check-in's, and the bubble test's once it is on.
+  const waiting: (() => void)[] = []
+  period = () => waiting.splice(0).forEach(end => end())
+  on('clock.every', () => new Promise(resolve => { waiting.push(() => resolve({ value: undefined } as never)) }))
+  toasts.length = 0
+  dialog = undefined
+  on('ui.toast', (_, e) => {
+    toasts.push((e as { text: string }).text)
+
+    return { value: undefined } as never
+  })
   on('theme.set', (_, e) => {
     painted.push(e)
 
@@ -2755,4 +2770,167 @@ test('the board opened first in a session that moved lists it under its project'
   await $.command.run(typed('board'))
   expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
   expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
+})
+
+// ---- TEST ONLY: the pet's bubble. ----
+const BUBBLE = <S extends 'desktop' | 'terminal' = 'desktop'>(floatColumns = 60, floatRows = 14, surface: S = 'desktop' as S) =>
+  ({ plugin: 'peacock', component: 'BesidePrompt' as const, surface, props: { maxColumns: 20, floatRows, floatColumns, isWorking: false, view: {} as never } })
+const other = { id: 'toolu_9', from: 's-2', name: 'web', color: COLORS.blue, question: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'], canAnswer: true, at: 1_000_000 }
+const bubbleKeys = (store: Map<string, unknown>) => [...store.keys()].filter(key => key.startsWith('bubble:')).sort()
+
+test('the bubble test is off until asked for, and a made-up question draws, takes a press and goes', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  // Off: a question from another session in the store is not shown, and asking saves nothing.
+  store.set('bubble:ask:s-2', other)
+  store.set('session:s-2', { id: 's-2', at: clock, name: 'web', color: COLORS.blue, glyph: '●', root: '/w', status: 'waiting' })
+  await tick()
+  let ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+  store.delete('bubble:ask:s-2')
+
+  expect((await $.command.run(typed('bubble on'))).text).toMatch(/bubble test is on/)
+  expect((await $.command.run(typed('bubble demo'))).text).toMatch(/made-up question/)
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const both = await $.ui.mount(BUBBLE(60, 14, surface))
+    expect(await both.find({ type: 'Client', key: 'peacock-bubble' })).toBeDefined()
+    expect(await both.find({ in: 'peacock-bubble', text: /mobile needs your input/ })).toBeDefined()
+    expect(await both.find({ in: 'peacock-bubble', text: /▸ iPhone 16/ })).toBeDefined()
+    await both.unmount()
+  }
+  // Too narrow, or too little room above the prompt: no bubble, and the spot still draws.
+  for (const [columns, rows] of [[20, 14], [60, 5], [0, 0]] as const) {
+    ui = await $.ui.mount(BUBBLE(columns, rows))
+    expect(await ui.find({ type: 'Client' })).toBeUndefined()
+    await ui.unmount()
+  }
+  // The narrowest it draws at: every line fits the width it was given.
+  ui = await $.ui.mount(BUBBLE(22, 14))
+  const narrow = (await ui.find({ type: 'Client' }))?.props.props as { width: number; lines: string[] }
+  expect(narrow.width).toBe(18)
+  expect(narrow.lines.every(line => line.length <= 18)).toBe(true)
+  await ui.unmount()
+
+  // A press on the question's own line does nothing. One on the second option picks it.
+  ui = await $.ui.mount(BUBBLE())
+  const drawn = (await ui.find({ type: 'Client' }))?.props.props as { lines: string[] }
+  await ui.pointer({ type: 'down', x: 3, y: 1, button: 'left' })
+  await ui.pointer({ type: 'up', x: 3, y: 1, button: 'left' })
+  expect(toasts).toEqual([])
+  await ui.pointer({ type: 'up', x: 3, y: 1 + drawn.lines.length + 1, button: 'left' })
+  expect(toasts).toEqual(['Test bubble: you picked iPad Air'])
+  await ui.unmount()
+  ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+  // A made-up question saved nothing.
+  expect(bubbleKeys(store)).toEqual(['bubble:on'])
+})
+
+test('the bubble shows another session\'s question, and a press saves the answer for it', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('bubble on'))
+  store.set('bubble:ask:s-2', other)
+  // Its session stopped checking in: the question was left by a crash and is not shown.
+  await tick()
+  let ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+  // Damaged, and this session's own: neither shows.
+  store.set('bubble:ask:s-3', { id: 5, question: ['x'] })
+  store.set('bubble:ask:s-1', { ...other, from: 's-1' })
+  store.set('session:s-2', { id: 's-2', at: clock, name: 'web', color: COLORS.blue, glyph: '●', root: '/w', status: 'waiting' })
+  await tick()
+  ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ in: 'peacock-bubble', text: /web needs your input/ })).toBeDefined()
+  expect(await ui.find({ in: 'peacock-bubble', text: /Which simulator should I use\?/ })).toBeDefined()
+  // An answer that is not one of the options, as from a changed page, saves nothing.
+  await ui.post({ bubble: 'pick', id: 'toolu_9', from: 's-2', label: 'rm -rf' })
+  await ui.post({ bubble: 'pick', id: 'toolu_other', from: 's-2', label: 'iPad Air' })
+  expect(store.has('bubble:answer:s-2')).toBe(false)
+  await ui.pointer({ type: 'up', x: 1, y: 2, button: 'left' })
+  expect(store.get('bubble:answer:s-2')).toEqual({ id: 'toolu_9', label: 'iPhone 16' })
+  expect(toasts.at(-1)).toBe('Answered web: iPhone 16')
+  await ui.unmount()
+  ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+
+  // A question that takes more than one pick shows its options as plain text, and a press on one does nothing.
+  store.set('bubble:ask:s-2', { ...other, id: 'toolu_10', canAnswer: false })
+  store.delete('bubble:answer:s-2')
+  await tick()
+  ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ in: 'peacock-bubble', text: /▸/ })).toBeUndefined()
+  expect((await ui.find({ in: 'peacock-bubble', type: 'Text', text: /iPad Air/ }))?.props.dimColor).toBe(true)
+  await ui.pointer({ type: 'up', x: 1, y: 2, button: 'left' })
+  expect(store.has('bubble:answer:s-2')).toBe(false)
+  // Later hides it here and answers nothing.
+  await ui.pointer({ type: 'up', x: 1, y: 4, button: 'left' })
+  expect(store.has('bubble:answer:s-2')).toBe(false)
+  await ui.unmount()
+  ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+
+  // Off deletes every question and answer the test saved.
+  store.set('bubble:answer:s-4', { id: 'x', label: 'y' })
+  expect((await $.command.run(typed('bubble off'))).text).toMatch(/everything it saved is deleted/)
+  expect(bubbleKeys(store)).toEqual([])
+})
+
+test('a question waiting in this session is shared while it waits, and another session\'s answer ends the wait', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  const questions = [{ question: 'Which simulator should I use?', header: 'Simulator', multiSelect: false, options: [{ label: 'iPhone 16', description: '' }, { label: 'iPad Air', description: '' }] }]
+  const ask = () => $.tool.call({ tool: 'AskUserQuestion', questions, tool_use_id: 'toolu_1' } as never) as Promise<{ result?: { answers: Record<string, string> } }>
+  let open: () => void = () => {}
+
+  // Off: nothing about the question is saved.
+  dialog = new Promise(resolve => { open = resolve })
+  let asked = ask()
+  await tick()
+  expect(bubbleKeys(store)).toEqual([])
+  open()
+  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
+
+  await $.command.run(typed('bubble on'))
+  // Answered in its own session: saved while it waits, deleted after.
+  dialog = new Promise(resolve => { open = resolve })
+  asked = ask()
+  await tick()
+  expect(store.get('bubble:ask:s-1')).toMatchObject({ id: 'toolu_1', from: 's-1', name: 'notes-web', color: COLORS.green, question: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'], canAnswer: true })
+  open()
+  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
+  expect(bubbleKeys(store)).toEqual(['bubble:on'])
+
+  // Answered from another session while the dialog is open. First an answer for another ask and one that is no option.
+  dialog = new Promise(() => {})
+  asked = ask()
+  await tick()
+  store.set('bubble:answer:s-1', { id: 'toolu_0', label: 'iPad Air' })
+  await tick()
+  store.set('bubble:answer:s-1', { id: 'toolu_1', label: 'Something else' })
+  await tick()
+  expect(store.has('bubble:ask:s-1')).toBe(true)
+  store.set('bubble:answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
+  await tick()
+  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPad Air' })
+  expect(bubbleKeys(store)).toEqual(['bubble:on'])
+  expect(toasts.at(-1)).toBe('Answered from another session: iPad Air')
+
+  // The mod's own "are you sure?" is never shared, so no other session can answer it.
+  dialog = undefined
+  await $.command.run(typed('favorite save work'))
+  let shared = false
+  whileAsked = () => { shared ||= bubbleKeys(store).length > 1 }
+  await $.command.run(typed('clear all'))
+  whileAsked = () => {}
+  expect(asks.length).toBeGreaterThan(0)
+  expect(shared).toBe(false)
 })

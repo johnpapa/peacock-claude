@@ -1,12 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Look, Row, Status } from '../types'
+import type { Ask, Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { makeColors } from './make-colors.js'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
+import type { BubbleProps } from './bubble'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
@@ -128,6 +129,115 @@ const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'id
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
+
+// ---- TEST ONLY, not the feature: the pet's bubble. It answers three questions in the desktop app: does a bubble
+// draw beside the prompt, move and hear a press; can it show another session's question and answer it; and does it
+// hold in a narrow window. Off until /peacock bubble on. Everything it saves starts with "bubble:" and is deleted
+// when the question is answered and at /peacock bubble off.
+const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-1' })
+const BUBBLE_ON = 'bubble:on'
+const BUBBLE_MS = 2_000
+// The widest the bubble gets, and the narrowest it is still worth reading at, in character cells.
+const BUBBLE_WIDE = 36
+const BUBBLE_NARROW = 18
+// Asks the person set aside with Later, or already answered from here. Gone when the session ends.
+const later = new Set<string>()
+// A made-up ask, so the bubble can be tried with one session open.
+let demo: Ask | undefined
+// The timer that looks for other sessions' asks, once it runs.
+let stopWatch: { cancel: () => void } | undefined
+
+const isBubbleOn = async ($: EngineInterface): Promise<boolean> => (await $.store.get(BUBBLE_ON).catch(() => undefined)) === true
+
+const isOpenAsk = (value: unknown): value is Ask => {
+  const ask = value as Ask
+
+  return typeof value === 'object' && value !== null && typeof ask.id === 'string' && typeof ask.from === 'string' && typeof ask.name === 'string' && typeof ask.question === 'string' && typeof ask.at === 'number' && typeof ask.canAnswer === 'boolean' && Array.isArray(ask.options) && ask.options.every(one => typeof one === 'string')
+}
+
+// The question in lines of the bubble's width, three at most, the last ending in an ellipsis when there was more.
+export function wrapLines(text: string, width: number, most = 3): string[] {
+  const lines: string[] = []
+  // Line breaks and runs of blanks become one blank. A word longer than a line is cut into pieces.
+  const words = text.replace(/\s+/g, ' ').trim().split(' ').flatMap(word => word.match(new RegExp(`.{1,${Math.max(1, width)}}`, 'gu')) ?? [])
+
+  for (const word of words) {
+    const last = lines[lines.length - 1]
+
+    if (last !== undefined && `${last} ${word}`.length <= width) {
+      lines[lines.length - 1] = `${last} ${word}`
+    } else {
+      lines.push(word)
+    }
+  }
+  if (lines.length > most) {
+    const kept = lines.slice(0, most)
+
+    kept[most - 1] = `${kept[most - 1]!.slice(0, Math.max(0, width - 1))}…`
+
+    return kept
+  }
+
+  return lines
+}
+
+// Reads every other session's open question from the store, and draws again when what is on show changed.
+async function watchAsks($: EngineInterface): Promise<void> {
+  const found: Ask[] = []
+
+  if (await isBubbleOn($)) {
+    const now = await $.clock.now()
+
+    for (const key of await $.store.keys()) {
+      if (!key.startsWith('bubble:ask:')) {
+        continue
+      }
+      const ask = await $.store.get(key)
+
+      // One this session asked is its own dialog. One whose session stopped checking in was left by a crash.
+      if (!isOpenAsk(ask) || ask.from === sessionId || later.has(ask.id)) {
+        continue
+      }
+      const row = await $.store.get(`session:${ask.from}`)
+
+      if (isRow(row) && Math.abs(now - row.at) <= STALE_MS) {
+        found.push(ask)
+      }
+    }
+  }
+  if (demo !== undefined) {
+    found.push(demo)
+  }
+  found.sort((a, b) => a.at - b.at)
+
+  if (JSON.stringify(await read($, asks)) !== JSON.stringify(found)) {
+    await update($, asks, () => found)
+  }
+}
+
+// Starts looking, once, in a session where the test is on.
+async function startWatch($: EngineInterface): Promise<void> {
+  if (stopWatch === undefined && (await isBubbleOn($))) {
+    stopWatch = $.clock.every(BUBBLE_MS, () => void watchAsks($).catch(() => undefined))
+    await watchAsks($)
+  }
+}
+
+// Turns the test off and deletes everything it saved, questions included.
+async function endBubble($: EngineInterface): Promise<void> {
+  stopWatch?.cancel()
+  stopWatch = undefined
+  demo = undefined
+  later.clear()
+
+  for (const key of await $.store.keys()) {
+    if (key.startsWith('bubble:')) {
+      await $.store.delete(key)
+    }
+  }
+  await update($, asks, () => [])
+}
+// ---- End of the test's own part. ----
 
 // How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
@@ -772,6 +882,31 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
   }
 
+  // TEST ONLY: the pet's bubble.
+  if (verb === 'bubble') {
+    const word = value.trim().toLowerCase()
+
+    if (word === 'on') {
+      await $.store.set(BUBBLE_ON, true)
+      await startWatch($)
+
+      return { text: 'The bubble test is on, on this computer. While another session asks a question, its text and options are saved here so this session can show them; they are deleted when it is answered. /peacock bubble off turns the test off and deletes what is left.' }
+    }
+    if (word === 'off') {
+      await endBubble($)
+
+      return { text: 'The bubble test is off, and everything it saved is deleted.' }
+    }
+    if (word === 'demo') {
+      demo = { id: `demo-${await $.clock.now()}`, from: 'demo', name: 'mobile', color: COLORS.purple, question: 'Which simulator should I use for the screenshots?', options: ['iPhone 16', 'iPad Air'], canAnswer: true, at: await $.clock.now() }
+      await watchAsks($)
+
+      return { text: 'A made-up question from a project called mobile is in the bubble, above the message box on the right. Press an option, or Later.' }
+    }
+
+    return { text: 'Test only. /peacock bubble on, /peacock bubble off, or /peacock bubble demo.' }
+  }
+
   if (verb === 'pick') {
     const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
 
@@ -1176,7 +1311,12 @@ export const register: Register = on => {
     const startedAt = await $.clock.now()
     await update($, status, was => ({ ...was, since: was.since ?? startedAt }))
     await apply($)
-    $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
+    $.clock.every(BEAT_MS, () => {
+      void sync($).catch(error => $.ui.log(String(error)))
+      // TEST ONLY: a session open before the bubble test was turned on starts looking at its next check-in.
+      void startWatch($).catch(() => undefined)
+    })
+    await startWatch($).catch(() => undefined)
 
     return next(e)
   })
@@ -1269,6 +1409,100 @@ export const register: Register = on => {
 
     return turn
   }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
+
+  // TEST ONLY: while the model's question waits in this session, its text and options are in the store for the other
+  // sessions' bubbles, and an answer one of them saves there ends the wait. Only a question the model asked: never the
+  // mod's own "are you sure?", and never a permission prompt, which is no question.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    if (sessionId === '' || next.origin.plugin !== 'engine' || !(await isBubbleOn($))) {
+      return next(e)
+    }
+    type Asked = { question?: unknown; options?: { label?: unknown }[]; multiSelect?: unknown; kind?: unknown }
+    const questions = (e as unknown as { questions?: Asked[] }).questions
+    const first = Array.isArray(questions) ? questions[0] : undefined
+
+    if (first === undefined || typeof first.question !== 'string') {
+      return next(e)
+    }
+    const question = first.question
+    const options = (Array.isArray(first.options) ? first.options : []).map(one => one?.label).filter((label): label is string => typeof label === 'string')
+    // One question with one pick is all a press can answer. Anything else shows, and is answered in its own session.
+    const canAnswer = questions!.length === 1 && first.multiSelect !== true && (first.kind === undefined || first.kind === 'choice') && options.length > 0
+    const at = await $.clock.now()
+    const id = e.tool_use_id ?? `ask-${at}`
+    const askKey = `bubble:ask:${sessionId}`
+    const answerKey = `bubble:answer:${sessionId}`
+    const current = await read($, look)
+    const ask: Ask = { id, from: sessionId, name: current?.name ?? 'A session', ...(current === null || current.isPlain ? {} : { color: current.color }), question, options, canAnswer, at }
+    let timer: { cancel: () => void } | undefined
+
+    try {
+      await $.store.delete(answerKey)
+      await $.store.set(askKey, ask)
+      const asked = next(e)
+      // Once another session has answered, the dialog is ended and its own result no longer counts.
+      asked.catch(() => undefined)
+      const elsewhere = new Promise<string>(resolve => {
+        timer = $.clock.every(1_000, () => {
+          void $.store
+            .get(answerKey)
+            .then(answer => {
+              const given = answer as { id?: unknown; label?: unknown } | undefined
+
+              // Only one of the options as asked, for this ask: nothing else typed into the store answers it.
+              if (canAnswer && given?.id === id && typeof given.label === 'string' && options.includes(given.label)) {
+                resolve(given.label)
+              }
+            })
+            .catch(() => undefined)
+        })
+      })
+      const won = await Promise.race([asked.then(result => ({ result })), elsewhere.then(label => ({ label }))])
+
+      if ('result' in won) {
+        return won.result
+      }
+      $.ui.toast(`Answered from another session: ${won.label}`)
+
+      return { result: { questions, answers: { [question]: won.label } } } as never
+    } finally {
+      timer?.cancel()
+      await $.store.delete(askKey).catch(() => undefined)
+      await $.store.delete(answerKey).catch(() => undefined)
+    }
+  })
+
+  // TEST ONLY: a press in the bubble. An option saves the answer for the session that asked; Later hides it here.
+  on('ui.message', async ($, e, next) => {
+    const data = e.data as { bubble?: unknown; id?: unknown; from?: unknown; label?: unknown } | null
+
+    if (!e.module.endsWith('bubble.tsx') || typeof data !== 'object' || data === null || typeof data.id !== 'string') {
+      return next(e)
+    }
+    const shown = (await read($, asks)).find(ask => ask.id === data.id)
+
+    // A press that arrives after the bubble moved on answers nothing.
+    if (shown === undefined) {
+      return {}
+    }
+    if (data.bubble === 'pick' && typeof data.label === 'string' && shown.canAnswer && shown.options.includes(data.label)) {
+      if (shown.from === 'demo') {
+        $.ui.toast(`Test bubble: you picked ${data.label}`)
+      } else {
+        await $.store.set(`bubble:answer:${shown.from}`, { id: shown.id, label: data.label })
+        $.ui.toast(`Answered ${shown.name}: ${data.label}`)
+      }
+    } else if (data.bubble !== 'later') {
+      return {}
+    }
+    if (shown.from === 'demo') {
+      demo = undefined
+    }
+    later.add(shown.id)
+    await watchAsks($)
+
+    return {}
+  })
 
   // The backdrop's scene and the pet, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
@@ -1453,10 +1687,11 @@ export const register: Register = on => {
         $.clock.after(300, () => void settle($, 3).catch(() => undefined))
       }
     }
+    const marker = await (async () => {
     const current = await read($, look)
 
     if (current === null || (current.isPlain && !current.hasIcon) || !(await readPlaces($)).includes('beside')) {
-      return next(e)
+      return undefined
     }
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
@@ -1468,7 +1703,7 @@ export const register: Register = on => {
     const withName = iconColumns + 1 + current.name.length
 
     if (e.props.maxColumns < iconColumns) {
-      return next(e)
+      return undefined
     }
 
     return (
@@ -1476,6 +1711,36 @@ export const register: Register = on => {
         {icon}
         {e.props.maxColumns >= withName ? <Text color={color}>{current.name}</Text> : null}
       </Box>
+    )
+    })()
+    // TEST ONLY: the bubble floats from this spot, above the prompt, at the right edge of the chat.
+    const first = (await read($, asks))[0]
+    const table = $.ui.resolve(e)
+    const Frame = table.Box
+    // The phone and VS Code have no such region, and don't draw this spot.
+    const Client = 'Client' in table ? table.Client : undefined
+    const width = Math.min(BUBBLE_WIDE, e.props.floatColumns - 4)
+
+    if (first === undefined || Client === undefined || width < BUBBLE_NARROW) {
+      return marker ?? next(e)
+    }
+    const lines = wrapLines(first.question, width)
+    const height = 2 + lines.length + first.options.length
+
+    // Too little room above the prompt: no bubble is better than one cut in half.
+    if (e.props.floatRows < height + 2) {
+      return marker ?? next(e)
+    }
+    const waited = elapsedText(first.at, await read($, checkedAt))
+    const props: BubbleProps = { id: first.id, from: first.from, name: first.name, ...(first.color === undefined ? {} : { color: first.color }), ...(waited === undefined || waited === 'just now' ? {} : { waited }), lines, options: first.options, canAnswer: first.canAnswer, width }
+
+    return (
+      <Frame>
+        {marker ?? null}
+        <Frame position="absolute" anchor="above" right={0} borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} backgroundColor="userMessageBackground" paddingX={1}>
+          <Client key="peacock-bubble" module="./bubble.tsx" props={props} width={width} height={height} />
+        </Frame>
+      </Frame>
     )
   })
 
