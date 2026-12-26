@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isPlace, nameOf, nearest, own, parseColor, parseGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -124,6 +124,13 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
 ]
+
+// A command that is also a place's name works in the plural too: /peacock icons ★ is /peacock icon ★.
+function commandOf(typed: string): string {
+  const place = placeOf(typed)
+
+  return place !== undefined && own(NEXT, place) ? place : typed
+}
 
 const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
 
@@ -1028,7 +1035,8 @@ const whichColor = (words: string[]): string | undefined => {
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
   // A bare color works too: /peacock blue is /peacock color blue.
-  const [verb = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
+  const [first = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
+  const verb = commandOf(first)
   const value = rest.join(' ')
   // Asked afresh, not remembered: the desktop app starts a session in a temporary folder and moves it to the project.
   const current = await resolveLook($)
@@ -1198,14 +1206,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     }
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
-    const unknown = isAll ? [] : rest.filter(word => !isPlace(word.toLowerCase()))
+    const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
     if (unknown.length > 0) {
       const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
 
       return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
-    const named = isAll ? (Object.keys(PLACES) as Place[]) : rest.map(word => word.toLowerCase()).filter(isPlace)
+    const named = isAll ? (Object.keys(PLACES) as Place[]) : [...new Set(rest.map(placeOf).filter(place => place !== undefined))]
     await editPlaces($, now => (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? now.includes(place) || named.includes(place) : now.includes(place) && !named.includes(place))))
     await apply($)
     // Nudges are drawn from what each session saves about itself, so asking for them by name turns that on, and says so.
@@ -1584,6 +1592,11 @@ export const register: Register = on => {
       return theirs
     }
     const words = (said[2] ?? '').split(/\s+/)
+
+    // What follows a finished command is offered in the plural too. A word still being typed is left as it is.
+    if (words.length > 1) {
+      words[0] = commandOf(words[0]!)
+    }
     const part = (words.at(-1) ?? '').toLowerCase()
     const starts = (names: readonly string[]): string[] => names.filter(name => name.startsWith(part) && name !== part)
     const mine =

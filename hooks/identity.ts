@@ -211,6 +211,13 @@ export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon']
 
 export const isPlace = (word: string): word is Place => own(PLACES, word)
 
+/** The place a typed word names, in the singular or the plural and in any capitals: icon and icons, message and messages. */
+export function placeOf(typed: string): Place | undefined {
+  const word = typed.toLowerCase()
+
+  return [word, `${word}s`, word.replace(/s$/, '')].find(isPlace)
+}
+
 /** How many single-letter edits turn one word into the other. */
 const editsBetween = (a: string, b: string): number => {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
