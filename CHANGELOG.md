@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- The board and the band show how long each session has been working, idle or waiting on you. The time starts over when the status changes. On the board, the sessions that need you are sorted with the longest wait at the top, and working is now blue in both places. Thanks to [Neo95Cola on X](https://x.com/Neo95Cola) for the idea. ([#123](https://github.com/johnpapa/peacock-claude/issues/123))
+
 ### Docs
 
 - The pull request checklist asks for screenshots or a recording of any UI change, in the pull request itself. ([#133](https://github.com/johnpapa/peacock-claude/issues/133))

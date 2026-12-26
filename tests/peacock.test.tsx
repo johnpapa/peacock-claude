@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, contrast, inReply, isPlace, parseColor } from '../hooks/identity'
+import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, parseColor } from '../hooks/identity'
 import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -22,6 +22,8 @@ const painted: unknown[] = []
 // What the person answers when the mod asks before deleting, and every question it asked.
 let saysYes = true
 const asks: string[] = []
+// What time it is for the mod.
+let clock = 1_000_000
 // Every line the mod wrote to the chat.
 const logs: string[] = []
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
@@ -57,6 +59,7 @@ let disk: (path: string) => string | undefined = () => undefined
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
+  clock = 1_000_000
   manifest = '{"name":"peacock","version":"9.8.7"}'
   disk = () => undefined
   on('fs.read', (_, e) => {
@@ -80,7 +83,7 @@ const engine = (on: TestOn) => {
   on('session.repo', () => ({ value: { root: '/work/notes-web', remote: null, internal: false, name: null } }))
   on('session.cwd', () => ({ value: '/work/notes-web/src' }))
   on('session.surfaces', () => ({ value: ['desktop'] }))
-  on('clock.now', () => ({ value: 1_000_000 }))
+  on('clock.now', () => ({ value: clock }))
   // The person's answer to an "are you sure?" question: the first option is yes.
   on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
     const asked = (e as unknown as { questions: { question: string; options: { label: string }[] }[] }).questions
@@ -1097,6 +1100,149 @@ test('/peacock auto gives every project a look without asking, and is off to beg
   await $.command.run(typed('teal'))
   expect((await $.command.run(typed('auto off'))).text).toMatch(/Color: teal/)
   expect(painted.at(-1)).not.toBeNull()
+})
+
+test('a time shows one unit, rounded down', () => {
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const lasted = (ms: number) => elapsedText(5_000, 5_000 + ms)
+
+  expect(lasted(0)).toBe('just now')
+  expect(lasted(MIN - 1)).toBe('just now')
+  expect(lasted(MIN)).toBe('1m')
+  expect(lasted(HOUR - 1)).toBe('59m')
+  expect(lasted(HOUR + 20 * MIN)).toBe('1h')
+  expect(lasted(3 * HOUR + 58 * MIN)).toBe('3h')
+  expect(lasted(24 * HOUR - 1)).toBe('23h')
+  expect(lasted(24 * HOUR)).toBe('1d')
+  expect(lasted(50 * HOUR)).toBe('2d')
+  // A clock set back never shows a time below zero, and a line with no start shows no time.
+  expect(lasted(-HOUR)).toBe('just now')
+  expect(elapsedText(undefined, 5_000)).toBeUndefined()
+})
+
+test('the band shows how long the status has lasted, and starts over when it changes', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    clock = 1_000_000
+    await $.session.state({ status: 'busy' })
+    await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+    const ui = await $.ui.mount({ ...BAND, surface })
+    const text = async (match: RegExp) => ui.find({ type: 'Text', text: match })
+    expect((await text(/^just now$/))?.props.color).toBe('warning')
+
+    // The same status reported again, even for another reason, doesn't start the time over.
+    clock += 20 * 60_000
+    await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+    expect((await text(/^20m$/))?.props.color).toBe('warning')
+    expect(store.get('session:s-1')).toMatchObject({ status: 'waiting', since: 1_000_000 })
+
+    // A new status does, and working is blue.
+    await $.session.state({ status: 'busy' })
+    expect(await text(/^20m$/)).toBeUndefined()
+    expect((await text(/^just now$/))?.props.color).toBe('#3b82f6')
+    expect((await text(/^working$/))?.props.color).toBe('#3b82f6')
+    expect(store.get('session:s-1')).toMatchObject({ status: 'busy', since: clock })
+
+    await $.session.state({ status: 'idle' })
+    expect((await text(/^just now$/))?.props.dimColor).toBe(true)
+    await ui.unmount()
+  }
+})
+
+test('the times keep counting at the 15-second check while nothing else changes', async ($, on) => {
+  engine(on).set('auto', true)
+  let writes = 0
+  on('state.set', { plugin: 'peacock', key: 'now' }, (_, e, next) => {
+    writes += 1
+
+    return next(e)
+  })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^just now$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^just now$/ })).toBeDefined()
+
+  clock += 3 * 60_000
+  await tick()
+  expect(await band.find({ type: 'Text', text: /^3m$/ })).toBeDefined()
+  expect(await board.find({ type: 'Text', text: /^3m$/ })).toBeDefined()
+
+  // A check-in that changes no time on show has nothing to draw again.
+  const before = writes
+  expect(before).toBeGreaterThan(0)
+  clock += 15_000
+  await tick()
+  expect(writes).toBe(before)
+  expect(await band.find({ type: 'Text', text: /^3m$/ })).toBeDefined()
+  await band.unmount()
+  await board.unmount()
+})
+
+test('the board puts the longest wait first, then working, then idle, each with its time', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  clock = 100_000_000
+  const ago = (minutes: number) => clock - minutes * 60_000
+  const other = (id: string, name: string, more: object) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', at: clock, ...more })
+  // By name alone these would come out in another order.
+  other('s-2', 'a-short', { status: 'waiting', waitingFor: 'input needed', since: ago(2) })
+  other('s-3', 'b-long', { status: 'waiting', waitingFor: 'input needed', since: ago(80) })
+  // A session on an earlier version saves no start time: it is still listed, with no time.
+  other('s-4', 'c-older', { status: 'waiting', waitingFor: 'input needed' })
+  other('s-5', 'd-idle', { status: 'idle', since: ago(238) })
+  other('s-6', 'e-busy', { status: 'busy', since: ago(6) })
+  await $.command.run(typed('green'))
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts.filter(text => /^[a-e]-/.test(text))).toEqual(['b-long', 'a-short', 'c-older', 'e-busy', 'd-idle'])
+  const after = (name: string) => texts[texts.indexOf(name) + 2]
+  expect(after('b-long')).toBe('1h')
+  expect(after('a-short')).toBe('2m')
+  expect(after('c-older')).toBe('')
+  expect(after('e-busy')).toBe('6m')
+  expect(after('d-idle')).toBe('3h')
+  await board.unmount()
+})
+
+test('a damaged start time or a status from a newer version keeps the longest wait at the top', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  clock = 100_000_000
+  const other = (id: string, name: string, more: object) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', at: clock, ...more })
+  const waits = { status: 'waiting', waitingFor: 'input needed' }
+  other('s-2', 'a-text', { ...waits, since: '99000000' })
+  other('s-3', 'b-null', { ...waits, since: null })
+  other('s-4', 'c-short', { ...waits, since: clock - 2 * 60_000 })
+  other('s-5', 'd-newer', { status: 'failed', since: clock - 9 * 60_000 })
+  other('s-6', 'e-long', { ...waits, since: clock - 10 * 60_000 })
+  // The clock was set back after this one started waiting.
+  other('s-7', 'f-ahead', { ...waits, since: clock + 60 * 60_000 })
+  await $.command.run(typed('green'))
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts.filter(text => /^[a-f]-/.test(text))).toEqual(['e-long', 'c-short', 'f-ahead', 'a-text', 'b-null', 'd-newer'])
+  expect(texts[texts.indexOf('a-text') + 2]).toBe('')
+  expect(texts[texts.indexOf('f-ahead') + 2]).toBe('just now')
+  await board.unmount()
+})
+
+test('a time is never squeezed onto two lines', async ($, on) => {
+  engine(on).set('auto', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const place of [BAND, PANE]) {
+    const ui = await $.ui.mount({ ...place, surface: 'desktop' })
+    const boxes = await ui.findAll({ type: 'Box' })
+    expect(boxes.some(box => box.text === 'just now' && box.props.flexShrink === 0)).toBe(true)
+    await ui.unmount()
+  }
 })
 
 test('the board groups sessions: Peacock on, then Peacock off', async ($, on) => {
