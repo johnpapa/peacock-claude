@@ -24,11 +24,14 @@ const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
 const DRAWN_BAR = 3
+// The bar for a project's name, drawn in its color while icons are hidden. A little lower, so that every built-in color
+// is drawn exactly: the lowest is indigo at 2.71, on a dark page counted lighter than the app's own.
+const NAME_BAR = 2.7
 
 // The color for a line the mod draws itself: the color as chosen when it reads on both pages, else the
 // design system's nearest shade of the same hue that does, else none (the app's own text color).
-function readableBoth(c: string): string | undefined {
-  const reads = (v: string) => contrast(v, HEADING_ON.light) >= DRAWN_BAR && contrast(v, HEADING_ON.dark) >= DRAWN_BAR
+function readableBoth(c: string, bar = DRAWN_BAR): string | undefined {
+  const reads = (v: string) => contrast(v, HEADING_ON.light) >= bar && contrast(v, HEADING_ON.dark) >= bar
 
   if (reads(c)) return c
 
@@ -1728,7 +1731,7 @@ export const register: Register = on => {
     const did = said.trim()
     // What follows the title on its own line: the version, as "· 1.2.3".
     const release = (block.split('\n')[0] ?? '').trim()
-    // The project's color, read from the status's own color line: the dot and the icon are drawn in it.
+    // The project's color, read from the status's own color line: the dot and the icon are drawn in it, or its words with icons hidden.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
     const titled = (rows.find(row => row.startsWith('Places on: ')) ?? '').slice(11).split(', ').includes('headings')
@@ -1751,8 +1754,9 @@ export const register: Register = on => {
               <Box key={`status-${label}`} flexDirection="row" gap={1}>
                 <Text>•</Text>
                 {label === 'Color' && <Text>Color:</Text>}
-                {label === 'Color' && shade !== undefined && <Text color={shade}>●</Text>}
-                {label === 'Color' && <Text>{value}</Text>}
+                {/* The line has no icon while icons are hidden. Then there is no dot either, and the color's own words show it. */}
+                {label === 'Color' && shade !== undefined && icon !== undefined && <Text color={shade}>●</Text>}
+                {label === 'Color' && <Text color={icon === undefined && shade !== undefined ? readableBoth(shade, NAME_BAR) : undefined}>{value}</Text>}
                 {label === 'Color' && icon !== undefined && <Text>· Icon:</Text>}
                 {label === 'Color' && icon !== undefined && <Text color={shade}>{icon}</Text>}
                 {label !== 'Color' && <Text>{row}</Text>}
@@ -1843,9 +1847,12 @@ export const register: Register = on => {
 
     return (
       <Box gap="sm" backgroundColor="transparent" {...outline}>
-        {color !== undefined && (!icons || !takesColor(current.glyph)) && <Text color={color}>●</Text>}
+        {icons && color !== undefined && !takesColor(current.glyph) && <Text color={color}>●</Text>}
         {icons && <Text color={color}>{current.glyph}</Text>}
-        <Text bold>{current.name}</Text>
+        {/* With icons hidden nothing stands before the name, so the name takes the color. */}
+        <Text bold color={icons || color === undefined ? undefined : readableBoth(color, NAME_BAR)}>
+          {current.name}
+        </Text>
         <Box flexShrink={now.status === 'waiting' ? 1 : 0}>
           <Text {...statusLook(now)}>{statusText(now)}</Text>
         </Box>
@@ -1890,12 +1897,12 @@ export const register: Register = on => {
     }
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
-    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band. With icons hidden it stands alone.
-    const hasDot = color !== undefined && (!icons || !takesColor(current.glyph))
+    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
+    const hasDot = icons && color !== undefined && !takesColor(current.glyph)
     const icon = [...(hasDot ? [<Text color={color}>●</Text>] : []), ...(icons ? [<Text color={color}>{current.glyph}</Text>] : [])]
-    // An emoji can take two columns. The icon, a blank, then the name.
-    const iconColumns = !icons ? 1 : (hasDot ? 2 : 0) + 2
-    const withName = iconColumns + 1 + current.name.length
+    // An emoji can take two columns. The icon, a blank, then the name. With icons hidden, the name is all there is.
+    const iconColumns = icons ? (hasDot ? 2 : 0) + 2 : current.name.length
+    const withName = icons ? iconColumns + 1 + current.name.length : iconColumns
 
     if (e.props.maxColumns < iconColumns) {
       return next(e)
@@ -1904,7 +1911,7 @@ export const register: Register = on => {
     return (
       <Box gap="sm">
         {icon}
-        {e.props.maxColumns >= withName ? <Text color={color}>{current.name}</Text> : null}
+        {e.props.maxColumns >= withName ? <Text color={icons || color === undefined ? color : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
       </Box>
     )
   })
@@ -1977,9 +1984,9 @@ export const register: Register = on => {
       return (
         <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be.
-              With icons hidden, a dot in the project's color takes the icon's place. */}
+              With icons hidden nothing stands here, and the name takes the color. */}
           {icons && !row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-          {isBare(row) ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{icons ? row.glyph : '●'}</Text>}
+          {icons && (isBare(row) ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>)}
           {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
           <Box flexDirection="column" flexGrow={1} minWidth={0}>
             <Box columnGap="sm" flexWrap="wrap">
@@ -1989,7 +1996,7 @@ export const register: Register = on => {
                   <Text bold>{row.name}</Text> (this session)
                 </Text>
               ) : (
-                <Text>{row.name}</Text>
+                <Text color={icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)}>{row.name}</Text>
               )}
               {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
                   times line up at the right edge. */}

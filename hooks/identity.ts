@@ -192,7 +192,7 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
-  icon: 'the project\'s icon, wherever it shows: the band, the board and beside the prompt; when off, a dot in the project\'s color takes its place',
+  icon: 'the project\'s icon, wherever it shows: the band, the board and beside the prompt; when off, the project\'s name takes the color instead',
   outline: 'a border in the project\'s color around the band, the row above the prompt; it needs band on',
   messages: 'your own message bubbles in the chat',
   border: 'a border in the project\'s color around your own message bubbles',
