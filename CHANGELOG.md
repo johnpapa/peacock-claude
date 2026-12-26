@@ -10,7 +10,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
-- The board marks the session you are in so you can't miss it: its name is filled with its color, with the word "here" after it. It was only in bold, which was hard to spot, above all with two sessions in one project. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
+- The board fills the whole row of the session you are in with its color, and says "(this session)". It was only in bold, which was hard to spot. Under each name is the session's title, or when it started if it has no title yet, so you can tell two sessions in one project apart. ([#141](https://github.com/johnpapa/peacock-claude/issues/141))
 - The `aurora` backdrop looks the same and takes much less work to draw in the desktop app while anything else in the window changes, such as a reply streaming in. ([#130](https://github.com/johnpapa/peacock-claude/issues/130))
 - `/peacock icon` sets only the icon. In a project with no color it also turned on a color nobody picked, with the band and the accent in it. Now the icon and the project's name show in the app's own text color until you set a color. A project where you set only an icon loses the color it had: pick one, such as `/peacock green`, or use `/peacock auto on` to get the automatic one back. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
