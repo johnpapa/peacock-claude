@@ -20,7 +20,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - Turning on a backdrop in a project with no color says that it shows once the project has one. It used to say the backdrop was on, and nothing appeared. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - A gray, black or white project gets gray message bubbles, page and backdrop. They were tinted red. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - `/peacock icon` takes emoji made of several joined ones, such as 👩‍💻, 🏴‍☠️ and 1️⃣. It used to ask for one character. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
-- `/peacock blue green` says to type `/peacock blue` on its own, without `green`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
+- `/peacock blue green` asks whether you meant `/peacock blue` or `/peacock green`. It used to say it didn't know "blue", then suggest the same words again. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 
 ### Docs
 
