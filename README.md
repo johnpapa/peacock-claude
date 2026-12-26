@@ -232,7 +232,7 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The row of the session you are in is filled with its color and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
+`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a slim bar in its color at the left of its row, and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
 
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
