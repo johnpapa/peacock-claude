@@ -1,91 +1,68 @@
-// TEST ONLY, not the feature: the pet's bubble, drawn on the drawing thread so it can move and hear the pointer.
-// The spot beside the prompt takes no Button, so each row that can be pressed is a full line: a press is told by its row.
+// TEST ONLY, not the feature: the parts of the pet's bubble that move or hear the pointer, drawn on the drawing thread.
+// The spot beside the prompt takes no Button. So each line that can be pressed is a region of its own, one row high:
+// whatever the pointer does inside it is about that line, with no counting of rows, which the app wraps as it likes.
 import type { ClientModule } from 'claude-code'
 
-export type BubbleProps = {
-  /** Which ask this is, sent back with a press. */
-  id: string
-  /** The session that asked. */
-  from: string
-  name: string
-  color?: string
-  /** How long it has waited, as on the board. */
-  waited?: string
-  /** The question, already cut into lines of the bubble's width. */
-  lines: string[]
-  options: string[]
-  /** Whether a press on an option answers the question. Otherwise the options are plain text. */
-  canAnswer: boolean
-  width: number
-}
+export type BubbleProps =
+  /** The dot before the name: it fades in and out a few times when the bubble arrives, then rests. */
+  | { part: 'dot'; id: string; color?: string }
+  /** One answer, or Later. A press posts it to the hooks. */
+  | { part: 'pick' | 'later'; id: string; label: string }
 
-type Local = { frame: number; over: number }
+type Local = { step: number; isOver: boolean }
 
-// The dot beside the name grows and shrinks, so the eye catches a new bubble.
-const FRAMES = ['·', '•', '●', '•']
+// How many times the dot fades before it rests, and how long each half of a fade lasts.
+const FADES = 3
+const FADE_MS = 900
 
 const Bubble: ClientModule<BubbleProps, Local> = (props, surface) => {
-  const { Box, Text } = surface.elements
-  const local = surface.state ?? { frame: 2, over: -1 }
-  // Rows, top to bottom: the name, the question's lines, one per option, then Later.
-  const first = 1 + props.lines.length
-  const later = first + props.options.length
-  const pressable = (row: number): boolean => row === later || (props.canAnswer && row >= first && row < later)
+  const { Text } = surface.elements
+  const local = surface.state ?? { step: 0, isOver: false }
 
-  if (surface.state === undefined) {
-    surface.setState(local)
-    surface.every(450, () => {
-      const now = surface.state ?? local
+  if (props.part === 'dot') {
+    if (surface.state === undefined) {
+      surface.setState(local)
+      const stop = surface.every(FADE_MS, () => {
+        const now = surface.state ?? local
 
-      // Still for someone who asked for less motion, and while nobody is looking.
-      if (!surface.isMotionReduced && surface.isWindowFocused) {
-        surface.setState({ ...now, frame: (now.frame + 1) % FRAMES.length })
-      }
-    })
+        if (now.step >= FADES * 2) {
+          stop()
+        } else if (!surface.isMotionReduced) {
+          surface.setState({ ...now, step: now.step + 1 })
+        }
+      })
+    }
+
+    // Still for someone who asked for less motion.
+    return (
+      <Text color={props.color} dimColor={!surface.isMotionReduced && local.step % 2 === 1}>
+        ●
+      </Text>
+    )
   }
-  // Set again on every draw, so a press always reads the options on show.
+  // Set again on every draw, so a press always sends the answer on show.
   surface.onPointer(event => {
     const now = surface.state ?? local
-    const row = Math.floor(event.y)
 
-    if (event.type === 'leave') {
-      surface.setState({ ...now, over: -1 })
-    } else if (event.type === 'move' || event.type === 'enter') {
-      const over = pressable(row) ? row : -1
-
-      if (over !== now.over) {
-        surface.setState({ ...now, over })
+    if (event.type === 'enter' || event.type === 'move') {
+      if (!now.isOver) {
+        surface.setState({ ...now, isOver: true })
       }
-    } else if (event.type === 'up' && event.button === 'left' && pressable(row)) {
-      surface.post(row === later ? { bubble: 'later', id: props.id } : { bubble: 'pick', id: props.id, from: props.from, label: props.options[row - first] ?? '' })
+    } else if (event.type === 'leave') {
+      surface.setState({ ...now, isOver: false })
+    } else if (event.type === 'up' && event.button === 'left') {
+      surface.post(props.part === 'later' ? { bubble: 'later', id: props.id } : { bubble: 'pick', id: props.id, label: props.label })
     }
   })
-  const dot = surface.isMotionReduced ? '●' : FRAMES[local.frame]
-  const line = (text: string): string => text.padEnd(props.width).slice(0, props.width)
 
-  return (
-    <Box flexDirection="column" width={props.width}>
-      <Box>
-        <Text color={props.color}>{dot} </Text>
-        <Text bold>{line(`${props.name} needs your input${props.waited === undefined ? '' : ` · ${props.waited}`}`).slice(0, props.width - 2)}</Text>
-      </Box>
-      {props.lines.map(text => (
-        <Text>{line(text)}</Text>
-      ))}
-      {props.options.map((label, index) =>
-        props.canAnswer ? (
-          <Text inverse={local.over === first + index} bold>
-            {line(` ▸ ${label}`)}
-          </Text>
-        ) : (
-          // Not pressable, so it must not look it: a plain, dim list of the possible answers.
-          <Text dimColor>{line(`   ${label}`)}</Text>
-        ),
-      )}
-      <Text inverse={local.over === later} dimColor>
-        {line(' Later')}
-      </Text>
-    </Box>
+  return props.part === 'later' ? (
+    <Text inverse={local.isOver} dimColor>
+      {props.label}
+    </Text>
+  ) : (
+    <Text inverse={local.isOver} bold>
+      {`> ${props.label}`}
+    </Text>
   )
 }
 

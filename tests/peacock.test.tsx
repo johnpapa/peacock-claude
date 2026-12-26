@@ -1949,14 +1949,60 @@ test('the bubble test is off until asked for, and a made-up question draws, take
   // With the marker on, both draw: the bubble's hook goes around the marker's.
   await $.command.run(typed('show beside'))
   expect((await $.command.run(typed('bubble on'))).text).toMatch(/bubble test is on/)
-  expect((await $.command.run(typed('bubble demo'))).text).toMatch(/made-up question/)
+  // By default it is a card above the band's row, with the app's own font and a real button for each answer.
+  expect((await $.command.run(typed('bubble demo'))).text).toMatch(/above the message box, with buttons/)
+  for (const surface of ['desktop', 'terminal', 'mobile'] as const) {
+    const band = await $.ui.mount({ ...BAND, surface })
+    expect(await band.find({ type: 'Text', text: /^Which simulator should I use for the screenshots\?$/ })).toBeDefined()
+    expect(await band.find({ type: 'Button', key: 'peacock-bubble-pick-0' })).toBeDefined()
+    // The band's own row is still under it.
+    expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+    await band.unmount()
+  }
+  // And nothing floats beside the prompt then.
+  ui = await $.ui.mount(BUBBLE())
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+  let band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'peacock-bubble-pick-1' })
+  expect(toasts).toEqual(['Test bubble: you picked iPad Air'])
+  await band.unmount()
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Button', key: 'peacock-bubble-pick-0' })).toBeUndefined()
+  await band.unmount()
+  // Later takes it away and picks nothing.
+  await $.command.run(typed('bubble demo band'))
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'peacock-bubble-later' })
+  await band.unmount()
+  expect(toasts.length).toBe(1)
+  toasts.length = 0
+
+  // In the corner pane: opened while there is a question, closed after.
+  await $.command.run(typed('bubble demo widget'))
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-bubble', surface: 'desktop' })
+  await pane.press({ key: 'peacock-bubble-pick-0' })
+  expect(toasts).toEqual(['Test bubble: you picked iPhone 16'])
+  expect(closed.at(-1)).toBe('peacock-bubble')
+  await pane.unmount()
+  toasts.length = 0
+  expect((await $.command.run(typed('bubble demo nowhere'))).text).toMatch(/^Test only/)
+
+  // Floating beside the prompt, where the app takes no button.
+  expect((await $.command.run(typed('bubble demo float'))).text).toMatch(/floating above the message box/)
 
   for (const surface of ['desktop', 'terminal'] as const) {
     const both = await $.ui.mount(BUBBLE(60, 14, surface))
-    expect(await both.find({ type: 'Client', key: 'peacock-bubble' })).toBeDefined()
     expect(await both.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
-    expect(await both.find({ in: 'peacock-bubble', text: /mobile needs your input/ })).toBeDefined()
-    expect(await both.find({ in: 'peacock-bubble', text: /▸ iPhone 16/ })).toBeDefined()
+    expect(await both.find({ type: 'Text', text: /^mobile needs your input$/ })).toBeDefined()
+    // The question is one text the app wraps itself: no line of it is cut or padded here.
+    expect(await both.find({ type: 'Text', text: /^Which simulator should I use for the screenshots\?$/ })).toBeDefined()
+    // Every line that can be pressed is a region of its own, one row high.
+    for (const key of ['peacock-bubble-pick-0', 'peacock-bubble-pick-1', 'peacock-bubble-later']) {
+      expect((await both.find({ type: 'Client', key }))?.props.height).toBe(1)
+    }
+    expect(await both.find({ in: 'peacock-bubble-pick-0', text: /^> iPhone 16$/ })).toBeDefined()
+    expect(await both.find({ in: 'peacock-bubble-later', text: /^Later$/ })).toBeDefined()
     await both.unmount()
   }
   // Too narrow, or too little room above the prompt: no bubble, and the spot still draws.
@@ -1966,20 +2012,22 @@ test('the bubble test is off until asked for, and a made-up question draws, take
     expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
     await ui.unmount()
   }
-  // The narrowest it draws at: every line fits the width it was given.
-  ui = await $.ui.mount(BUBBLE(22, 14))
-  const narrow = (await ui.find({ type: 'Client' }))?.props.props as { width: number; lines: string[] }
-  expect(narrow.width).toBe(18)
-  expect(narrow.lines.every(line => line.length <= 18)).toBe(true)
+  // The narrowest it draws at.
+  ui = await $.ui.mount(BUBBLE(22, 30))
+  expect(await ui.find({ type: 'Client', key: 'peacock-bubble-later' })).toBeDefined()
   await ui.unmount()
 
-  // A press on the question's own line does nothing. One on the second option picks it.
+  // The line under the pointer is the one that lights up, and no other.
   ui = await $.ui.mount(BUBBLE())
-  const drawn = (await ui.find({ type: 'Client' }))?.props.props as { lines: string[] }
-  await ui.pointer({ type: 'down', x: 3, y: 1, button: 'left' })
-  await ui.pointer({ type: 'up', x: 3, y: 1, button: 'left' })
+  await ui.pointer({ type: 'enter', x: 0, y: 0, in: 'peacock-bubble-pick-1' })
+  expect((await ui.find({ in: 'peacock-bubble-pick-1', type: 'Text' }))?.props.inverse).toBe(true)
+  expect((await ui.find({ in: 'peacock-bubble-pick-0', type: 'Text' }))?.props.inverse).toBe(false)
+  await ui.pointer({ type: 'leave', x: 0, y: 0, in: 'peacock-bubble-pick-1' })
+  expect((await ui.find({ in: 'peacock-bubble-pick-1', type: 'Text' }))?.props.inverse).toBe(false)
+  // A press on the dot does nothing. One on the second answer picks the second answer.
+  await ui.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: 'peacock-bubble-dot' })
   expect(toasts).toEqual([])
-  await ui.pointer({ type: 'up', x: 3, y: 1 + drawn.lines.length + 1, button: 'left' })
+  await ui.pointer({ type: 'up', x: 3, y: 0, button: 'left', in: 'peacock-bubble-pick-1' })
   expect(toasts).toEqual(['Test bubble: you picked iPad Air'])
   await ui.unmount()
   ui = await $.ui.mount(BUBBLE())
@@ -1993,6 +2041,11 @@ test('the bubble shows another session\'s question, and a press saves the answer
   const store = engine(on)
   await $.session.start(start)
   await $.command.run(typed('bubble on'))
+  // This one is about the bubble that floats: choose that spot, and set the made-up question aside.
+  await $.command.run(typed('bubble demo float'))
+  const made = await $.ui.mount(BUBBLE())
+  await made.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: 'peacock-bubble-later' })
+  await made.unmount()
   store.set('bubble:ask:s-2', other)
   // Its session stopped checking in: the question was left by a crash and is not shown.
   await tick()
@@ -2005,13 +2058,15 @@ test('the bubble shows another session\'s question, and a press saves the answer
   store.set('session:s-2', { id: 's-2', at: clock, name: 'web', color: COLORS.blue, glyph: '●', root: '/w', status: 'waiting' })
   await tick()
   ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ in: 'peacock-bubble', text: /web needs your input/ })).toBeDefined()
-  expect(await ui.find({ in: 'peacock-bubble', text: /Which simulator should I use\?/ })).toBeDefined()
-  // An answer that is not one of the options, as from a changed page, saves nothing.
-  await ui.post({ bubble: 'pick', id: 'toolu_9', from: 's-2', label: 'rm -rf' })
-  await ui.post({ bubble: 'pick', id: 'toolu_other', from: 's-2', label: 'iPad Air' })
+  expect(await ui.find({ type: 'Text', text: /^web needs your input$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Which simulator should I use\?$/ })).toBeDefined()
+  // What a line says it is doesn't count, only which line was pressed: a made-up label, another ask's id and a
+  // pick sent from a line that is no answer all save nothing.
+  await ui.post({ bubble: 'pick', id: 'toolu_other', label: 'iPad Air' }, { in: 'peacock-bubble-pick-1' })
+  await ui.post({ bubble: 'pick', id: 'toolu_9', label: 'iPad Air' }, { in: 'peacock-bubble-later' })
+  await ui.post({ bubble: 'pick', id: 'toolu_9', label: 'iPad Air' }, { in: 'peacock-bubble-dot' })
   expect(store.has('bubble:answer:s-2')).toBe(false)
-  await ui.pointer({ type: 'up', x: 1, y: 2, button: 'left' })
+  await ui.post({ bubble: 'pick', id: 'toolu_9', label: 'rm -rf' }, { in: 'peacock-bubble-pick-0' })
   expect(store.get('bubble:answer:s-2')).toEqual({ id: 'toolu_9', label: 'iPhone 16' })
   expect(toasts.at(-1)).toBe('Answered web: iPhone 16')
   await ui.unmount()
@@ -2019,17 +2074,35 @@ test('the bubble shows another session\'s question, and a press saves the answer
   expect(await ui.find({ type: 'Client' })).toBeUndefined()
   await ui.unmount()
 
-  // A question that takes more than one pick shows its options as plain text, and a press on one does nothing.
+  // A long question and long answers: the question is whole, an answer is cut to one line, and the press still
+  // saves the whole answer.
+  const long = 'Deploy to the staging cluster in the western region now'
+  store.delete('bubble:answer:s-2')
+  store.set('bubble:ask:s-2', { ...other, id: 'toolu_11', question: 'word '.repeat(30).trim(), options: [long, 'No'] })
+  await tick()
+  ui = await $.ui.mount(BUBBLE(60, 40))
+  expect((await ui.find({ in: 'peacock-bubble-pick-0', type: 'Text' }))?.text).toMatch(/^> Deploy to the staging clust…$/)
+  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'peacock-bubble-pick-0' })
+  expect(store.get('bubble:answer:s-2')).toEqual({ id: 'toolu_11', label: long })
+  await ui.unmount()
+  // With too little room for all of it, it is left out whole.
+  store.set('bubble:ask:s-2', { ...other, id: 'toolu_12', question: 'word '.repeat(30).trim() })
+  await tick()
+  ui = await $.ui.mount(BUBBLE(60, 8))
+  expect(await ui.find({ type: 'Client' })).toBeUndefined()
+  await ui.unmount()
+
+  // A question that takes more than one pick shows its options as plain text, and no line of it can be pressed.
   store.set('bubble:ask:s-2', { ...other, id: 'toolu_10', canAnswer: false })
   store.delete('bubble:answer:s-2')
   await tick()
   ui = await $.ui.mount(BUBBLE())
-  expect(await ui.find({ in: 'peacock-bubble', text: /▸/ })).toBeUndefined()
-  expect((await ui.find({ in: 'peacock-bubble', type: 'Text', text: /iPad Air/ }))?.props.dimColor).toBe(true)
-  await ui.pointer({ type: 'up', x: 1, y: 2, button: 'left' })
+  expect(await ui.find({ type: 'Client', key: 'peacock-bubble-pick-0' })).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: /^iPad Air$/ }))?.props.dimColor).toBe(true)
+  await ui.post({ bubble: 'pick', id: 'toolu_10', label: 'iPad Air' }, { in: 'peacock-bubble-later' })
   expect(store.has('bubble:answer:s-2')).toBe(false)
   // Later hides it here and answers nothing.
-  await ui.pointer({ type: 'up', x: 1, y: 4, button: 'left' })
+  await ui.pointer({ type: 'up', x: 1, y: 0, button: 'left', in: 'peacock-bubble-later' })
   expect(store.has('bubble:answer:s-2')).toBe(false)
   await ui.unmount()
   ui = await $.ui.mount(BUBBLE())

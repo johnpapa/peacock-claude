@@ -142,6 +142,12 @@ const BUBBLE_WIDE = 36
 const BUBBLE_NARROW = 18
 // Asks the person set aside with Later, or already answered from here. Gone when the session ends.
 const later = new Set<string>()
+// Where the test draws the bubble, so each can be tried in the app: a card in the band, with the app's own font and
+// real buttons; a small pane the app seats in the corner; or floating beside the prompt, which takes neither.
+type Where = 'band' | 'widget' | 'float'
+const WHERES: readonly Where[] = ['band', 'widget', 'float']
+let where: Where = 'band'
+const BUBBLE_PANE = 'peacock-bubble'
 // A made-up ask, so the bubble can be tried with one session open.
 let demo: Ask | undefined
 // The timer that looks for other sessions' asks, once it runs.
@@ -213,6 +219,72 @@ async function watchAsks($: EngineInterface): Promise<void> {
   if (JSON.stringify(await read($, asks)) !== JSON.stringify(found)) {
     await update($, asks, () => found)
   }
+  // The corner pane is there only while it has something to say.
+  if (where === 'widget' && found.length > 0) {
+    await $.ui.open({ id: BUBBLE_PANE, title: 'Peacock', placement: 'widget' }).catch(() => undefined)
+  } else {
+    await $.ui.close({ id: BUBBLE_PANE }).catch(() => undefined)
+  }
+}
+
+// What a press in the bubble does. An answer is named by its place among the options on show, never by text a
+// line sent, and only for the ask still on show: anything else answers nothing.
+async function pressBubble($: EngineInterface, id: string, pick: number | 'later'): Promise<void> {
+  const shown = (await read($, asks)).find(ask => ask.id === id)
+
+  if (shown === undefined) {
+    return
+  }
+  if (pick !== 'later') {
+    const label = shown.canAnswer ? shown.options[pick] : undefined
+
+    if (label === undefined) {
+      return
+    }
+    if (shown.from === 'demo') {
+      $.ui.toast(`Test bubble: you picked ${label}`)
+    } else {
+      await $.store.set(`bubble:answer:${shown.from}`, { id: shown.id, label })
+      $.ui.toast(`Answered ${shown.name}: ${label}`)
+    }
+  }
+  if (shown.from === 'demo') {
+    demo = undefined
+  }
+  later.add(shown.id)
+  await watchAsks($)
+}
+
+// TEST ONLY: the bubble as a card with the app's own font and real buttons, for the band and for the corner pane.
+function bubbleCard($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], first: Ask, waited: string | undefined) {
+  const { Box, Button, Text } = $.ui.resolve(e)
+
+  return (
+    <Box flexDirection="column" gap="sm" borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} paddingX={1}>
+      <Box gap="sm">
+        <Text color={first.color}>●</Text>
+        <Text bold>{first.name}</Text>
+        <Text>needs your input</Text>
+        {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
+      </Box>
+      <Text>{first.question}</Text>
+      <Box gap="sm" flexWrap="wrap">
+        {first.options.map((label, index) =>
+          // An answer that can't be pressed must not look as if it could: plain and dim.
+          first.canAnswer ? (
+            <Button key={`peacock-bubble-pick-${index}`} onPress={() => pressBubble($, first.id, index)}>
+              {label}
+            </Button>
+          ) : (
+            <Text dimColor>{label}</Text>
+          ),
+        )}
+        <Button key="peacock-bubble-later" plain onPress={() => pressBubble($, first.id, 'later')}>
+          Later
+        </Button>
+      </Box>
+    </Box>
+  )
 }
 
 // Starts looking, once, in a session where the test is on.
@@ -228,6 +300,7 @@ async function endBubble($: EngineInterface): Promise<void> {
   stopWatch?.cancel()
   stopWatch = undefined
   demo = undefined
+  where = 'band'
   later.clear()
 
   for (const key of await $.store.keys()) {
@@ -897,14 +970,17 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
       return { text: 'The bubble test is off, and everything it saved is deleted.' }
     }
-    if (word === 'demo') {
+    const [first, second] = word.split(/\s+/)
+
+    if (first === 'demo' && (second === undefined || WHERES.includes(second as Where))) {
+      where = (second as Where | undefined) ?? 'band'
       demo = { id: `demo-${await $.clock.now()}`, from: 'demo', name: 'mobile', color: COLORS.purple, question: 'Which simulator should I use for the screenshots?', options: ['iPhone 16', 'iPad Air'], canAnswer: true, at: await $.clock.now() }
       await watchAsks($)
 
-      return { text: 'A made-up question from a project called mobile is in the bubble, above the message box on the right. Press an option, or Later.' }
+      return { text: `A made-up question from a project called mobile is showing ${where === 'band' ? 'above the message box, with buttons' : where === 'widget' ? 'in a small pane, which the desktop app seats in a corner of the chat' : 'in a bubble floating above the message box on the right'}. Press an answer, or Later. To try another spot: /peacock bubble demo band, /peacock bubble demo widget or /peacock bubble demo float.` }
     }
 
-    return { text: 'Test only. /peacock bubble on, /peacock bubble off, or /peacock bubble demo.' }
+    return { text: 'Test only. /peacock bubble on, /peacock bubble off, or /peacock bubble demo, which takes band, widget or float after it.' }
   }
 
   if (verb === 'pick') {
@@ -1474,32 +1550,19 @@ export const register: Register = on => {
 
   // TEST ONLY: a press in the bubble. An option saves the answer for the session that asked; Later hides it here.
   on('ui.message', async ($, e, next) => {
-    const data = e.data as { bubble?: unknown; id?: unknown; from?: unknown; label?: unknown } | null
+    const data = e.data as { bubble?: unknown; id?: unknown } | null
 
     if (!e.module.endsWith('bubble.tsx') || typeof data !== 'object' || data === null || typeof data.id !== 'string') {
       return next(e)
     }
-    const shown = (await read($, asks)).find(ask => ask.id === data.id)
+    const index = /^peacock-bubble-pick-(\d+)$/.exec(e.element)?.[1]
 
-    // A press that arrives after the bubble moved on answers nothing.
-    if (shown === undefined) {
-      return {}
+    // Which line was pressed says what it means: what the line itself sent is not trusted.
+    if (data.bubble === 'pick' && index !== undefined) {
+      await pressBubble($, data.id, Number(index))
+    } else if (data.bubble === 'later' && e.element === 'peacock-bubble-later') {
+      await pressBubble($, data.id, 'later')
     }
-    if (data.bubble === 'pick' && typeof data.label === 'string' && shown.canAnswer && shown.options.includes(data.label)) {
-      if (shown.from === 'demo') {
-        $.ui.toast(`Test bubble: you picked ${data.label}`)
-      } else {
-        await $.store.set(`bubble:answer:${shown.from}`, { id: shown.id, label: data.label })
-        $.ui.toast(`Answered ${shown.name}: ${data.label}`)
-      }
-    } else if (data.bubble !== 'later') {
-      return {}
-    }
-    if (shown.from === 'demo') {
-      demo = undefined
-    }
-    later.add(shown.id)
-    await watchAsks($)
 
     return {}
   })
@@ -1611,6 +1674,23 @@ export const register: Register = on => {
     )
   })
 
+  // TEST ONLY: the card above the band's row. A hook of its own around the band's, whose code is left as it is.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const first = (await read($, asks))[0]
+
+    if (where !== 'band' || first === undefined || e.props.hasSurvey || e.props.isCollapsed) {
+      return next(e)
+    }
+    const { Box } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column" gap="sm">
+        {bubbleCard($, e, first, elapsedText(first.at, await read($, checkedAt)))}
+        {await next(e)}
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const current = await read($, look)
 
@@ -1674,6 +1754,14 @@ export const register: Register = on => {
     )
   })
 
+  // TEST ONLY: the same card in a small pane, which the desktop app seats in a corner of the chat.
+  on('ui.render', { component: 'Pane', requestId: BUBBLE_PANE }, async ($, e) => {
+    const first = (await read($, asks))[0]
+    const { Text } = $.ui.resolve(e)
+
+    return first === undefined ? <Text dimColor>No session needs you.</Text> : bubbleCard($, e, first, elapsedText(first.at, await read($, checkedAt)))
+  })
+
   // TEST ONLY: the bubble. A hook of its own around the marker's, so the marker's code is left as it is.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     // TEST ONLY: the bubble floats from this spot, above the prompt, at the right edge of the chat.
@@ -1684,24 +1772,36 @@ export const register: Register = on => {
     const Client = 'Client' in table ? table.Client : undefined
     const width = Math.min(BUBBLE_WIDE, e.props.floatColumns - 4)
 
-    if (first === undefined || Client === undefined || width < BUBBLE_NARROW) {
+    if (where !== 'float' || first === undefined || Client === undefined || width < BUBBLE_NARROW) {
       return next(e)
     }
-    const lines = wrapLines(first.question, width)
-    const height = 2 + lines.length + first.options.length
+    // How tall it may get. The app wraps the words itself and its lines come out shorter than the width asked for,
+    // so this counts on the long side: a bubble left out is better than one cut in half.
+    const height = 2 + wrapLines(first.question, width - 8, 99).length + first.options.length
 
-    // Too little room above the prompt: no bubble is better than one cut in half.
     if (e.props.floatRows < height + 2) {
       return next(e)
     }
+    const { Text } = table
     const waited = elapsedText(first.at, await read($, checkedAt))
-    const props: BubbleProps = { id: first.id, from: first.from, name: first.name, ...(first.color === undefined ? {} : { color: first.color }), ...(waited === undefined || waited === 'just now' ? {} : { waited }), lines, options: first.options, canAnswer: first.canAnswer, width }
+    // One line each, so a long answer is cut, never wrapped onto a second row.
+    const short = (label: string): string => (label.length > width - 8 ? `${label.slice(0, Math.max(1, width - 9))}…` : label)
+    const part = (key: string, props: BubbleProps, columns: number) => <Client key={`peacock-bubble-${key}`} module="./bubble.tsx" props={props} width={columns} height={1} />
 
     return (
       <Frame>
         {await next(e)}
-        <Frame position="absolute" anchor="above" right={0} borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} backgroundColor="userMessageBackground" paddingX={1}>
-          <Client key="peacock-bubble" module="./bubble.tsx" props={props} width={width} height={height} />
+        <Frame position="absolute" anchor="above" right={0} width={width} flexDirection="column" borderStyle="round" {...(first.color === undefined ? {} : { borderColor: first.color })} backgroundColor="userMessageBackground" paddingX={1}>
+          <Frame gap="sm">
+            {part('dot', { part: 'dot', id: first.id, ...(first.color === undefined ? {} : { color: first.color }) }, 1)}
+            <Text bold>{`${first.name} needs your input${waited === undefined || waited === 'just now' ? '' : ` · ${waited}`}`}</Text>
+          </Frame>
+          <Text>{first.question}</Text>
+          {first.options.map((label, index) =>
+            // An answer that can't be pressed must not look as if it could: plain and dim.
+            first.canAnswer ? part(`pick-${index}`, { part: 'pick', id: first.id, label: short(label) }, width - 4) : <Text dimColor>{short(label)}</Text>,
+          )}
+          {part('later', { part: 'later', id: first.id, label: 'Later' }, width - 4)}
         </Frame>
       </Frame>
     )
