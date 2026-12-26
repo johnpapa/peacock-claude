@@ -240,6 +240,8 @@ In the desktop app, press **Open →** on a row to open that session in a pane o
 
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
+A session that needs something from you has a badge after its name: **? Question**, **! Permission** or **? Needs input**. With [session activity](#what-each-session-is-doing) on, one that finished in the last half hour and waits for your reply says **✓ Your turn**. A badge is only there to read. No badge means nothing is waiting on you.
+
 At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. In a narrow panel, what a waiting session needs and its time move below the name. They have no colors of their own, so the only colors on the board are your projects'.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
@@ -250,8 +252,8 @@ Press **Show session activity** at the top of the board. In a terminal, click it
 
 | The session is | Its row says, for example |
 | --- | --- |
-| waiting for an answer | `Asks: Which database should the app use?`, then the possible answers |
-| waiting for your permission | `Asks to run a command: publish the package to npm` |
+| waiting for an answer | `Which database should the app use?`, then the possible answers |
+| waiting for your permission | `To run a command: publish the package to npm` |
 | working through a list of steps | `Step 4 of 7: Fixing the login tests` |
 | working without a list | `Editing notes.md`, `Running a command: build the app` or `Thinking` |
 | waiting for its agents | `Waiting on 3 agents` |

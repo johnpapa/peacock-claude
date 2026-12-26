@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Ask, Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
+import type { Doing } from '../types'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
@@ -177,7 +178,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
         continue
       }
       const doing = readDoing(row.doing)
-      const isFinished = row.status === 'idle' && doing !== undefined && doing.text.startsWith('Finished') && typeof row.since === 'number' && now - row.since >= 0 && now - row.since <= FINISHED_MS
+      const isFinished = isJustFinished(row, doing, now)
 
       if (doing === undefined || (row.status !== 'waiting' && !isFinished)) {
         continue
@@ -412,6 +413,30 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
 
 // How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
+// A reply that finished lately, and that the person hasn't answered yet.
+const isJustFinished = (row: { status: string; since?: number }, doing: Doing | undefined, now: number): boolean =>
+  row.status === 'idle' && doing !== undefined && doing.text.startsWith('Finished') && typeof row.since === 'number' && now - row.since >= 0 && now - row.since <= FINISHED_MS
+const PERMISSION = 'Asks to '
+
+// The board's badge: what a session needs from the person, in a mark and a word or two, for the same sessions a nudge is
+// for. It is plain text with no fill or border, so it never looks like a button. The space
+// after the mark can't break, so a narrow panel keeps the two together.
+const badgeOf = (row: Row, now: number): string | undefined => {
+  if (row.status !== 'waiting') {
+    return isJustFinished(row, row.doing, now) ? '✓\u00a0Your turn' : undefined
+  }
+  if (row.doing?.question !== undefined) {
+    return '?\u00a0Question'
+  }
+  if (row.waitingFor === 'permission prompt' || row.doing?.text.startsWith(PERMISSION)) {
+    return '!\u00a0Permission'
+  }
+
+  return row.waitingFor === undefined || row.waitingFor === 'input needed' ? '?\u00a0Needs input' : `!\u00a0${statusText(row)}`
+}
+// The line under a badge doesn't say again what the badge says.
+const underBadge = (doing: Doing): string => doing.question?.text ?? (doing.text.startsWith(PERMISSION) ? `To ${doing.text.slice(PERMISSION.length)}` : doing.text)
+
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
@@ -2169,6 +2194,8 @@ export const register: Register = on => {
       // The status and its time have no color of their own.
       const said = statusLook(row)
       const lasted = elapsedText(row.since, now)
+      // In the session you are in, a finished reply is right there to see.
+      const badge = isHere && row.status !== 'waiting' ? undefined : badgeOf(row, now)
       const { label, appId, where } = labels.get(row.id) ?? {}
       // What came of a press stands in for the title for a few seconds, so the row stays as tall as it was. Only a
       // failure, which can be long, gets a line of its own.
@@ -2207,9 +2234,9 @@ export const register: Register = on => {
               {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
                   times line up at the right edge. */}
               <Box gap="sm" flexGrow={1} justifyContent="space-between">
-                {/* The group's name says working or idle. What a waiting session needs is said here, unless its activity
-                    below says it better. The part for other apps has no such groups, so there it is said. The empty box keeps the time at the right. */}
-                <Box flexShrink={1}>{(row.status === 'waiting' ? row.doing === undefined : isElsewhere(row)) && <Text {...said}>{statusText(row)}</Text>}</Box>
+                {/* What the session needs from the person. The group's name says working or idle, and the part for other apps
+                    has no such groups, so there it is said. The empty box keeps the time at the right. */}
+                <Box flexShrink={1}>{badge !== undefined ? <Text bold>{badge}</Text> : isElsewhere(row) && <Text {...said}>{statusText(row)}</Text>}</Box>
                 {lasted !== undefined && (
                   <Box flexShrink={0}>
                     <Text {...said} tabular>
@@ -2240,7 +2267,7 @@ export const register: Register = on => {
                 {row.doing !== undefined && (
                   <Box flexShrink={1} minWidth={0}>
                     <Text {...(row.status !== 'waiting' && { wrap: 'truncate-end' as const })}>
-                      {row.doing.text}
+                      {row.status === 'waiting' ? underBadge(row.doing) : row.doing.text}
                     </Text>
                   </Box>
                 )}

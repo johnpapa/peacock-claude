@@ -212,7 +212,7 @@ test('/peacock color saves the choice for the project and the board lists sessio
   await $.command.run(typed('board'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /^payments-api$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^needs your input$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^\?\u00a0Needs input$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^old$/ })).toBeUndefined()
   expect(store.has('session:s-3')).toBe(false)
@@ -491,11 +491,11 @@ test('when a session file is missing, damaged or changed, the board loses only t
     // Whatever happens to the titles, both rows and their statuses are there.
     expect(found).toContain('notes-web (this session)')
     expect(found).toContain('payments-api')
-    expect(found).toContain('needs your input')
+    expect(found).toContain('?\u00a0Needs input')
 
     return found
   }
-  const top = ['Sessions', '─'.repeat(120), 'Needs you', '○', 'payments-api', 'needs your input', 'Idle', '★', 'notes-web (this session)', 'notes-web', 'just now']
+  const top = ['Sessions', '─'.repeat(120), 'Needs you', '○', 'payments-api', '?\u00a0Needs input', 'Idle', '★', 'notes-web (this session)', 'notes-web', 'just now']
   const notes = ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open. Turning it on also brings nudges: a card when another session needs you.', 'Every Claude Code session open on this computer, updated every 15 seconds. Sessions and threads in the cloud are not listed.']
   const bare = [...top, ...notes]
   const titled = [...top, 'Fix the login page', ...notes]
@@ -590,7 +590,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   const shown = await texts()
   expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'docs-site', 'notes-web', 'win-app'])
   // The project's icon and title, what it needs, and for how long.
-  expect(shown.slice(shown.indexOf('shop') - 1, shown.indexOf('shop') + 4)).toEqual(['★', 'shop', 'needs your permission', '2m', 'Add refunds'])
+  expect(shown.slice(shown.indexOf('shop') - 1, shown.indexOf('shop') + 4)).toEqual(['★', 'shop', '!\u00a0Permission', '2m', 'Add refunds'])
   // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
   expect(shown.filter(text => PLACE.test(text) || text.startsWith('In other apps'))).toEqual([])
 
@@ -606,7 +606,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(closed).toContain('In other apps (1) · 1 needs you')
   // Open, the row says what it needs and, at the right, where to find it.
   const opened = await texts('board-elsewhere')
-  expect(opened.slice(opened.indexOf('In other apps (1) · 1 needs you') + 2, -2)).toEqual(['★', 'shop', 'needs your permission', '2m', 'Add refunds', 'VS Code'])
+  expect(opened.slice(opened.indexOf('In other apps (1) · 1 needs you') + 2, -2)).toEqual(['★', 'shop', '!\u00a0Permission', '2m', 'Add refunds', 'VS Code'])
   expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
   expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
   expect(await placed({ kind: 'bg' })).toBe('Background')
@@ -1701,8 +1701,8 @@ test('in a narrow board, a status and its time move below the name together', as
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const boxes = await board.findAll({ type: 'Box' })
   // One box holds both, and the line it is on may wrap, so the time isn't pushed past the end of the row.
-  expect(boxes.some(box => box.text === 'needs your permissionjust now' && box.props.flexGrow === 1)).toBe(true)
-  expect(boxes.some(box => box.text === 'notes-web (this session)needs your permissionjust now' && box.props.flexWrap === 'wrap')).toBe(true)
+  expect(boxes.some(box => box.text === '!\u00a0Permissionjust now' && box.props.flexGrow === 1)).toBe(true)
+  expect(boxes.some(box => box.text === 'notes-web (this session)!\u00a0Permissionjust now' && box.props.flexWrap === 'wrap')).toBe(true)
   // The icon sits beside the name, on the first line, and not halfway down the row.
   expect(boxes.some(box => /^\S{1,2}$/u.test(box.text) && box.props.alignItems === 'flex-start')).toBe(true)
   // The bar is as tall as the row, however many lines it takes.
@@ -3521,15 +3521,49 @@ test('a waiting session shows its question with the possible answers as plain te
 
   for (const surface of ['desktop', 'terminal'] as const) {
     const { board, texts, buttons } = await readBoard($, surface)
-    expect(texts).toContain('Asks: Which database?')
+    // The badge says it's a question, so the line below it is the question itself.
+    expect(texts).toContain('?\u00a0Question')
+    expect(texts).toContain('Which database?')
     expect(texts).toContain('Possible answers: Postgres · SQLite')
     expect(texts).toContain('Then 1 more question')
     // The question says what it needs, so the row doesn't say it twice.
-    expect(texts).not.toContain('needs your input')
+    expect(texts).not.toContain('?\u00a0Needs input')
     // Nothing that can't be pressed looks like a button.
     expect(buttons).toEqual(['Hide session activity'])
     expect(texts.filter(text => text.startsWith('damaged-'))).toHaveLength(9)
     expect(texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
+    await board.unmount()
+  }
+})
+
+test('a badge says what each session needs, and a session that needs nothing has none', async ($, on) => {
+  const store = engine(on)
+  store.set('details', true)
+  const badge = /^[?!✓]\u00a0/
+  const other = (id: string, more: object) => store.set(`session:${id}`, { id, name: id, root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'waiting', since: 990_000, at: 999_000, ...more })
+  other('asks', { waitingFor: 'input needed', doing: { text: 'Asks: Which one?', question: { id: 'q', text: 'Which one?', options: ['A', 'B'] } } })
+  other('command', { waitingFor: 'permission prompt', doing: { text: 'Asks to run a command: build the app' } })
+  other('bare', { waitingFor: 'permission prompt' })
+  other('input', {})
+  other('newer', { waitingFor: 'a new thing' })
+  other('replied', { status: 'idle', doing: { text: 'Finished: edited a.ts' } })
+  // Half an hour on, the reply is old news. The other idle ones ended with nothing to answer, or start in the future.
+  other('old', { status: 'idle', since: 1_000_000 - 31 * 60_000, doing: { text: 'Finished: edited b.ts' } })
+  other('future', { status: 'idle', since: 9_000_000, doing: { text: 'Finished: edited c.ts' } })
+  other('timeless', { status: 'idle', since: undefined, doing: { text: 'Finished: edited d.ts' } })
+  other('stopped', { status: 'idle', doing: { text: 'You stopped it' } })
+  other('works', { status: 'busy', doing: { text: 'Finished reading' } })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const { board, texts, buttons } = await readBoard($, surface)
+    const badges = Object.fromEntries(texts.flatMap((text, at) => (badge.test(text) ? [[texts[at - 1], text]] : [])))
+    expect(badges).toEqual({ asks: '?\u00a0Question', command: '!\u00a0Permission', bare: '!\u00a0Permission', input: '?\u00a0Needs input', newer: '!\u00a0needs you: a new thing', replied: '✓\u00a0Your turn' })
+    // The line below doesn't say it again.
+    expect(texts).toContain('To run a command: build the app')
+    expect(texts.join()).not.toMatch(/Asks|needs your/)
+    // It is text, not something to press.
+    expect(buttons).toEqual(['Hide session activity'])
     await board.unmount()
   }
 })
