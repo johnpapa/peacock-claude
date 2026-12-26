@@ -38,7 +38,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 - **A band above the prompt** with the project's icon, its name, whether the session is working, idle, or needs you (and what for), and for how long.
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
-- **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in three groups: **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top.
+- **A board** (`/peacock board`) listing every Claude Code session open on your computer, in three groups: **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top.
 - **Ask in plain words**: say "make Peacock teal with a rocket icon" and Claude runs the `/peacock` commands for you. On to begin with; `/peacock ask off` turns it off. [See how](#ask-claude)
 - **Your own choices**, remembered per project across sessions.
 
@@ -232,7 +232,9 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a slim bar in its color at the left of its row, and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
+`/peacock board` opens a list of every Claude Code session open on your computer in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a slim bar in its color at the left of its row, and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
+
+That includes sessions that don't run Peacock for Claude, such as one you opened before installing it. They show their project, title, status and time, but not [what they are doing](#what-each-session-is-doing). A thread of a Claude project is listed when it runs on your computer. Cloud sessions, cloud threads and a project's own chat are not: they run on other computers, and Claude Code gives a mod no way to list them.
 
 In the desktop app, press **Open →** on a row to open that session in a pane on the right, beside this one. The app may ask you first. Opening it is the same as clicking it in the sidebar, so a reply that was cut off there may carry on. To close the pane, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows: the session keeps running.
 
@@ -456,7 +458,7 @@ Light mode and dark mode are checked apart, so a color can be exact in one and a
 - An open side panel, such as the one `/peacock board` uses, covers the right side of the window. The pet sits next to the message box while there is room for it there. With no room, because of a panel or a small window, a small one sits at the end of the band, or by itself on top of the message box when the band is off. `beside` may show only the icon until you close the panel.
 - The desktop app hides the `beside` marker while a voice call is on. It comes back when the call ends.
 - Messages sent through a voice call keep the app's own look: the `messages` and `outline` places color only what you type at the prompt.
-- The board lists only sessions that have Peacock for Claude loaded. Each one checks in every 15 seconds, so another session's status and time can be that far behind, and a session that stops checking in drops off after a minute.
+- The board lists the sessions open on your computer, and none in the cloud. It is updated every 15 seconds, so another session's status and time can be that far behind. Sessions that a script runs, such as `claude -p`, are left out. A session that crashed can stay on the board until you next start Claude Code, which clears it.
 - Peacock for Claude can't color the app's own session list, the session name in the title bar, the message box or the row under it: Claude Code gives a mod no way to reach them. The `outline` place is the nearest thing to a colored message box.
 - The board can open another session beside the one you are in, only in the desktop app. It can't switch you over to it, and a session running in a terminal has no **Open →** button.
 
@@ -500,7 +502,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with session activity on, it saves one line made from that. It never changes or blocks a call, and it answers only the one below.
 - **Claude's question, from another session.** Only with session activity on, and only for a question Claude asked with one pick: while it waits, the session also looks for an answer you pressed on a nudge in another session, and gives Claude that answer. It takes only one of the answers Claude offered. It never answers a permission prompt.
 - **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
-- **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
+- **Open sessions.** While the board is open, it reads the small files Claude Code keeps in `~/.claude/sessions`, one for each open session: its folder, title, start time, status and what it waits for. That is how the board lists sessions that don't run Peacock for Claude. To find a session's project, it checks which folder above it has a `.git`. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 - **Opening a session.** When you press **Open →** on the board, and only then, it asks the desktop app to show that session, through the app's own tool for it. The app's id for the session comes from the same small files as its title.
 

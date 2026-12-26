@@ -139,6 +139,8 @@ const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
+// What the board shows of Claude Code's own list of sessions, as one string, so the board draws again when it changes.
+const openList = atom({ plugin: 'peacock', key: 'openList' } as const, '', { shape: 'open-list-1' })
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
@@ -163,7 +165,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
 
   if (sessionId !== '' && (await readPlaces($)).includes('nudges') && (await hasDetails($))) {
     const now = await $.clock.now()
-    let labels: Awaited<ReturnType<typeof readLabels>> | undefined
+    let labels: Awaited<ReturnType<typeof readListed>> | undefined
     const hasPets = (await savedPlaces($)).includes('pet')
 
     for (const key of await $.store.keys()) {
@@ -187,7 +189,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
       if (hidden.has(hideKey)) {
         continue
       }
-      labels ??= await readLabels($).catch(() => new Map())
+      labels ??= await readListed($).catch(() => new Map())
       const { label, appId } = labels.get(row.id) ?? {}
       const pet = hasPets && typeof row.root === 'string' ? (await readPet($, row.root).catch(() => undefined))?.pet : undefined
       const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
@@ -483,7 +485,12 @@ const isSound = (key: string, value: unknown): boolean =>
 
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
-  const root = repo?.root ?? (await $.session.cwd())
+
+  return lookAt($, repo?.root ?? (await $.session.cwd()))
+}
+
+/** The look of the project in a folder, whichever session asks. */
+async function lookAt($: EngineInterface, root: string): Promise<Look> {
   const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
   const auto = autoLook(root)
 
@@ -604,15 +611,27 @@ async function configFolder($: EngineInterface): Promise<string | undefined> {
 
 const TITLE_MAX = 80
 
-// What tells two sessions in one project apart: each one's title, or when it started if it has none yet. Claude Code
-// keeps a small file for each open session. The docs don't describe it, so anything unexpected means no label. The
-// board reads them as it draws, and nothing here is saved.
-async function readLabels($: EngineInterface): Promise<Map<string, { label: string; appId?: string }>> {
-  const labels = new Map<string, { label: string; appId?: string }>()
+/** A session as Claude Code itself lists it. */
+type Listed = {
+  /** Its title, or when it started if it has none yet: what tells two sessions in one project apart. */
+  label: string
+  /** The desktop app's id for it, which opening it takes. A session in a terminal has none. */
+  appId?: string
+  /** What the board needs to list it when it doesn't check in. Missing when the file doesn't say, or a script runs it. */
+  open?: Status & { cwd: string }
+}
+
+const STATUSES: readonly unknown[] = ['waiting', 'busy', 'idle']
+const WHY_MAX = 40
+
+// Claude Code keeps a small file for each open session on this computer, with or without Peacock. The docs don't
+// describe it, so anything unexpected means less is shown. The board reads them as it draws, and nothing here is saved.
+async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
+  const found = new Map<string, Listed>()
   const config = await configFolder($)
 
   if (config === undefined) {
-    return labels
+    return found
   }
   const newest = new Map<string, number>()
   const today = new Date(await $.clock.now()).toDateString()
@@ -622,7 +641,7 @@ async function readLabels($: EngineInterface): Promise<Map<string, { label: stri
       continue
     }
     try {
-      const { sessionId: id, name, nameSource, startedAt, hostSessionId } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
+      const { sessionId: id, name, nameSource, startedAt, hostSessionId, cwd, entrypoint, status: state, statusUpdatedAt, waitingFor } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
 
       // A session that crashed leaves its file behind, so one that was resumed can have two. The later start is the live one.
       if (typeof id !== 'string' || typeof startedAt !== 'number' || Number.isNaN(new Date(startedAt).getTime()) || startedAt < (newest.get(id) ?? -Infinity)) {
@@ -632,15 +651,77 @@ async function readLabels($: EngineInterface): Promise<Map<string, { label: stri
       const title = typeof name === 'string' && nameSource !== 'derived' ? [...name.replace(/[\s\p{C}]+/gu, ' ').trim()].slice(0, TITLE_MAX).join('') : ''
       const start = new Date(startedAt)
       const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
+      // A script's session (`claude -p`, the SDK) isn't one the person can go to.
+      const isScript = typeof entrypoint === 'string' && entrypoint.startsWith('sdk')
+      const isKnown = typeof cwd === 'string' && cwd !== '' && STATUSES.includes(state) && !isScript
       newest.set(id, startedAt)
-      // The desktop app's id for the session, which opening it takes. A session in a terminal has none.
-      labels.set(id, { label: title || `started ${started}`, appId: appIdOf(hostSessionId) })
+      found.set(id, {
+        label: title || `started ${started}`,
+        appId: appIdOf(hostSessionId),
+        ...(isKnown && {
+          open: {
+            cwd,
+            status: state as Status['status'],
+            ...(state === 'waiting' && typeof waitingFor === 'string' && { waitingFor: oneLine(waitingFor, WHY_MAX) }),
+            ...(typeof statusUpdatedAt === 'number' && { since: statusUpdatedAt }),
+          },
+        }),
+      })
     } catch {
       // A file cut short while it is being written. The next draw reads it whole.
     }
   }
 
-  return labels
+  return found
+}
+
+// The project each folder belongs to: the closest folder up from it with a .git, as in this session, or itself.
+const roots = new Map<string, string>()
+
+async function rootOf($: EngineInterface, cwd: string): Promise<string> {
+  const known = roots.get(cwd)
+
+  if (known !== undefined) {
+    return known
+  }
+  let root = cwd
+
+  for (let at = cwd; ; ) {
+    if ((await $.fs.stat(`${at}/.git`).catch(() => undefined)) !== undefined) {
+      root = at
+      break
+    }
+    const up = at.replace(/[\\/][^\\/]*$/, '')
+
+    if (up === at || up === '') {
+      break
+    }
+    at = up
+  }
+  roots.set(cwd, root)
+
+  return root
+}
+
+/** The open sessions that don't check in, because they don't run Peacock or run it from another copy. */
+async function readOthers($: EngineInterface, all: Map<string, Listed>, seen: Row[]): Promise<Row[]> {
+  const others: Row[] = []
+
+  for (const [id, { open }] of all) {
+    if (open !== undefined && id !== sessionId && !seen.some(row => row.id === id)) {
+      const { cwd, ...state } = open
+      others.push({ ...(await lookAt($, await rootOf($, cwd))), ...state, id, at: 0 })
+    }
+  }
+
+  return others
+}
+
+// Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
+function inOrder(list: Row[], now: number): Row[] {
+  const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
+
+  return [...list].sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
 }
 
 // Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
@@ -948,16 +1029,23 @@ async function beat($: EngineInterface): Promise<void> {
       seen.push(theirs === undefined ? line : { ...line, doing: theirs })
     }
   }
-  // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
-  const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
-  seen.sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
   // Only when a time on show would change, so the band isn't drawn again at every check-in for nothing.
   const last = await read($, checkedAt)
 
   if (seen.some(row => elapsedText(row.since, last) !== elapsedText(row.since, now))) {
     await update($, checkedAt, () => now)
   }
-  await update($, rows, () => seen)
+  await update($, rows, () => inOrder(seen, now))
+
+  // Claude Code's own list is read only while the board is open.
+  if ((await $.ui.panes().catch(() => [])).some(pane => pane.id === BOARD)) {
+    const told = JSON.stringify([...(await readListed($))].map(([id, { label, open }]) => [id, label, open?.status, open?.waitingFor, elapsedText(open?.since, now)]))
+
+    if (told !== (await read($, openList))) {
+      await update($, checkedAt, () => now)
+      await update($, openList, () => told)
+    }
+  }
 }
 
 // What this session last drew, so the timer can tell when another session changed it.
@@ -2012,13 +2100,19 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
-    const list = await read($, rows)
     const isDetailed = await hasDetails($)
-    const now = await read($, checkedAt)
+    // Reading these is what draws the board again when a time or Claude Code's list changes.
+    await read($, checkedAt)
+    await read($, openList)
+    const now = await $.clock.now()
+    const labels = await readListed($)
+    const checkedIn = await read($, rows)
+    const list = inOrder([...checkedIn, ...(await readOthers($, labels, checkedIn))], now)
     const paused = await isOff($)
+    // Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
+    const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
-    const labels = await readLabels($)
     const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && (await canOpen($))
     const lastOpened = canOpenRows ? await readOpened($) : null
     const line = (row: Row) => {
@@ -2128,7 +2222,8 @@ export const register: Register = on => {
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
       ...(isDetailed && list.some(row => row.doing === undefined && !row.canTell) ? ['Nothing new on a row? Type /reload-plugins in that session.'] : []),
       ...((await $.store.get('details')) === undefined && list.length > 0 ? ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.'] : []),
-      'Sessions check in every 15 seconds.',
+      // Which sessions these are. Without Claude Code's own list, only the ones that check in can be known.
+      `${labels.size === 0 ? 'Every session that runs Peacock for Claude' : 'Every Claude Code session open'} on this ${isCloud ? 'cloud computer' : 'computer'}, updated every 15 seconds.${isCloud ? '' : ' Sessions and threads in the cloud are not listed.'}`,
     ]
     // Said before a press, once, on the first group's line and right above the buttons, so it takes no line of its own.
     const first = Math.min(...list.map(rank))
@@ -2162,7 +2257,7 @@ export const register: Register = on => {
             {'─'.repeat(Math.max(1, e.props.bodyColumns) * (e.surface === 'terminal' ? 1 : 3))}
           </Text>
         </Box>
-        {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
+        {list.length === 0 && <Text dimColor>No sessions are open yet.</Text>}
         {group('Needs you', 0)}
         {group('Working', 1)}
         {group('Idle', 2)}

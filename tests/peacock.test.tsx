@@ -496,7 +496,7 @@ test('when a session file is missing, damaged or changed, the board loses only t
     return found
   }
   const top = ['Sessions', '─'.repeat(120), 'Needs you', '○', 'payments-api', 'needs your input', 'Idle', '★', 'notes-web (this session)', 'notes-web', 'just now']
-  const notes = ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.', 'Sessions check in every 15 seconds.']
+  const notes = ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.', 'Every Claude Code session open on this computer, updated every 15 seconds. Sessions and threads in the cloud are not listed.']
   const bare = [...top, ...notes]
   const titled = [...top, 'Fix the login page', ...notes]
   const damaged: Record<string, string | undefined> = {
@@ -524,8 +524,79 @@ test('when a session file is missing, damaged or changed, the board loses only t
   // The folder is empty, or gone.
   for (const gone of [() => [], () => { throw new Error('ENOENT') }]) {
     folder = gone
-    expect(await lines()).toEqual(bare)
+    // Then only the sessions that check in can be known, and the board says so.
+    expect(await lines()).toEqual(bare.map(text => text.replace('Every Claude Code session open', 'Every session that runs Peacock for Claude')))
   }
+})
+
+test('the board lists the open sessions that don\'t run Peacock for Claude too, under what each needs', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/shop', { color: '#c9661a', glyph: '★' })
+  store.set('session:s-2', { id: 's-2', name: 'docs-site', root: '/work/docs-site', color: '#7b4fc9', glyph: '▲', status: 'idle', at: 999_000 })
+  const session = (sessionId: string, more: object) => JSON.stringify({ sessionId, startedAt: 1_000, cwd: '/work/plain', kind: 'interactive', entrypoint: 'cli', status: 'idle', statusUpdatedAt: 880_000, ...more })
+  const files: Record<string, string> = {
+    '1.json': session('s-1', {}),
+    // It checks in, so its own line is the one to show: Claude Code's list can be behind.
+    '2.json': session('s-2', { cwd: '/work/docs-site', status: 'busy' }),
+    '3.json': session('o-wait', { cwd: '/work/shop/api/src', name: 'Add refunds', nameSource: 'auto', status: 'waiting', waitingFor: 'permission prompt' }),
+    '4.json': session('o-busy', { status: 'busy' }),
+    // Windows, and a folder that isn't in a project.
+    '5.json': session('o-win', { cwd: 'C:\\work\\win-app' }),
+    // A script's session, and files that don't say enough: none can be listed truthfully.
+    '6.json': session('no-script', { cwd: '/no/script', entrypoint: 'sdk-cli', status: 'busy' }),
+    '7.json': session('no-status', { cwd: '/no/status', status: undefined }),
+    '8.json': session('no-new', { cwd: '/no/new', status: 'dreaming' }),
+    '9.json': session('no-folder', { cwd: 7 }),
+    '10.json': session('no-empty', { cwd: '' }),
+  }
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  on('fs.stat', (_, e) => {
+    if ((e as { path: string }).path !== '/work/shop/.git') {
+      throw new Error('ENOENT')
+    }
+
+    return { value: { kind: 'dir', size: 1, mtimeMs: 1, isLink: false } } as never
+  })
+  let isOpen = false
+  on('ui.panes', () => ({ value: isOpen ? [{ id: 'peacock-board', title: 'Peacock', isPlaced: true }] : [] }) as never)
+  let reads = 0
+  disk = path => {
+    reads += 1
+
+    return files[path.slice('/home/ada/.claude/sessions/'.length)]
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // With the board closed, no check-in reads Claude Code's list.
+  reads = 0
+  await tick()
+  expect(reads).toBe(0)
+
+  await $.command.run(typed('board'))
+  isOpen = true
+  const texts = async (): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+
+    return found
+  }
+  const names = (found: string[]) => found.filter(text => /^(Needs you|Working|Idle|shop|plain|win-app|docs-site|notes-web|script|status|new|no|)$/.test(text))
+  const shown = await texts()
+  expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'docs-site', 'notes-web', 'win-app'])
+  // The project's icon and title, what it needs, and for how long.
+  expect(shown.slice(shown.indexOf('shop') - 1, shown.indexOf('shop') + 4)).toEqual(['★', 'shop', 'needs your permission', '2m', 'Add refunds'])
+  expect(shown.at(-1)).toBe('Every Claude Code session open on this computer, updated every 15 seconds. Sessions and threads in the cloud are not listed.')
+
+  // One closes and another starts waiting: the next check-in shows it. None of it is saved.
+  delete files['3.json']
+  files['4.json'] = session('o-busy', { status: 'waiting', waitingFor: 'x\n'.repeat(5_000), statusUpdatedAt: 'soon' })
+  await tick()
+  const later = await texts()
+  expect(names(later)).toEqual(['Needs you', 'plain', 'Idle', 'docs-site', 'notes-web', 'win-app'])
+  expect(later.every(text => text.length <= 400)).toBe(true)
+  expect([...store.keys()].filter(key => key.startsWith('session:')).sort()).toEqual(['session:s-1', 'session:s-2'])
+  expect(JSON.stringify([...store.values()])).not.toMatch(/refunds|win-app/)
 })
 
 test('every built-in color stands out in light mode and in dark mode', () => {
@@ -1590,7 +1661,7 @@ test('in a narrow board, a status and its time move below the name together', as
   const row = boxes.find(box => box.props.alignItems === 'stretch')
   expect(row?.text).toContain('notes-web (this session)')
   // Space between the rows shows where each starts and ends.
-  const group = boxes.find(box => box.text.startsWith('Needs you') && !box.text.includes('Sessions check in'))
+  const group = boxes.find(box => box.text.startsWith('Needs you') && !box.text.includes('updated every 15 seconds'))
   expect(group?.props.gap).toBe('sm')
   // The column of words can be narrower than a long title, which is then cut.
   expect(boxes.some(box => box.props.flexDirection === 'column' && box.props.minWidth === 0)).toBe(true)

@@ -86,6 +86,7 @@ declare module 'claude-code' {
       status: Shaped<Status>
       opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
+      openList: Shaped<string>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>
       /** The other sessions that wait on the person, for the card above the message box. */
