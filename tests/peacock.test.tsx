@@ -2154,18 +2154,18 @@ test('several waiting sessions are a card each in its own color, one open at a t
   expect(new Set(seen.borders.slice(0, 3)).size).toBe(3)
   // The first is open. One that has nothing more to say has no More.
   expect(seen.texts).toContain('To edit cart.ts')
-  expect(seen.buttons).toEqual(['Less ▴', 'Hide', 'More ▾', 'Hide', 'Hide'])
+  expect(seen.buttons).toEqual(['▾', 'Hide', '▸', 'Hide', 'Hide'])
   // More on another opens that one and closes the first, so only one is ever open.
   await press('peacock-nudge-more-1')
   seen = await look()
   expect(seen.texts).not.toContain('To edit cart.ts')
   expect(seen.texts).toContain('Which simulator should I use?')
-  expect(seen.buttons).toEqual(['More ▾', 'Hide', 'Less ▴', 'Hide', 'iPhone 16', 'iPad Air', 'Hide'])
+  expect(seen.buttons).toEqual(['▸', 'Hide', '▾', 'Hide', 'iPhone 16', 'iPad Air', 'Hide'])
   // Less closes it, and then none is open. It stays that way at later looks.
   await press('peacock-nudge-more-1')
   await tick()
   seen = await look()
-  expect(seen.buttons).toEqual(['More ▾', 'Hide', 'More ▾', 'Hide', 'Hide'])
+  expect(seen.buttons).toEqual(['▸', 'Hide', '▸', 'Hide', 'Hide'])
   expect(seen.names).toEqual(['shop', 'web', 'api'])
   // An answer from the second card goes to that session and no other.
   await press('peacock-nudge-more-1')

@@ -282,7 +282,7 @@ const openNudge = (shown: readonly Ask[]): Ask | undefined => (shown.length < 2 
 // The cards, in the app's own font with real buttons. Each waiting session is a card of its own with its project's
 // color as its border, so a color always means one project. Three things can be done, always in the same places:
 // answer under the question, and Open and Hide at the top right. With several, one is open and the rest are a line
-// each: More opens that one and closes the other, so the stack stays short.
+// each: the arrow at its left opens that one and closes the other, so the stack stays short.
 async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number) {
   const table = $.ui.resolve(e)
   const { Box, Button, Text } = table
@@ -312,6 +312,8 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
       <Box flexDirection="column" gap="sm" borderStyle="round" {...(ask.color === undefined ? {} : { borderColor: ask.color })} paddingX={1}>
         {/* Who waits and for what, on one line, with what can always be done at its right end. */}
         <Box gap="sm" alignItems="flex-start">
+          {/* The arrow that opens and closes a card is at the far left, where lists have it, apart from what acts on the session. */}
+          {shown.length > 1 && hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▾' : '▸'} plain dimColor onPress={() => pressNudge($, ask.key, 'more')} />}
           {/* A project without a pet gets a dot in its color, unless the person hides icons: then nothing stands in. */}
           {pet !== undefined && Svg !== undefined ? <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={26} /> : ask.color !== undefined && icons ? <Text color={ask.color}>●</Text> : null}
           <Box gap="sm" flexShrink={1} minWidth={0} flexWrap="wrap">
@@ -322,7 +324,6 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           </Box>
           <Box flexGrow={1} />
           <Box gap="sm" flexShrink={0}>
-            {shown.length > 1 && hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? 'Less ▴' : 'More ▾'} dimColor onPress={() => pressNudge($, ask.key, 'more')} />}
             {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
             <Button key={`peacock-nudge-hide-${at}`} label="Hide" dimColor onPress={() => pressNudge($, ask.key, 'hide')} />
           </Box>
