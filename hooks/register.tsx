@@ -73,6 +73,8 @@ const GROUPS: [string, [string, string][]][] = [
   ['Icon', [
     ['/peacock icon <character>', 'set the icon, such as /peacock icon ★'],
     ['/peacock icon reset', 'drop the icon you chose and keep the color'],
+    ['/peacock hide icons', 'no icons anywhere, in every project: a dot in the project\'s color takes their place. Your icons are kept'],
+    ['/peacock show icons', 'bring the icons back; they show to begin with'],
   ]],
   ['Where the color shows', [
     ['/peacock show', 'list the places and which are on'],
@@ -202,7 +204,7 @@ const editLook = ($: EngineInterface, key: string, change: Saved): Promise<void>
 const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): Promise<void> => edit($, 'places', now => change(placesIn(now)))
 
 // The choices that cover every project, next to each project's own under look:<folder>.
-const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'icons']
 const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
 // Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
 const isSound = (key: string, value: unknown): boolean =>
@@ -423,6 +425,19 @@ async function isOff($: EngineInterface): Promise<boolean> {
 async function isAsk($: EngineInterface): Promise<boolean> {
   return (await $.store.get('ask')) !== false
 }
+
+// Whether icons show, in every project. On unless the person hides them. Saved under 'icons'. It isn't a place: a saved
+// list of places from before this would read as icons off.
+async function isIcons($: EngineInterface): Promise<boolean> {
+  return (await $.store.get('icons')) !== false
+}
+
+// The words after show and hide that mean the icons.
+const isIconWord = (word: string): boolean => ['icons', 'icon'].includes(word.toLowerCase())
+const ICONS_WHAT = 'each project\'s icon, on the band, the board and beside the prompt; a dot in its color when off'
+
+// The project's icon and a blank, to go before its name in a reply. Nothing while icons are hidden.
+const iconBefore = async ($: EngineInterface, current: Look): Promise<string> => ((await isIcons($)) ? `${current.glyph} ` : '')
 
 // What Claude reads about its tool. It rides on every request, so it is the commands and their choices only, and one line while ask is off.
 const TOOL_ON = `Runs one Peacock for Claude command for the person: this project's color, icon, backdrop and pet, their favorites and the board. Use it only when they name Peacock, or are following up on a Peacock for Claude change. "Make this teal" or "show my sessions" alone can mean their own code or something else, so don't use it for those. Several changes: one call each, in order. Then tell them what changed.
@@ -646,7 +661,7 @@ function petSpot(scene: Pet): Spot {
   return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + PET_GAP, pane } : { isAway: true }
 }
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await isIcons($), await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -680,10 +695,13 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const lit = await savedPlaces($)
   const dark = (Object.keys(PLACES) as Place[]).filter(place => !lit.includes(place))
   const named = Object.keys(COLORS).find(name => COLORS[name as keyof typeof COLORS] === current.color)
+  const icons = await isIcons($)
   const { scenery, guest } = await readDrawn($, current.root, lit)
   const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
   const lines = [
-    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}`,
+    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${icons ? `${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}` : ''}`,
+    // Said only when they are hidden: on is how they start.
+    ...(icons ? [] : ['- Icons: hidden in every project; /peacock show icons brings them back']),
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     // Said only when it is off: on is how it starts.
@@ -701,10 +719,10 @@ async function statusBlock($: EngineInterface): Promise<string> {
 
 // The first line of a reply in a project with no color, where most changes can't be seen: only an icon and a pet are
 // drawn without one. In bold and with a sign, so it isn't read past.
-const NO_COLOR = "**⚠️ This project has no color, so some changes won't show until you set one.** Try `/peacock green`, or `/peacock pick` to choose from a list. Only an icon or a pet shows without a color."
+const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, or \`/peacock pick\` to choose from a list. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
 
 // Puts that line above a reply. Not while Peacock is paused or every place is off: then a color wouldn't show either.
-const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).length > 0 ? `${NO_COLOR}\n\n${text}` : text })
+const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).length > 0 ? `${noColor(await isIcons($))}\n\n${text}` : text })
 
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => flagged($, `${did}\n\n${await statusBlock($)}`)
@@ -749,12 +767,12 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === '') {
     if (await isOff($)) {
-      return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${current.glyph} ${project}, color ${current.color}.`}\n\n${HELP}` }
+      return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${await iconBefore($, current)}${project}, color ${current.color}.`}\n\n${HELP}` }
     }
     if (current.isPlain) {
       return flagged($, `To give every project a color without asking, use /peacock auto on.\n\n${HELP}`)
     }
-    return { text: `${current.glyph} ${project}: color ${current.color}.\n\n${HELP}` }
+    return { text: `${await iconBefore($, current)}${project}: color ${current.color}.\n\n${HELP}` }
   }
 
   if (verb === 'status') {
@@ -818,7 +836,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : current.isPlain ? 'Peacock is back.' : `Peacock is back: ${current.glyph} ${project}, color ${current.color}.`)
+    return done($, verb === 'pause' ? 'Peacock is paused: Claude looks as it did before Peacock, in every project. Your choices are kept, and /peacock resume brings them back.' : current.isPlain ? 'Peacock is back.' : `Peacock is back: ${await iconBefore($, current)}${project}, color ${current.color}.`)
   }
 
   if (verb === 'clear' && value !== '' && value !== 'all') {
@@ -867,7 +885,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const fresh = await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${fresh.glyph} ${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
+    return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${await iconBefore($, fresh)}${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
   }
 
   if (verb === 'color') {
@@ -897,19 +915,27 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
 
     if (rest.length === 0) {
-      return flagged($, `Where this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
+      return flagged($, `Where this project's color shows:\n\n${list(places)}\n- **${(await isIcons($)) ? 'on' : 'off'}** \`icons\`: ${ICONS_WHAT}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
     }
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
-    const unknown = isAll ? [] : rest.filter(word => !isPlace(word.toLowerCase()))
+    const unknown = isAll ? [] : rest.filter(word => !isPlace(word.toLowerCase()) && !isIconWord(word))
 
     if (unknown.length > 0) {
-      const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
+      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'icons'])).filter(word => word !== undefined)
 
-      return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
+      return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. For the icons, use /peacock ${verb} icons. Or /peacock ${verb} all for every place.` }
     }
     const named = isAll ? (Object.keys(PLACES) as Place[]) : rest.map(word => word.toLowerCase()).filter(isPlace)
-    await editPlaces($, now => (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? now.includes(place) || named.includes(place) : now.includes(place) && !named.includes(place))))
+    const hasIcons = rest.some(isIconWord)
+
+    if (hasIcons) {
+      await edit($, 'icons', () => verb === 'show')
+    }
+    // With only the icons named, the saved places are left as they are.
+    if (named.length > 0) {
+      await editPlaces($, now => (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? now.includes(place) || named.includes(place) : now.includes(place) && !named.includes(place))))
+    }
     await apply($)
     await $.ui.invalidate('ui.render')
     const chosen = await readBackdrop($, current.root)
@@ -920,7 +946,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band turns on the two it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : [...named, ...(hasIcons ? ['icons'] : [])].join(', ')}.${hasIcons && verb === 'hide' ? ' In every project, a dot in the color takes the icon\'s place. Your icons are kept: /peacock show icons brings them back.' : ''}${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
@@ -1111,7 +1137,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     })
     const fresh = await apply($)
 
-    return done($, fresh.isPlain ? `${inReply(fresh.name)} has no icon or color set now.` : `${inReply(fresh.name)} shows its automatic icon again: ${fresh.glyph}. The color is unchanged.`)
+    return done($, fresh.isPlain ? `${inReply(fresh.name)} has no icon or color set now.` : `${inReply(fresh.name)} ${(await isIcons($)) ? `shows its automatic icon again: ${fresh.glyph}` : 'has its automatic icon again, hidden for now'}. The color is unchanged.`)
   }
 
   if (verb === 'icon') {
@@ -1123,7 +1149,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await editLook($, key, { glyph })
     await apply($)
 
-    return done($, `${project} now shows ${glyph}.`)
+    return done($, (await isIcons($)) ? `${project} now shows ${glyph}.` : `${glyph} is saved for ${project}, but icons are hidden: /peacock show icons brings them back.`)
   }
 
   const meant = nearest(verb, [...WORDS, ...Object.keys(COLORS)])
@@ -1222,7 +1248,7 @@ export const register: Register = on => {
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
-            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...(words.length === 2 ? starts(['all']).map(word => ({ text: word, description: 'every place' })) : [])]
+            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...starts(['icons']).map(word => ({ text: word, description: ICONS_WHAT })), ...(words.length === 2 ? starts(['all']).map(word => ({ text: word, description: 'every place' })) : [])]
             : words[0] === 'backdrop' && words.length === 2
             ? [...starts(Object.keys(SCENES)).map(scene => ({ text: scene, description: SCENES[scene as Scene] })), ...starts(['strength', 'off']).map(word => ({ text: word, description: word === 'strength' ? 'soft, medium or bold' : 'no backdrop' }))]
             : words[0] === 'pet' && words.length === 2
@@ -1383,8 +1409,9 @@ export const register: Register = on => {
     if (current === null || e.props.hasSurvey) {
       return next(e)
     }
-    // A project with no color has no band, unless the person gave it an icon. Its pet can be here either way.
-    const places = (await readPlaces($)).filter(place => !current.isPlain || place === 'pet' || (place === 'band' && current.hasIcon))
+    const icons = await isIcons($)
+    // A project with no color has no band, unless the person gave it an icon and icons show. Its pet can be here either way.
+    const places = (await readPlaces($)).filter(place => !current.isPlain || place === 'pet' || (place === 'band' && current.hasIcon && icons))
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
     const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
@@ -1414,8 +1441,8 @@ export const register: Register = on => {
 
     return (
       <Box gap="sm" backgroundColor="transparent" {...outline}>
-        {color !== undefined && !takesColor(current.glyph) && <Text color={color}>●</Text>}
-        <Text color={color}>{current.glyph}</Text>
+        {color !== undefined && (!icons || !takesColor(current.glyph)) && <Text color={color}>●</Text>}
+        {icons && <Text color={color}>{current.glyph}</Text>}
         <Text bold>{current.name}</Text>
         <Box flexShrink={now.status === 'waiting' ? 1 : 0}>
           <Text {...statusLook(now)}>{statusText(now)}</Text>
@@ -1454,17 +1481,18 @@ export const register: Register = on => {
       }
     }
     const current = await read($, look)
+    const icons = await isIcons($)
 
-    if (current === null || (current.isPlain && !current.hasIcon) || !(await readPlaces($)).includes('beside')) {
+    if (current === null || (current.isPlain && !(current.hasIcon && icons)) || !(await readPlaces($)).includes('beside')) {
       return next(e)
     }
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
-    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
-    const hasDot = color !== undefined && !takesColor(current.glyph)
-    const icon = [...(hasDot ? [<Text color={color}>●</Text>] : []), <Text color={color}>{current.glyph}</Text>]
+    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band. With icons hidden it stands alone.
+    const hasDot = color !== undefined && (!icons || !takesColor(current.glyph))
+    const icon = [...(hasDot ? [<Text color={color}>●</Text>] : []), ...(icons ? [<Text color={color}>{current.glyph}</Text>] : [])]
     // An emoji can take two columns. The icon, a blank, then the name.
-    const iconColumns = (hasDot ? 2 : 0) + 2
+    const iconColumns = !icons ? 1 : (hasDot ? 2 : 0) + 2
     const withName = iconColumns + 1 + current.name.length
 
     if (e.props.maxColumns < iconColumns) {
@@ -1524,8 +1552,10 @@ export const register: Register = on => {
     const now = await read($, checkedAt)
     const paused = await isOff($)
     // Two groups: the sessions whose project has a look, then the ones with none set.
-    const lit = list.filter(row => !row.isPlain || row.hasIcon)
-    const plain = list.filter(row => row.isPlain && !row.hasIcon)
+    const icons = await isIcons($)
+    const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
+    const lit = list.filter(row => !isBare(row))
+    const plain = list.filter(isBare)
     const labels = await readLabels($)
     const line = (row: Row) => {
       // The session the board is open in is filled across, like the selected row of a list, and says so in words for when
@@ -1541,9 +1571,10 @@ export const register: Register = on => {
 
       return (
         <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
-          {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. */}
-          {!row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-          {row.isPlain && !row.hasIcon ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>}
+          {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be.
+              With icons hidden, a dot in the project's color takes the icon's place. */}
+          {icons && !row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
+          {isBare(row) ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{icons ? row.glyph : '●'}</Text>}
           {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
           <Box flexDirection="column" flexGrow={1} minWidth={0}>
             <Box columnGap="sm" flexWrap="wrap">

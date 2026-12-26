@@ -2756,3 +2756,115 @@ test('the board opened first in a session that moved lists it under its project'
   expect(store.get('session:s-1')).toMatchObject({ name: 'notes-web', color: COLORS.green })
   expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
 })
+
+const MARKER = (maxColumns: number) => ({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } }) as never
+
+test('hide icons puts a dot in the color where each icon was, keeps the saved icons, and show icons brings them back', async ($, on) => {
+  const store = engine(on)
+  store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
+  store.set('session:s-3', { id: 's-3', name: 'plain-icon', root: '/work/plain-icon', color: '#2f6fd0', glyph: '🐸', isPlain: true, hasIcon: true, status: 'idle', at: 999_000 })
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('icon 🚀'))
+  await $.command.run(typed('show beside'))
+  const places = store.get('places')
+
+  const said = (await $.command.run(typed('hide icons'))).text ?? ''
+  expect(said).toMatch(/Turned off icons\..*\/peacock show icons brings them back/)
+  expect(said).toMatch(/- Icons: hidden in every project/)
+  expect(said).not.toContain('🚀')
+  expect(store.get('icons')).toBe(false)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: '#2f6fd0', glyph: '🚀' })
+  expect(store.get('places')).toEqual(places)
+
+  for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, MARKER(40), MARKER(1)]) {
+    const ui = await $.ui.mount(place)
+    expect((await ui.findAll({ type: 'Text', text: '●' })).map(dot => dot.props.color)).toEqual(['#2f6fd0'])
+    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeUndefined()
+    await ui.unmount()
+  }
+  await $.command.run(typed('board'))
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // One dot a row: this session's in the ink of its filled row, the other project's in its own color.
+  expect((await board.findAll({ type: 'Text', text: '●' })).map(dot => dot.props.color)).toEqual(['#ffffff', '#c9661a'])
+  expect(await board.find({ type: 'Text', text: /🚀|🐙|🐸/ })).toBeUndefined()
+  // With its icon hidden, a project with no color is listed like any other with none.
+  const texts = (await board.findAll({ type: 'Text' })).map(one => one.text)
+  expect(texts.indexOf('plain-icon')).toBeGreaterThan(texts.indexOf('Peacock off'))
+  expect(await board.find({ type: 'Text', text: '·' })).toBeDefined()
+  await board.unmount()
+
+  // No reply shows one, and an icon picked now is saved for later.
+  for (const args of ['', 'status', 'pause', '', 'resume']) {
+    expect((await $.command.run(typed(args))).text).not.toContain('🚀')
+  }
+  expect((await $.command.run(typed('icon ★'))).text).toMatch(/★ is saved for notes-web, but icons are hidden/)
+  expect((await $.command.run(typed('icon reset'))).text).toMatch(/has its automatic icon again, hidden for now/)
+  await $.command.run(typed('icon 🚀'))
+
+  expect((await $.command.run(typed('show icons'))).text).toMatch(/Icon: 🚀/)
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: '🚀' })).toBeDefined()
+  await band.unmount()
+})
+
+test('icons show to begin with, whatever was saved before, and a switch in one session reaches the others', async ($, on) => {
+  const store = engine(on)
+  // Places saved by a version with no icon switch, and a damaged value for it.
+  store.set('places', ['band'])
+  store.set('icons', 'no')
+  store.set('look:/work/notes-web', { color: '#2f6fd0', glyph: '🚀' })
+  await $.session.start(start)
+  const shows = async (): Promise<boolean> => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const found = (await ui.find({ type: 'Text', text: '🚀' })) !== undefined
+    await ui.unmount()
+
+    return found
+  }
+  expect(await shows()).toBe(true)
+  const count = painted.length
+  store.set('icons', false)
+  await tick()
+  // Seen as a change, so this session drew again.
+  expect(painted.length).toBeGreaterThan(count)
+  expect(await shows()).toBe(false)
+})
+
+test('hide icons works beside places, in odd capitals and in the singular; all leaves it alone', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('blue'))
+  expect((await $.command.run(typed('hide band ICON icons'))).text).toMatch(/Turned off band, icons\./)
+  expect(store.get('icons')).toBe(false)
+  expect(store.get('places')).toEqual(['accent'])
+  await $.command.run(typed('show all'))
+  expect(store.get('icons')).toBe(false)
+  expect((await $.command.run(typed('show'))).text).toMatch(/\*\*off\*\* `icons`/)
+  await $.command.run(typed('show icons'))
+  await $.command.run(typed('hide all'))
+  expect(store.get('icons')).toBe(true)
+  // A wrong word beside it changes nothing, and a near miss is named.
+  expect((await $.command.run(typed('hide icons sidebar'))).text).toMatch(/can't color "sidebar"/)
+  expect((await $.command.run(typed('hide iccons'))).text).toMatch(/Did you mean \/peacock hide icons\?/)
+  await $.command.run(typed('pause'))
+  expect((await $.command.run(typed('hide icons'))).text).toMatch(/Peacock is paused/)
+  expect(store.get('icons')).toBe(true)
+})
+
+test('with icons hidden, a project with only an icon looks like one with nothing set', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('icon 🚀'))
+  await $.command.run(typed('show beside'))
+  const said = (await $.command.run(typed('hide icons'))).text ?? ''
+  expect(said).toMatch(/Only a pet shows without a color/)
+  for (const place of [{ ...BAND, surface: 'desktop' } as never, MARKER(40)]) {
+    const ui = await $.ui.mount(place)
+    expect(await ui.find({ type: 'Text', text: /notes-web|●|🚀/ })).toBeUndefined()
+    await ui.unmount()
+  }
+  // Clearing everything starts fresh, icons included.
+  await $.command.run(typed('clear all'))
+  expect(store.has('icons')).toBe(false)
+})

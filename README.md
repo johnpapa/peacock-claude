@@ -212,6 +212,8 @@ A command that changes something says what it did and then shows the status, the
 | **Icon** | |
 | `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it. In a project with no color, the icon shows in the app's own text color and no color is turned on |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
+| `/peacock hide icons` | Hides the icons everywhere, in every project: the band, the board, the `beside` marker and replies. A dot in the project's color takes the icon's place. The icons you chose are kept |
+| `/peacock show icons` | Brings the icons back. They show to begin with |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
 | **Ask Claude** | |
@@ -306,7 +308,7 @@ With `/peacock auto on`, a project with no color chosen gets one of these automa
 
 ## Places
 
-A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`. `/peacock hide all` and `/peacock show all` change every place at once.
+A place is a part of the app where Peacock for Claude can show the project's color. `/peacock show <place>` turns one on and `/peacock hide <place>` turns it off. Name several in one command to change them together: `/peacock show messages page`. `/peacock hide all` and `/peacock show all` change every place at once. The icons aren't a place: `/peacock hide icons` and `/peacock show icons` are [their own switch](#commands), which those two leave alone.
 
 | Place | What gets the color | Default |
 | --- | --- | --- |
@@ -458,7 +460,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
-- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
+- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether icons are hidden, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
 - **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for and when that status started. The line is removed when the session ends.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
