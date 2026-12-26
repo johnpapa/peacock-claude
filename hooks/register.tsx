@@ -2168,8 +2168,9 @@ export const register: Register = on => {
               {isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
             </Box>
           )}
-          {/* No wider than the row, so a long title is cut inside it and not past it. */}
-          <Box flexDirection="column" flexGrow={1} minWidth={0}>
+          {/* No wider than the row, so a long title is cut inside it and not past it. The gap is set to none because the
+              desktop app puts one between the lines of a Box that holds a button. */}
+          <Box flexDirection="column" flexGrow={1} minWidth={0} gap={0}>
             <Box columnGap="sm" flexWrap="wrap">
               {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
               {isHere ? (
@@ -2278,7 +2279,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="md">
-        <Box flexDirection="column">
+        <Box flexDirection="column" gap={0}>
           {/* The button stays here, on or off, so a press never moves it and a long board can't hide it. */}
           <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
             <Text bold>Sessions</Text>
