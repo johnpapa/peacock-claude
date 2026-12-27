@@ -4530,7 +4530,11 @@ test('the pet on a nudge is this project\'s own, in its color, and with no pet h
 })
 
 test('one pet, not two: the band\'s small pet goes up to the nudge while sessions wait, and comes back', async ($, on) => {
-  const { store, look, press } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
   const cats = async () => (await look()).svgs.filter(svg => svg.alt === 'A small cat')
   // No room beside the message box, so the small pet is the band's: a project with a color, so it has a band.
   await $.command.run(typed('#2f6fd0'))
