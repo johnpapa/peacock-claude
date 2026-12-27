@@ -2460,6 +2460,39 @@ test('several waiting sessions are one line that opens into a line each, one que
   expect(seen.buttons).toEqual([])
 })
 
+test('where the app can draw a button that holds a Box, a nudge\'s arrows are small pictures and its X has real room', async ($, on) => {
+  const store = engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show nudges'))
+  await $.prompt.submit({ text: 'hello' } as never)
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  await tick()
+  let band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'peacock-nudge-stack' })
+  await band.unmount()
+  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  // Three arrows as pictures that say nothing the label doesn't, and no arrow characters. The labels still say what each does.
+  expect((await band.findAll({ type: 'Svg' })).filter(node => node.props.alt === '' && node.props.width === 12)).toHaveLength(3)
+  const texts = await nudgeTexts(band)
+  expect(texts.filter(text => text.includes('▶') || text.includes('▼'))).toEqual([])
+  expect(texts.filter(text => text === '✕')).toHaveLength(3)
+  expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Less', 'Hide all', 'More', 'Hide', 'More', 'Hide'])
+  // A press still lands.
+  await band.press({ key: 'peacock-nudge-hide-all' })
+  expect(toasts.at(-1)).toBe('Hidden here. 2 sessions are still waiting for you.')
+  await band.unmount()
+  // The terminal never gets a picture.
+  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', since: 950_000, doing: { text: 'Asks to edit b.ts' } })
+  await tick()
+  const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await terminal.findAll({ type: 'Svg' })).toHaveLength(0)
+  expect((await nudgeTexts(terminal)).filter(text => text === '\u00A0✕\u00A0')).toHaveLength(1)
+  await terminal.unmount()
+})
+
 test('a nudge\'s pet calls out once when its card is first drawn, then rests, and every card in a stack keeps the arrow\'s place', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
