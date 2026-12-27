@@ -1,0 +1,54 @@
+# The board
+
+The board lists your open Claude Code sessions, with the ones that need you first.
+
+```text
+/peacock board
+```
+
+It opens in the side panel, under **Peacock**.
+
+![Drawing of the board in dark and light mode. Needs you holds two sessions, one that asks a question and one that asks to run a command. Working and Idle hold two each](screenshots/board.png)
+
+*A drawing with made-up projects, not a screenshot.*
+
+## Find the session you want
+
+Sessions are in three groups:
+
+- **Needs you:** sessions waiting for your answer or permission, the longest wait first.
+- **Working:** sessions where Claude is busy. Click the title to fold the group.
+- **Idle:** sessions with nothing to do, the last to finish first. With more than six, **Show more** shows the rest. This group folds too.
+
+Each row shows the session's title, its project, and how long since its status changed. To set a title, type `/rename` in that session.
+
+## Open a session
+
+In the desktop app, click a row with an **→**. The session opens on the right, beside the one you're in.
+
+To close it, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows. The session keeps running.
+
+You need Claude Code 2.1.358 or later. A session running in a terminal can't be opened from the board.
+
+## See what each session is doing
+
+Press **Show details** on the board, or type `/peacock show details`. Each row that is working or waiting then says more:
+
+- Asks: Which database should the app use?
+- Asks to run a command: publish the package to npm
+- Step 4 of 7: Fixing the login tests
+- Editing notes.md
+
+Details are off at first, because each session saves that line [on your computer](privacy.md). To turn them off and delete what was saved, type `/peacock hide details`.
+
+## If a session or its details are missing
+
+Find what you see:
+
+| What you see | Why |
+| --- | --- |
+| A session isn't listed | It runs in the cloud, or it doesn't have Peacock for Claude loaded. Type `/reload-plugins` in it |
+| A row has no details | It's idle, or it needs `/reload-plugins`. A note on the board names those |
+| No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
+| A status is out of date | The board updates every 15 seconds |
+| A closed session is still there | It crashed. It goes away after a minute |

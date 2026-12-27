@@ -19,15 +19,15 @@
 
 **Security, performance and accessibility**
 
-- [ ] No secrets, new dependencies or network use, and any new file access or saved data is in the README's "What Peacock for Claude runs" and "Privacy" sections and in `SECURITY.md`
+- [ ] No secrets, new dependencies or network use, and any new file access or saved data is in `docs/privacy.md` and in `SECURITY.md`
 - [ ] No needless work at startup, on each draw or in the 15-second check-in
 - [ ] Readable in light and dark mode, color is never the only signal, and motion stops when reduced motion is on
 
 **Docs**
 
 - [ ] `CHANGELOG.md` line under **Unreleased**, with a link to its issue
-- [ ] README updated
-- [ ] README screenshots updated, with alt text
+- [ ] The page in `docs/` updated, and the README if it says so too
+- [ ] Screenshots in the README and `docs/` updated, with alt text
 
 **Seen and tried**
 

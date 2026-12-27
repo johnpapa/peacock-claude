@@ -10,3 +10,12 @@ Peacock is released under the MIT license in [LICENSE](LICENSE). That license co
 - **Terms:** these files belong to Anthropic and are not covered by this repository's MIT license. They came with no license text of their own, so Anthropic's terms for Claude Code apply to them.
 
 Peacock uses them to build the app's accent and page colors from one project color.
+
+## Vercel's writing guidelines
+
+- **Files:** `.claude/skills/writing-guidelines/`
+- **From:** [vercel-labs/writing-guidelines](https://github.com/vercel-labs/writing-guidelines) and [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills)
+- **Changes:** `guidelines.md` is copied as it is. `SKILL.md` reads that copy instead of fetching it, and says which rules this repository skips.
+- **Terms:** MIT, in [that folder's LICENSE](.claude/skills/writing-guidelines/LICENSE).
+
+They are for people and agents who write the docs, and aren't part of the mod.
