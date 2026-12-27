@@ -231,7 +231,7 @@ test('/peacock color saves the choice for the project and the board lists sessio
   await $.command.run(typed('board'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /^payments-api$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^\?\u00a0Needs input$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Needs your input$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^old$/ })).toBeUndefined()
   expect(store.has('session:s-3')).toBe(false)
@@ -500,11 +500,11 @@ test('when a session file is missing, damaged or changed, the board loses only t
     expect(found).toContain('notes-web')
     expect(found).toContain('\u00a0(this session)')
     expect(found).toContain('payments-api')
-    expect(found).toContain('?\u00a0Needs input')
+    expect(found).toContain('Needs your input')
 
     return found
   }
-  const top = ['Sessions', 'Shows what each session is doing or asking. Saved in a file on this computer while the session is open.', 'Needs you · 1', '○', 'payments-api', '?\u00a0Needs input', '?\u00a0Needs input', 'Idle · 1 ⌄', '★']
+  const top = ['Sessions', 'Shows what each session is doing or asking. Saved in a file on this computer while the session is open.', 'Needs you · 1', '○', 'payments-api', 'Needs your input', 'Idle · 1 ⌄', '★']
   const name = ['notes-web', '\u00a0(this session)']
   const note = 'Every session open on this computer. None from the cloud.'
   const bare = [...top, ...name, 'now', note]
@@ -601,7 +601,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   const shown = await texts()
   expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
   // The project's icon, the title, for how long, the project and what it needs.
-  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 5)).toEqual(['★', 'Add refunds', '2m', 'shop', '!\u00a0Permission'])
+  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 5)).toEqual(['★', 'Add refunds', '2m', 'shop', 'Needs your permission'])
   // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
   expect(shown.filter(text => PLACE.test(text) || text.startsWith('In other apps'))).toEqual([])
 
@@ -617,7 +617,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(closed).toContain('In other apps · 1 · 1 needs you ›')
   // Open, the row says what it needs and, after the project's name, where to find it.
   const opened = await texts('board-elsewhere')
-  expect(opened.slice(opened.indexOf('★'), -1)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', '!\u00a0Permission', '!\u00a0Permission'])
+  expect(opened.slice(opened.indexOf('★'), -1)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', 'Needs your permission'])
   expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
   expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
   expect(await placed({ kind: 'bg' })).toBe('Background')
@@ -1713,7 +1713,7 @@ test('the board puts the longest wait first, then working, then idle, each with 
   expect(after('b-long')).toBe('1h')
   expect(after('a-short')).toBe('2m')
   // With no time, the next words are what it needs.
-  expect(after('c-older')).toBe('?\u00a0Needs input')
+  expect(after('c-older')).toBe('Needs your input')
   expect(after('e-busy')).toBe('6m')
   expect(after('d-idle')).toBe('3h')
   await board.unmount()
@@ -1738,7 +1738,7 @@ test('a damaged start time or a status from a newer version keeps the longest wa
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   expect(texts.filter(text => /^[a-f]-/.test(text))).toEqual(['e-long', 'c-short', 'f-ahead', 'a-text', 'b-null', 'd-newer'])
   // No time: the next words are what it needs.
-  expect(texts[texts.indexOf('a-text') + 1]).toBe('?\u00a0Needs input')
+  expect(texts[texts.indexOf('a-text') + 1]).toBe('Needs your input')
   expect(texts[texts.indexOf('f-ahead') + 1]).toBe('now')
   await board.unmount()
 })
@@ -1775,7 +1775,7 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   const hooks = await board.findAll({ type: 'Svg' })
   expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 11, '']])
   // Space between the rows shows where each starts and ends.
-  expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('!\u00a0Permission') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
+  expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Needs your permission') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
   await board.unmount()
 
   // A terminal draws no picture, so there the line is in characters. An idle session has nothing under it, and no line.
@@ -3457,7 +3457,7 @@ test('turning the line on shows something on every row that is working or waitin
   expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
   // One that waits says what for until its line is there.
   expect(texts.filter(text => text === 'Checking…')).toHaveLength(1)
-  expect(texts).toContain('?\u00a0Needs input')
+  expect(texts).toContain('Needs your input')
   // An idle session has nothing to add, though what became of its last message is saved.
   expect(texts.join()).not.toMatch(/Ready for|Finished/)
   expect(store.get('session:s-1')).toMatchObject({ doing: { text: 'Ready for your next message' } })
@@ -3490,11 +3490,11 @@ test('a waiting session shows its question without the possible answers, and not
 
   for (const surface of ['desktop', 'terminal'] as const) {
     const { board, texts, buttons } = await readBoard($, surface)
-    expect(texts).toContain('?\u00a0Question: Which database?')
+    expect(texts).toContain('Asks: Which database?')
     // The answers can be long, and are waiting in the session itself.
     expect(texts.join()).not.toMatch(/Postgres|SQLite|more question/)
     // The question says what it needs, so the row doesn't say it twice.
-    expect(texts).not.toContain('?\u00a0Needs input')
+    expect(texts).not.toContain('Needs your input')
     // Nothing that can't be pressed looks like a button.
     expect(buttons).toEqual([])
     expect(texts.filter(text => text.startsWith('damaged-'))).toHaveLength(9)
@@ -3503,38 +3503,24 @@ test('a waiting session shows its question without the possible answers, and not
   }
 })
 
-test('a badge says what each session needs, and a session that needs nothing has none', async ($, on) => {
+test('a waiting row says what the session needs in the words a nudge uses, in plain text', async ($, on) => {
   const store = engine(on)
   store.set('details', true)
   const other = (id: string, more: object) => store.set(`session:${id}`, { id, name: id, root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'waiting', since: 990_000, at: 999_000, ...more })
   other('asks', { waitingFor: 'input needed', doing: { text: 'Asks: Which one?', question: { id: 'q', text: 'Which one?', options: ['A', 'B'] } } })
-  other('lost', { waitingFor: 'input needed', doing: { text: 'Asks: Which two?' } })
   other('command', { waitingFor: 'permission prompt', doing: { text: 'Asks to run a command: build the app' } })
   other('bare', { waitingFor: 'permission prompt' })
   other('input', {})
-  other('waits', { doing: { text: 'Waiting for your answer' } })
   other('newer', { waitingFor: 'a new thing' })
-  other('other', { waitingFor: 'permission prompt', doing: { text: 'Editing a.ts' } })
-  other('replied', { status: 'idle', doing: { text: 'Finished: edited a.ts' } })
-  other('stopped', { status: 'idle', doing: { text: 'You stopped it' } })
-  other('works', { status: 'busy', doing: { text: 'Finished reading' } })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
   for (const surface of ['desktop', 'terminal'] as const) {
     const { board, texts, buttons } = await readBoard($, surface)
-    // Each line whole, then the badge alone, which is the part in bold.
-    const lines = texts.filter(text => /^[?!✓]\u00a0/.test(text))
-    expect(lines.sort()).toEqual([
-      '!\u00a0Needs you', '!\u00a0Needs you: a new thing',
-      '!\u00a0Permission', '!\u00a0Permission', '!\u00a0Permission', '!\u00a0Permission', '!\u00a0Permission to run a command: build the app', '!\u00a0Permission: Editing a.ts',
-      '?\u00a0Needs input', '?\u00a0Needs input', '?\u00a0Needs input', '?\u00a0Needs input',
-      '?\u00a0Question', '?\u00a0Question', '?\u00a0Question: Which one?', '?\u00a0Question: Which two?',
-    ])
-    expect((await board.findAll({ type: 'Text' })).filter(node => node.text === '?\u00a0Question').map(node => node.props.bold)).toEqual([true, true])
-    // Nothing is said twice.
-    expect(texts.join()).not.toMatch(/Asks|needs your|Waiting for your answer|Finished:|stopped it/)
-    // It is text, not something to press.
-    expect(buttons.join()).not.toMatch(/Question|Permission|input/)
+    const after = (name: string) => texts.slice(texts.indexOf(name) + 1).find(text => /^(Asks|Needs)/.test(text))
+    expect(['asks', 'command', 'bare', 'input', 'newer'].map(after)).toEqual(['Asks: Which one?', 'Needs your permission to run a command: build the app', 'Needs your permission', 'Needs your input', 'Needs you: a new thing'])
+    // No mark and nothing in bold, and nothing that looks like something to press.
+    expect((await board.findAll({ type: 'Text' })).filter(node => /^(Asks|Needs your|Needs you:)/.test(node.text) && node.props.bold === true)).toEqual([])
+    expect(buttons.join()).not.toMatch(/Asks|Needs/)
     await board.unmount()
   }
 })
@@ -4094,7 +4080,7 @@ test('a row with only its project\'s name opens too, and says so in that line', 
   const { files, app, draw, press } = opened
   delete files['2.json']?.name
   const before = await draw()
-  expect(before.texts).toContain('?\u00a0Needs input')
+  expect(before.texts).toContain('Needs your input')
   expect(before.texts).toContain('payments-api')
   await press()
   const { texts } = await draw()

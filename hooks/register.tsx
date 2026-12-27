@@ -541,6 +541,8 @@ const IDLE_MAX = 5
 // "Deal desk", "deal-desk" and "DEAL_DESK" say the same.
 const plainWord = (text: string): string => text.toLowerCase().replace(/[\s_-]+/g, '')
 
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
 // When an idle session became idle, or 0 when that isn't known.
 const finished = (row: Row): number => (typeof row.since === 'number' && Number.isFinite(row.since) ? row.since : 0)
 
@@ -578,29 +580,9 @@ const hook = (rowsAbove: number): { source: string; height: number } => {
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
-// What a session needs from the person: a badge of a mark and a word or two, then the rest in the words that follow it, such
-// as "? Question" and ": Which database?". It is bold text with no fill or border, so it never looks like a button. The
-// space after the mark can't break, so a narrow panel keeps the two together.
-const ASKS = 'Asks: '
-const ASKS_TO = 'Asks to '
-const needOf = (row: Row): { badge: string; rest: string } => {
-  const doing = row.doing?.text ?? ''
-
-  // The question itself can be missing, when what was saved is damaged. The line still has its words.
-  if (row.doing?.question !== undefined || doing.startsWith(ASKS)) {
-    return { badge: '?\u00a0Question', rest: `: ${row.doing?.question?.text ?? doing.slice(ASKS.length)}` }
-  }
-  if (doing.startsWith(ASKS_TO)) {
-    return { badge: '!\u00a0Permission', rest: ` to ${doing.slice(ASKS_TO.length)}` }
-  }
-  const more = doing === '' || doing === 'Waiting for your answer' ? '' : `: ${doing}`
-
-  if (row.waitingFor === 'permission prompt') {
-    return { badge: '!\u00a0Permission', rest: more }
-  }
-
-  return row.waitingFor === undefined || row.waitingFor === 'input needed' ? { badge: '?\u00a0Needs input', rest: more } : { badge: '!\u00a0Needs you', rest: more || `: ${row.waitingFor}` }
-}
+// What a waiting session needs, in the words a nudge uses. With no line of its own, its status says it.
+const needOf = (row: Row): string =>
+  row.doing === undefined ? capital(statusText(row)) : row.doing.text.startsWith('Asks to ') ? `Needs your permission ${row.doing.text.slice('Asks '.length)}` : row.doing.text
 
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
 
@@ -2421,7 +2403,7 @@ export const register: Register = on => {
       const title = titleOf(row)
       // With icons hidden, the name takes the color. Otherwise it is quiet below a title.
       const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
-      // The part for other apps has no groups, so its rows say where to find each session and, unless a badge does, its status.
+      // The part for other apps has no groups, so its rows say where to find each session and, unless it waits, its status.
       const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' ? [] : [statusText(row)])].join(' · ') : undefined
       const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
@@ -2445,8 +2427,7 @@ export const register: Register = on => {
         )
       // The group's name says working or idle. What a waiting session needs is said at full strength, and the rest is quiet.
       const isWaiting = row.status === 'waiting'
-      const need = isWaiting ? needOf(row) : undefined
-      const said = need?.rest ?? (rank(row) === 2 ? undefined : row.doing?.text ?? (isDetailed && isAwaited(row) ? 'Checking…' : undefined))
+      const said = isWaiting ? needOf(row) : rank(row) === 2 ? undefined : row.doing?.text ?? (isDetailed && isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const under = [place, started].filter(part => part !== undefined).join(' · ')
       const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
@@ -2516,12 +2497,7 @@ export const register: Register = on => {
             {second}
             {/* What it is doing or asking. A question is shown whole, and its answers are left for the session itself. Anything
                 else stops at two lines. */}
-            {said !== undefined && (
-              <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>
-                {need !== undefined && <Text bold>{need.badge}</Text>}
-                {said}
-              </Text>
-            )}
+            {said !== undefined && <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>{said}</Text>}
             {isFailed && <Text>{pressed?.text}</Text>}
           </Box>
         </Box>

@@ -243,7 +243,6 @@ In the desktop app, press a row with an **→** to open its session in a pane on
 - **A project with no color** is listed too, with a small dot in place of its icon. With icons hidden, a mark for the session's status is there instead, and the project's name takes the color.
 - **The order:** under **Needs you**, the session that has waited longest is at the top. Under **Idle**, the last to finish is. Five idle sessions show, always with the one you are in, and **Show more** shows the rest.
 - **Folding:** click **Working** or **Idle** to fold that group, and again to open it. **Needs you** doesn't fold, so a new question is never out of sight. Each session's board remembers its own until the session ends.
-- **A badge** starts the last line of a row that needs you: **? Question**, **! Permission** or **? Needs input**. It is there to read, not to press.
 - **Sessions that don't run Peacock for Claude**, such as one you opened before installing it, are listed too. They show their title, project, status and time, but not [what they are doing](#what-each-session-is-doing).
 - **In other apps**, at the bottom, holds the sessions that run anywhere else than the app you are in, because they can't be opened from there. It starts folded, with a count, and says when one of them needs you. Each row in it says where to find the session: **Terminal**, **VS Code**, **Background**, or **Another app** when Claude Code gives a name this version doesn't know. On a board in a terminal, the desktop app's sessions are the ones at the bottom. A terminal inside another app, such as the one in JetBrains, counts as a terminal.
 - **Not listed:** cloud sessions, cloud threads and a Claude project's own chat. They run on other computers, and Claude Code gives a mod no way to list them. A project's thread that runs on your computer is listed, and looks like any other session.
@@ -258,8 +257,8 @@ Press **Show details** at the top of the board. In a terminal, click it, or pres
 
 | The session is | Its row says, for example |
 | --- | --- |
-| waiting for an answer | `? Question: Which database should the app use?` |
-| waiting for your permission | `! Permission to run a command: publish the package to npm` |
+| waiting for an answer | `Asks: Which database should the app use?` |
+| waiting for your permission | `Needs your permission to run a command: publish the package to npm` |
 | working through a list of steps | `Step 4 of 7: Fixing the login tests` |
 | working without a list | `Editing notes.md`, `Running a command: build the app` or `Thinking` |
 | waiting for its agents | `Waiting on 3 agents` |
