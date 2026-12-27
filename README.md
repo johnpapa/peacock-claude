@@ -38,9 +38,7 @@ Each part has its own page in the docs:
 | **[Pets and backdrops](docs/backdrops-and-pets.md)** | A cat, dog, penguin chick, or red panda beside the message box, and a scene behind the chat |
 | **[Plain words](docs/commands.md#ask-in-plain-words)** | Say "make Peacock teal with a rocket icon" and Claude does it |
 
-<img src="docs/screenshots/board.png" alt="Drawing of the board in dark and light mode, with made-up projects. Needs you holds two sessions, one that asks a question and one that asks to run a command. Working and Idle hold two each, and In other apps holds three" width="560">
-
-*The board, in a drawing with made-up projects.*
+<img src="docs/screenshots/board.png" alt="The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal" width="560">
 
 ## Where it works
 

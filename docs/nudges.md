@@ -8,6 +8,10 @@ A nudge is a line above the message box that says another session needs you, so 
 
 This also turns on [the board's details](board.md#see-what-each-session-is-doing), which nudges are made from. If those are already on, so are nudges, unless you turned them off.
 
+![A nudge above the message box, in a project with a red panda. It says a session in ai-ready asks which snack you want. A small red panda sits beside the words, and the large one beside the message box. In dark mode the small one says psst!, and in light mode it is quiet](screenshots/nudge.png)
+
+*Dark shows the first few seconds, with "psst!". Light shows the nudge after that.*
+
 ## What a nudge says
 
 | The other session | The nudge says, for example |

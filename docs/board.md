@@ -8,9 +8,7 @@ The board lists every Claude Code session open on your computer, with the ones t
 
 It opens in the side panel, under **Peacock**.
 
-![Drawing of the board in dark and light mode. Needs you holds two sessions, one that asks a question and one that asks to run a command. Working and Idle hold two each. In other apps is open and holds three, one of them waiting for permission](screenshots/board.png)
-
-*A drawing with made-up projects, not a screenshot.*
+![The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal](screenshots/board.png)
 
 ## Find the session you want
 
