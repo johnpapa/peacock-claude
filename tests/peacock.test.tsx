@@ -4162,12 +4162,15 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   // a wait over, and the word would never come.
   expect(cat?.source).toMatch(/\.nb\{[^}]*animation:nb 0\.62s ease-in-out 3\}/)
   expect(word?.source).toMatch(/\.pp\{[^}]*animation:pp 1\.4s ease-out 0\.2s 1 backwards\}/)
-  // A jump of more than half the pet's own height, about nine points, three times, with a crouch, a stretch and a
-  // tip of the head: hops of two and of four points weren't seen.
-  expect(cat?.source).toContain('translateY(-44px) scale(0.92,1.1) rotate(9deg)')
-  // The pet faces the words, so the word comes from its head, and stands on the floor of a taller place, with room above to jump into.
+  // A jump into all the room above the pet's head, since the line must not grow: four points for a cat, three times,
+  // with a crouch, a stretch and a tip of the head, so it reads as a jump. A plain hop of that size wasn't seen.
+  expect(cat?.source).toContain('translateY(-20px) scale(0.94,1.08) rotate(6deg)')
+  // The pet faces the words, so the word comes from its head, and stands with its feet on the words' baseline, 21 points down its place.
   expect(cat?.source).toContain('scale(-1 1)')
-  expect(cat?.source).toContain('y="54"')
+  expect(cat?.source).toContain('y="30"')
+  // Its place is as tall while it calls as at rest, so the line never changes height.
+  expect(cat?.height).toBe(26)
+  expect(seen.svgs.filter(svg => svg.alt?.startsWith('A small')).every(svg => svg.height === 26)).toBe(true)
   // The word is at the size of the words beside it, with its tail toward the pet.
   expect(word?.height).toBe(20)
   expect(word?.source).toContain('viewBox="0 0 46 20"')

@@ -7,7 +7,7 @@ import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -305,8 +305,7 @@ const PSST_ROOM = 7
 // The room the arrow of the line for them all has, in cells.
 const NUDGE_ARROW_ROOM = 3
 // How large a pet is beside its "psst!", in points: as tall as a line of words.
-const PET_HEIGHT = 26
-const PET_WIDE = 20
+const PET_HEIGHT = 20
 // Whether the line that stands for several waiting sessions is open, showing each of them. Closed at first, so
 // however many wait, the nudges are one line until the person asks for more.
 let isStackOpen = false
@@ -374,13 +373,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const petOf = (ask: Ask | undefined, isCalling = ask !== undefined && calling.includes(ask)) => {
     const pet = ask?.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
 
-    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.color ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={PET_HEIGHT} width={PET_WIDE} />
+    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.color ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={NUDGE_PET.height} width={NUDGE_PET.width} />
   }
   const psst = (ask: Ask) => {
     const color = (ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)) ?? PLAIN_WORD
 
     return Svg !== undefined ? (
-      <Svg source={psstSvg(color)} alt="psst!" height={PET_WIDE} width={PSST_WIDTH} />
+      <Svg source={psstSvg(color)} alt="psst!" height={PET_HEIGHT} width={PSST_WIDTH} />
     ) : (
       <Text bold color={ask.color === undefined ? undefined : color}>
         psst!
@@ -417,18 +416,20 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
     // With icons hidden, the project's name takes its color, as on the board.
     const named = icons || ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
+    // Alone, the session's own pet stands in its title's line, in the room of the row's top padding.
+    const lonePet = isStack ? null : petOf(ask)
     const body = (
-      <Box gap="sm" paddingX={EDGE} paddingY="xs" width="100%">
+      <Box gap="sm" paddingX={EDGE} paddingTop={lonePet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
         {/* Icons differ in width, so each has the same room and the titles line up. */}
-        <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM}>
+        <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM} paddingTop={lonePet === null ? 0 : 'xs'}>
           <Box justifyContent="center" minWidth={ICON_ROOM}>
             {icon(ask)}
           </Box>
           <Hook rowsAbove={hasNameLine ? 1 : 0} />
         </Box>
         <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
-          <Box gap="sm">
-            {!isStack && petOf(ask)}
+          <Box gap="sm" alignItems="flex-end">
+            {lonePet}
             {!isStack && calling.includes(ask) && psst(ask)}
             <Box flexShrink={1} minWidth={0}>
               <Text bold wrap="truncate-end" {...(ask.title === undefined && named !== undefined ? { color: named } : {})}>
@@ -501,6 +502,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const speaker = list.find(ask => ask.pet !== undefined)
   const room = (words: string): number => COUNT_ROOM + words.length * LETTER
   const isCalling = calling.length > 0
+  // The pet's place is taller than the words and takes the line's top padding, so the line is as tall with a pet as
+  // without, calling or not, and the words stand at the line's foot beside the pet's feet.
+  const stackPet = petOf(speaker, isCalling)
   // While the word is out it needs room too: the count is said short sooner, and gives its place up where even that
   // doesn't fit, so the word is seen at every width.
   const fits = (words: string): boolean => room(words) + (isCalling ? PSST_ROOM : 0) <= columns
@@ -510,12 +514,12 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     <Box flexDirection="column" gap={0}>
       {/* The line that stands for them all: only how many, so long names can't crowd it, and one line at every width. For
           its first few seconds a pet says "psst!" on it. */}
-      <Box gap="xs" alignItems="center" paddingY="xs">
-        <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
+      <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs">
+        <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
           {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
         </Box>
         {/* One pet speaks for them all: the first session that has one, so it doesn't change when the call is over. */}
-        {petOf(speaker, isCalling)}
+        {stackPet}
         {/* The word comes out of the pet, and the count moves over for it. */}
         {isCalling && psst(speaker ?? calling[0]!)}
         {/* The count is said in fewer words where the window is too narrow for all of them, so "ready" is never cut. In
@@ -526,7 +530,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           </Box>
         )}
         <Box flexGrow={1} />
-        <Box flexShrink={0}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
+        <Box flexShrink={0} alignItems="center" height={1}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
       </Box>
       {isStackOpen && shown.map((ask, at) => card(ask, at))}
       {isStackOpen && left > 0 && (

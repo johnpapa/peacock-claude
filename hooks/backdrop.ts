@@ -479,20 +479,29 @@ export const CALL_WAIT_S = 2
 // How long the word stays once it is out.
 export const CALL_STAY_S = 4.5
 
-// A nudge's pet, turned to face the words at its right. It stands on the floor of a place taller than it is, so it
-// has room to jump more than half its own height: it crouches, stretches as it rises and lands with a squash. As it calls out it hops three times and tips its head, at once: the mod draws
-// it this way only when the call begins. The movement is the drawing's own, so it plays where it is drawn, and not at
-// all where the viewer asked for less motion.
+// A nudge's pet, turned to face the words at its right, in a place 22 points wide and 26 tall (5 units a point). At
+// rest it is as large as it can be up to 20 points wide and 15 tall, with its feet where the words' baseline is, 21
+// points down, so it stands in line with them. The room above its head is all it has to jump into, since the line
+// must not grow: it crouches, rises as high as that room allows with a stretch and a tip of the head, and lands with
+// a squash, three times. The mod draws it this way only when the call begins. The movement is the drawing's own, so
+// it plays where it is drawn, and not at all where the viewer asked for less motion.
+export const NUDGE_PET = { width: 22, height: 26 } as const
 export function petNudgeSvg(pet: Pet, strength: Strength, color: string, isCalling: boolean): string {
   const small = petSvg(pet, strength, color)
+  const [, , wide = 1, tall = 1] = (/viewBox="([^"]*)"/.exec(small)?.[1] ?? '').split(/\s+/).map(Number)
+  const scale = Math.min(100 / wide, 75 / tall)
+  const width = Math.round(wide * scale)
+  const height = Math.round(tall * scale)
+  // What is left above the head once the stretch and the tip have taken theirs.
+  const lift = Math.max(8, Math.round(105 - height * 1.08 - width * 0.053 - 1))
   const css =
     '.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.62s ease-in-out 3}' +
-    '@keyframes nb{0%,100%{transform:translateY(0) scale(1,1) rotate(0deg)}14%{transform:translateY(0) scale(1.14,0.8) rotate(0deg)}48%{transform:translateY(-44px) scale(0.92,1.1) rotate(9deg)}84%{transform:translateY(0) scale(1.12,0.84) rotate(0deg)}}' +
+    `@keyframes nb{0%,100%{transform:translateY(0) scale(1,1) rotate(0deg)}14%{transform:translateY(0) scale(1.08,0.82) rotate(0deg)}48%{transform:translateY(-${lift}px) scale(0.94,1.08) rotate(6deg)}84%{transform:translateY(0) scale(1.08,0.86) rotate(0deg)}}` +
     '@media (prefers-reduced-motion: reduce){.nb{animation:none}}'
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 130">${isCalling ? `<style>${css}</style>` : ''}<g${isCalling ? ' class="nb"' : ''}>` +
-    `<g transform="translate(100 0) scale(-1 1)">${small.replace('<svg ', '<svg x="12" y="54" width="76" height="76" preserveAspectRatio="xMidYMax meet" ')}</g></g></svg>`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 130">${isCalling ? `<style>${css}</style>` : ''}<g${isCalling ? ' class="nb"' : ''}>` +
+    `<g transform="translate(110 0) scale(-1 1)">${small.replace('<svg ', `<svg x="${(110 - width) / 2}" y="${105 - height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMax meet" `)}</g></g></svg>`
   )
 }
 
