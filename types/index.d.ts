@@ -57,7 +57,7 @@ export type Ask = {
   /** Its project's icon, where it has one to show. */
   glyph?: string
   /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
-  kind: 'question' | 'waiting' | 'finished'
+  kind: 'question' | 'waiting'
   /** The session's own line, such as "Asks to run a command". */
   text: string
   question?: NonNullable<Doing['question']>

@@ -151,8 +151,6 @@ const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'ask
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
 const ASK_MS = 3_000
-// How long a finished reply is worth a card. After that the board still says so.
-const FINISHED_MS = 30 * 60_000
 // What the person hid here. Gone when the session ends, and each is asked about again only if it waits anew.
 const hidden = new Set<string>()
 
@@ -175,12 +173,12 @@ async function watchAsks($: EngineInterface): Promise<void> {
         continue
       }
       const doing = readDoing(row.doing)
-      const isFinished = row.status === 'idle' && doing !== undefined && doing.text.startsWith('Finished') && typeof row.since === 'number' && now - row.since >= 0 && now - row.since <= FINISHED_MS
 
-      if (doing === undefined || (row.status !== 'waiting' && !isFinished)) {
+      // Only what the board lists under "Needs you": a session that waits. One that has only finished doesn't nudge.
+      if (doing === undefined || row.status !== 'waiting') {
         continue
       }
-      const question = row.status === 'waiting' ? doing.question : undefined
+      const question = doing.question
       const hideKey = `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`
 
       seenKeys.push(hideKey)
@@ -202,7 +200,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
         ...(hasColor ? { color: row.color } : {}),
         ...(pet === undefined ? {} : { pet }),
         ...(typeof row.glyph === 'string' && !(row.isPlain === true && row.hasIcon !== true) ? { glyph: row.glyph } : {}),
-        kind: question !== undefined ? 'question' : isFinished ? 'finished' : 'waiting',
+        kind: question !== undefined ? 'question' : 'waiting',
         text: doing.text,
         ...(question === undefined ? {} : { question }),
         ...(typeof row.since === 'number' ? { since: row.since } : {}),
@@ -210,9 +208,8 @@ async function watchAsks($: EngineInterface): Promise<void> {
       })
     }
   }
-  // What needs an answer comes before what is only finished, and the longest wait first.
-  const order = (ask: Ask): number => (ask.kind === 'finished' ? 1 : 0)
-  found.sort((a, b) => order(a) - order(b) || (a.since ?? Infinity) - (b.since ?? Infinity) || a.from.localeCompare(b.from))
+  // The longest wait first.
+  found.sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || a.from.localeCompare(b.from))
 
   if (found.length < 2) {
     isStackOpen = false
@@ -320,7 +317,7 @@ const MAX_NUDGES = 5
 
 // What a waiting session is said to do, in the same few words wherever it is said.
 export const nudgeSays = (ask: Pick<Ask, 'kind' | 'text'>): string =>
-  ask.kind === 'question' ? 'asks' : ask.kind === 'finished' ? 'is ready for your reply' : ask.kind === 'waiting' && ask.text.startsWith('Asks to ') ? 'needs your permission' : 'is waiting on you'
+  ask.kind === 'question' ? 'asks' : ask.kind === 'waiting' && ask.text.startsWith('Asks to ') ? 'needs your permission' : 'is waiting on you'
 
 // The nudges, in the app's own font. They tell, and never answer: a session can be opened or hidden, nothing more. At
 // rest they are one line, however many sessions wait: one session is its own two lines, and several are a line that
@@ -349,7 +346,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   )
   // What the session needs, in the board's own words: "Asks: Which database?" and "Asks to run a command: …".
   const needs = (ask: Ask): string =>
-    ask.kind === 'finished' ? 'Ready for your reply' : ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
+    ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
   const isStack = list.length > 1
   // How many cells a line has. Where the app doesn't say, it is taken to be wide.
   const columns = typeof bodyColumns === 'number' && bodyColumns > 0 ? bodyColumns : Infinity
@@ -388,7 +385,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   }
   // The session's icon as the board shows it, so the same session looks the same in both. With icons hidden, a mark in
   // no color, so the pointer line has somewhere to start.
-  const icon = (ask: Ask) => (!icons ? <Text>{MARKS[ask.kind === 'finished' ? 2 : 0]}</Text> : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
+  const icon = (ask: Ask) => (!icons ? <Text>{MARKS[0]}</Text> : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
   const Hook = ({ rowsAbove }: { rowsAbove: number }) =>
     Svg !== undefined ? (
       <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
@@ -398,14 +395,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         <Text dimColor>╰─</Text>
       </Box>
     )
-  // How many need an answer and how many are only finished, so the count agrees with the board's "Needs you".
-  const ready = list.filter(ask => ask.kind === 'finished').length
-  const waiting = list.length - ready
-  const count = (isShort: boolean): string => {
-    const need = waiting === 0 ? '' : isShort ? `${waiting} need${waiting === 1 ? 's' : ''} you` : `${waiting} session${waiting === 1 ? ' needs' : 's need'} you`
-
-    return need === '' ? `${ready} session${ready === 1 ? '' : 's'} ready` : ready === 0 ? need : `${need} · ${ready} ready`
-  }
+  // How many need you: the same sessions as the board's "Needs you", so the two counts agree.
+  const waiting = list.length
+  const count = (isShort: boolean): string => (isShort ? `${waiting} need${waiting === 1 ? 's' : ''} you` : `${waiting} session${waiting === 1 ? ' needs' : 's need'} you`)
 
   // One session, as a row of the board: its icon, what it is about and how long it has waited, and the pointer line down
   // to what it needs, with its project after that. Nothing wraps: a long title or need is cut, and the X keeps its place.
@@ -522,7 +514,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         {stackPet}
         {/* The word comes out of the pet, and the count moves over for it. */}
         {isCalling && psst(speaker ?? calling[0]!)}
-        {/* The count is said in fewer words where the window is too narrow for all of them, so "ready" is never cut. In
+        {/* The count is said in fewer words where the window is too narrow for all of them, so it is never cut. In
             the narrowest, the word takes its place for those few seconds. */}
         {said !== undefined && (
           <Box flexShrink={1} minWidth={0}>

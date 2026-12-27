@@ -2310,12 +2310,10 @@ test('a nudge says what a session waits for, and never has a button that answers
   expect(seen.buttons).toEqual(['Hide'])
   seen = await card({ text: 'Waiting for your answer' })
   expect(seen.texts).toContain('Waiting on you')
-  // Finished: for half an hour.
+  // A session that has only finished its reply doesn't need you: no nudge, however fresh.
   seen = await card({ text: 'Finished, ready for your next message' }, { status: 'idle', since: clock - 60_000 })
-  expect(seen.texts).toContain('Ready for your reply')
-  expect(seen.buttons).toEqual(['Hide'])
-  seen = await card({ text: 'Finished: edited notes.md' }, { status: 'idle', since: clock - 31 * 60_000 })
   expect(seen.buttons).toEqual([])
+  expect(seen.texts.join(' ')).not.toMatch(/Ready for your reply|Finished/)
   // A question shows as the board says it, never with its answers, also when an older version marked it answerable.
   seen = await card({ text: 'Asks: Which simulator should I use?', question: { ...simulator, canAnswer: true, multi: true, more: 2 } })
   expect(seen.buttons).toEqual(['Hide'])
@@ -2335,7 +2333,7 @@ test('a nudge says what a session waits for, and never has a button that answers
   expect(seen.buttons).toEqual(['Hide'])
 })
 
-test('a finished reply still says Finished first, which is how a nudge knows it', () => {
+test('a finished reply still says Finished first', () => {
   const activity = new Activity()
   activity.start()
   activity.end('answer')
@@ -3990,7 +3988,7 @@ const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof op
   await $.command.run(typed('show pet'))
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
   store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', glyph: '◆', root: '/shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
-  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', color: '#2f9e8f', glyph: '🧪', root: '/api', status: 'idle', since: 990_000, doing: { text: 'Finished, ready for your next message' } })
+  store.set('session:s-4', { ...asking, id: 's-4', name: 'api', color: '#2f9e8f', glyph: '🧪', root: '/api', since: 990_000, doing: { text: 'Waiting for your answer' } })
   await $.prompt.submit({ text: 'hello' } as never)
   await tick()
   const look = async (surface: 'desktop' | 'terminal' = 'desktop', bodyColumns = 80) => {
@@ -4014,7 +4012,7 @@ const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof op
   return { store, app, look, press }
 }
 
-test('several waiting sessions are one line that counts those that need you and those that are ready, and opens into two lines each', async ($, on) => {
+test('several waiting sessions are one line that counts those that need you, and opens into two lines each', async ($, on) => {
   const { store, look, press } = await crowd($, on)
   // Closed, once the pet has called out: one line with an arrow and an X, whatever the count.
   await look()
@@ -4022,7 +4020,7 @@ test('several waiting sessions are one line that counts those that need you and 
   await tick()
   let seen = await look()
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all'])
-  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  expect(seen.texts).toContain('3 sessions need you')
   expect(seen.texts).not.toContain('shop')
   // Never the app's framed button, a fill of its own or a line that wraps: seen in the app, all three looked clunky.
   expect(seen.buttons.every(button => button.plain)).toBe(true)
@@ -4038,7 +4036,7 @@ test('several waiting sessions are one line that counts those that need you and 
   const from = seen.texts.indexOf('Title s-3')
   expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '→', '1m', 'Asks to edit cart.ts', '\u00a0·\u00a0shop'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
-  expect(seen.texts).toContain('Ready for your reply')
+  expect(seen.texts).toContain('Waiting on you')
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual(['◆', '○', '🧪'])
   expect(seen.rooms).toBe(3)
   // The row's button fills the row, and the time is pushed to its end, so the times of all rows end at one place in a
@@ -4067,7 +4065,7 @@ test('several waiting sessions are one line that counts those that need you and 
   await press('peacock-nudge-hide-0')
   expect(toasts.at(-1)).toBe('Hidden here. shop is still waiting for you.')
   seen = await look()
-  expect(seen.texts).toContain('1 session needs you · 1 ready')
+  expect(seen.texts).toContain('2 sessions need you')
   expect(seen.texts).not.toContain('Title s-3')
   // It stays hidden while that session waits for the same thing, and comes back when it waits anew.
   await tick()
@@ -4080,16 +4078,16 @@ test('several waiting sessions are one line that counts those that need you and 
   await tick()
   seen = await look()
   expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
-  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  expect(seen.texts).toContain('3 sessions need you')
   clock += 8_000
   await tick()
-  expect((await look()).texts).toContain('2 sessions need you · 1 ready')
-  // Only finished ones, or only ones that need you, are counted in their own words.
-  await press('peacock-nudge-hide-0')
-  await press('peacock-nudge-hide-0')
+  expect((await look()).texts).toContain('3 sessions need you')
+  // A session that has only finished its reply doesn't need you, so it never nudges: the count is the board's.
   store.set('session:s-5', { ...asking, id: 's-5', name: 'docs', root: '/docs', status: 'idle', since: 992_000, doing: { text: 'Finished: edited notes.md' } })
   await tick()
-  expect((await look()).texts).toContain('2 sessions ready')
+  seen = await look()
+  expect(seen.texts).toContain('3 sessions need you')
+  expect(seen.texts.join(' ')).not.toMatch(/docs|ready/i)
   store.set('session:s-2', { ...asking, since: 996_000, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10' } } })
   store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 997_000, doing: { text: 'Asks to edit a.ts' } })
   store.delete('session:s-4')
@@ -4111,7 +4109,7 @@ test('past five waiting sessions the rest are a count, and a nudge that is alone
   await tick()
   await press('peacock-nudge-stack')
   let seen = await look()
-  expect(seen.texts).toContain('6 sessions need you · 1 ready')
+  expect(seen.texts).toContain('7 sessions need you')
   expect(seen.keys.filter(key => key.startsWith('peacock-nudge-hide-'))).toEqual(['peacock-nudge-hide-all', 'peacock-nudge-hide-0', 'peacock-nudge-hide-1', 'peacock-nudge-hide-2', 'peacock-nudge-hide-3', 'peacock-nudge-hide-4'])
   expect(seen.texts).toContain('2 more sessions are waiting. Hide one to see the next.')
   // The X on the top line hides them all at once, and says they still wait. Nothing is opened.
@@ -4150,12 +4148,12 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   let seen = await look()
   expect(named(seen)).toEqual(['A small cat'])
   expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).not.toContain('class="nb"')
-  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  expect(seen.texts).toContain('3 sessions need you')
   // Two seconds on the pet hops and the word comes out of it: the bubble is right after the pet, before the count.
   await step(2_100)
   seen = await look()
   expect(named(seen)).toEqual(['A small cat', 'psst!'])
-  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  expect(seen.texts).toContain('3 sessions need you')
   const cat = seen.svgs.find(svg => svg.alt === 'A small cat')
   const word = seen.svgs.find(svg => svg.alt === 'psst!')
   // The movement starts as it is drawn, never after a wait inside the drawing: a redraw of the band would start such
@@ -4202,7 +4200,7 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
     expect(named(seen)).toEqual(['A small cat', 'psst!'])
     expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).toContain('class="nb"')
     const said = seen.texts.find(text => text.includes('need you'))
-    expect(said).toBe(columns >= 45 ? '3 sessions need you · 1 ready' : columns >= 37 ? '3 need you · 1 ready' : undefined)
+    expect(said).toBe(columns >= 37 ? '4 sessions need you' : columns >= 29 ? '4 need you' : undefined)
   }
   // The terminal has no pictures: the word is text there.
   expect((await look('terminal')).texts).toContain('psst!')
@@ -4210,7 +4208,7 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   for (let columns = 28; columns <= 60; columns++) {
     seen = await look('desktop', columns)
     expect(named(seen)).toEqual(['A small cat'])
-    expect(seen.texts.find(text => text.includes('need you'))).toBe(columns >= 38 ? '3 sessions need you · 1 ready' : '3 need you · 1 ready')
+    expect(seen.texts.find(text => text.includes('need you'))).toBe(columns >= 30 ? '4 sessions need you' : '4 need you')
   }
   // A nudge that is alone says it between its pet and its title.
   await press('peacock-nudge-hide-all')
@@ -4267,7 +4265,7 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   const seen = await look()
   // No project's icon, and the board's marks in their place: one that needs you, and one that is only finished.
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual([])
-  expect(seen.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◌'])
+  expect(seen.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◉'])
   expect(seen.rooms).toBe(3)
   expect(seen.svgs.filter(svg => svg.source.includes('q0 6 6 6'))).toHaveLength(3)
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all', 'peacock-nudge-open-0', 'peacock-nudge-hide-0', 'peacock-nudge-open-1', 'peacock-nudge-hide-1', 'peacock-nudge-open-2', 'peacock-nudge-hide-2'])
@@ -4278,6 +4276,6 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   await names.unmount()
   expect(colored).toEqual([['shop', 'string', false], ['web', 'string', false], ['api', 'string', false]])
   const terminal = await look('terminal')
-  expect(terminal.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◌'])
+  expect(terminal.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◉'])
   expect(terminal.texts.filter(text => text === '╰─')).toHaveLength(3)
 })
