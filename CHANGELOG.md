@@ -29,6 +29,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
+- Headings and tool rows keep your color over a backdrop or with a pet. The app drew them in its own text color there, because it wants a solid color behind such words. They now sit on one that matches the page, so a backdrop's shapes pass behind those words and Claude's replies while `headings` or `tools` is on. ([#172](https://github.com/johnpapa/peacock-claude/issues/172))
 - The large pet no longer hides behind the board or another plugin's side panel. With a panel open and the list of sessions closed, it was drawn too far right, behind the panel, and the band had none either. It also stands a little further from the message box, clear of the shadow around the box. A panel of the app's own can still cover it. ([#168](https://github.com/johnpapa/peacock-claude/issues/168))
 - In a narrow window the band stays on one line, inside its border. The color's value ran past the border and was cut off, and in the terminal a long name wrapped a few letters at a time. Now the color's value goes first, then the time, and then a long name is cut. ([#164](https://github.com/johnpapa/peacock-claude/pull/164))
 - A new desktop app session uses your project from its first moment. For up to 15 seconds it could use a temporary folder the app starts sessions in, so a color, icon or other choice was saved there ("spare-jusJK2 is now blue"), nothing changed on screen, and the board listed the session under "off". ([#153](https://github.com/johnpapa/peacock-claude/pull/153))

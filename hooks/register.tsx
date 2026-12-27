@@ -7,7 +7,7 @@ import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -22,6 +22,9 @@ const PEEK_MS = 3_000
 const HEADING_BAR = 4.6
 // A bright orange-red (#ff3d00) on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
 const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
+// Over a backdrop the app draws a heading or a tool row in its own text color, and says nothing, unless a solid color is
+// under the words. No padding keeps the words in place.
+const SOLID = { backgroundColor: 'bg-assistant-message', padding: 0 } as const
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
 const DRAWN_BAR = 3
@@ -1238,7 +1241,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     }
     // The border of your bubbles takes the color as chosen, through the conversation's own style.
     const hex = c as `#${string}`
-    const style: { Heading?: { color: 'text-user-message' }; ToolUse?: { color: 'text-user-message' }; UserMessage?: { borderColor?: `#${string}`; borderWidth?: number; color?: 'text-primary' } } = {}
+    const style: { Heading?: { color: 'text-user-message' }; ToolUse?: { color: 'text-user-message' } & Partial<typeof SOLID>; AssistantMessage?: typeof SOLID; UserMessage?: { borderColor?: `#${string}`; borderWidth?: number; color?: 'text-primary' } } = {}
 
     if (headings || places.includes('tools')) {
       // Words in a heading or a tool row need a color for each mode, and the mod is never told the mode. The app has four color names a
@@ -1265,9 +1268,26 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     if (places.includes('border')) {
       style.UserMessage = { ...style.UserMessage, borderColor: hex, borderWidth: 1 }
     }
-    const styled = Object.keys(style).length > 0
     // The backdrop rides in the same call as the colors: a later call replaces the whole theme.
     const { scenery, guest } = await readDrawn($, current.root, places)
+
+    // A pet by itself is a backdrop to the app too. The solid color is the page's as it looks there, so it doesn't show.
+    // Claude's replies get it for the tool rows alone too: the app gives them this color by its name in any case.
+    if ((scenery !== undefined || guest !== undefined) && (style.Heading !== undefined || style.ToolUse !== undefined)) {
+      const { light, dark } = theme.inputs as { light: Record<string, string>; dark: Record<string, string> }
+      const solid = pageOver({ light: light['gray-10'] ?? HEADING_ON.light, dark: dark['gray-850'] ?? HEADING_ON.dark }, c, scenery)
+      theme.inputs = {
+        ...theme.inputs,
+        light: { ...theme.inputs.light, 'bg-assistant-message': solid.light },
+        dark: { ...theme.inputs.dark, 'bg-assistant-message': solid.dark },
+      }
+      style.AssistantMessage = SOLID
+
+      if (style.ToolUse !== undefined) {
+        style.ToolUse = { ...style.ToolUse, ...SOLID }
+      }
+    }
+    const styled = Object.keys(style).length > 0
     // The frost follows the scene, which sits behind the words. A pet by itself sets it.
     const level = (scenery ?? guest)?.strength
     const glass = level === undefined ? undefined : GLASS[level]
