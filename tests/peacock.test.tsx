@@ -4360,7 +4360,7 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 }
 // Ends each wait the mod started.
 const waits: (() => void)[] = []
-const OPEN_HINT = 'Rows open on the right'
+const OPEN_HINT = 'Click a session to open it on the right'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
 test('a press anywhere on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
@@ -4393,6 +4393,14 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   // The app draws a box around it under the pointer: every row keeps the same room inside, so none is out of line.
   const boxes = await board.findAll({ type: 'Box' })
   for (const key of ['board-s-1', 'board-s-2']) expect(boxes.find(node => node.key === key)?.props).toMatchObject({ paddingX: 1, paddingY: 'xs' })
+  // The times end on one line, whatever the title's length: on each row's first line the title takes the width that is
+  // left, and the time and the arrow's place are one part of a set width. A third part there would let the time float.
+  for (const title of ['notes-web', 'Title s-2']) {
+    const first = boxes.filter(node => !node.key && JSON.stringify(node).includes(title)).map(node => node.children ?? []).filter(parts => parts.length > 1 && JSON.stringify(parts.at(-1)).includes('"width":2')).pop()
+    expect([title, first?.length]).toEqual([title, 2])
+    expect((first?.[0] as { props: object }).props).toMatchObject({ flexGrow: 1, flexShrink: 1, minWidth: 0 })
+    expect((first?.[1] as { props: object }).props).toMatchObject({ flexShrink: 0 })
+  }
   // The row of this session isn't one, and has no arrow.
   expect(before.texts.filter(text => text === '→')).toHaveLength(1)
   await board.unmount()
