@@ -1075,6 +1075,95 @@ test('headings and tools take a color given for each mode, and are off until sho
   expect(style()).toEqual({ ToolUse: { color: 'text-user-message' }, UserMessage: { color: 'text-primary' } })
 })
 
+test('over a backdrop or a pet, headings and tool rows keep their color on a solid fill, and lose the fill with it', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  await $.command.run(typed('show headings tools'))
+  const style = (): unknown => (painted.at(-1) as { style?: unknown }).style
+  const color = 'text-user-message'
+  const solid = { backgroundColor: 'bg-assistant-message', padding: 0 }
+  const words = { UserMessage: { color: 'text-primary' } }
+  const plain = { Heading: { color }, ToolUse: { color }, ...words }
+  const filled = { Heading: { color }, AssistantMessage: solid, ToolUse: { color, ...solid }, ...words }
+  expect(style()).toEqual(plain)
+
+  // At every strength: the app counts any scene as unreadable behind words.
+  for (const strength of ['soft', 'medium', 'bold']) {
+    await $.command.run(typed(`backdrop firefly ${strength}`))
+    expect(style(), strength).toEqual(filled)
+  }
+  await $.command.run(typed('hide backdrop'))
+  expect(style()).toEqual(plain)
+
+  // A pet by itself is drawn in the backdrop too.
+  await $.command.run(typed('pet redpanda'))
+  expect(style()).toEqual(filled)
+
+  // Either one alone gets it.
+  await $.command.run(typed('hide headings'))
+  expect(style()).toEqual({ AssistantMessage: solid, ToolUse: { color, ...solid }, ...words })
+  await $.command.run(typed('show headings'))
+  await $.command.run(typed('hide tools'))
+  expect(style()).toEqual({ Heading: { color }, AssistantMessage: solid, ...words })
+  await $.command.run(typed('hide headings'))
+  expect(style()).toBeUndefined()
+
+  // Paused, nothing of it is left.
+  await $.command.run(typed('show headings tools'))
+  await $.command.run(typed('pause'))
+  expect(painted.at(-1)).toBeNull()
+  await $.command.run(typed('resume'))
+  expect(style()).toEqual(filled)
+})
+
+test('the solid fill behind headings and tool rows is the color the page has over the scene', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('purple'))
+  await $.command.run(typed('show headings tools'))
+  const inputs = (): Record<'light' | 'dark', Record<string, string>> => (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+  const fill = (): (string | undefined)[] => [inputs().light['bg-assistant-message'], inputs().dark['bg-assistant-message']]
+  const channels = (hex: string): number[] => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
+  const isNear = (a: string, b: string): boolean => channels(a).every((value, at) => Math.abs(value - channels(b)[at]!) <= 1)
+  expect(fill()).toEqual([undefined, undefined])
+
+  // Measured in the desktop app, with purple and a bold firefly: #f9f8f8 in light mode, #151317 in dark.
+  await $.command.run(typed('backdrop firefly bold'))
+  expect(isNear(fill()[0]!, '#f9f8f8'), fill()[0]).toBe(true)
+  expect(isNear(fill()[1]!, '#151317'), fill()[1]).toBe(true)
+
+  // A pet by itself leaves the page's own color, tinted or not.
+  await $.command.run(typed('hide backdrop'))
+  await $.command.run(typed('pet redpanda'))
+  expect(fill()).toEqual(['#fcfcfb', '#151515'])
+  await $.command.run(typed('show page'))
+  expect(fill()).toEqual([inputs().light['gray-10'], inputs().dark['gray-850']])
+  expect(fill()).not.toEqual(['#fcfcfb', '#151515'])
+})
+
+test('headings and tool rows stand out from the fill, in every color', { timeoutMs: 20_000 }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('purple'))
+  await $.command.run(typed('show headings tools'))
+  await $.command.run(typed('backdrop firefly'))
+  const inputs = (): Record<'light' | 'dark', Record<string, string>> => (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+
+  // The app wants 3:1. Bold shows the most of the scene's ground; softer ones are nearer the plain page.
+  await $.command.run(typed('backdrop strength bold'))
+
+  for (const place of ['show page', 'hide page']) {
+    await $.command.run(typed(place))
+    for (const name of [...Object.keys(COLORS), '#ffff00', '#000000', '#ffffff']) {
+      await $.command.run(typed(name))
+      for (const mode of ['light', 'dark'] as const) {
+        expect(contrast(inputs()[mode]['text-user-message']!, inputs()[mode]['bg-assistant-message']!), `${name}, ${mode}, ${place}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  }
+})
+
 test('headings and tool rows are the color as chosen where it can be read, and a shade of it where it cannot', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
