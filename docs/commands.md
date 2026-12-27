@@ -46,7 +46,7 @@ The board and nudges cover every project:
 
 | Command | What it does |
 | --- | --- |
-| `/peacock board` | Opens [the board](board.md) of your open sessions |
+| `/peacock board` | Opens [the board](board.md) of every open session |
 | `/peacock show details` | Shows what each session is doing, on the board |
 | `/peacock hide details` | Stops that, and deletes what was saved for it. Nudges go quiet too |
 | `/peacock show nudges` | Tells you when [another session needs you](nudges.md). Turns details on too |

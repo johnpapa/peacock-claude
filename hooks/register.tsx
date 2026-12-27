@@ -142,6 +142,8 @@ const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
 const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'rows-1' })
+// What the board shows of Claude Code's own list of sessions, as one string, so the board draws again when it changes.
+const openList = atom({ plugin: 'peacock', key: 'openList' } as const, '', { shape: 'open-list-1' })
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
@@ -162,7 +164,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
 
   if (sessionId !== '' && (await readPlaces($)).includes('nudges') && (await hasDetails($))) {
     const now = await $.clock.now()
-    let labels: Awaited<ReturnType<typeof readLabels>> | undefined
+    let labels: Awaited<ReturnType<typeof readListed>> | undefined
     // The pet on a nudge is this project's own, in this project's color: your pet tells you that others need you.
     // With no pet here, or pets hidden, a nudge has no animal and no "psst!".
     const mine = (await savedPlaces($)).includes('pet') ? await $.store.get(`session:${sessionId}`) : undefined
@@ -190,7 +192,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
       if (hidden.has(hideKey)) {
         continue
       }
-      labels ??= await readLabels($).catch(() => new Map())
+      labels ??= await readListed($).catch(() => new Map())
       const { title, started, appId } = labels.get(row.id) ?? {}
       const label = title === undefined || title === '' ? started : title
       const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
@@ -562,8 +564,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
 }
 // ---- End of the card's own part. ----
 
-// What was pressed on this session's board. Every group starts open, and a long Idle group starts cut.
-const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false }, { shape: 'view-1' })
+// What was pressed on this session's board. Every group starts open, a long Idle group starts cut, and
+// the part for other apps starts folded.
+const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false, isElsewhereOpen: false }, { shape: 'view-1' })
 // The oldest Claude Code seen to draw a button that holds a Box. 2.1.333, the oldest supported, refuses it.
 const CARDS_SINCE = '2.1.358'
 const hasCards = async ($: EngineInterface): Promise<boolean> => {
@@ -712,7 +715,12 @@ const isSound = (key: string, value: unknown): boolean =>
 
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
-  const root = repo?.root ?? (await $.session.cwd())
+
+  return lookAt($, repo?.root ?? (await $.session.cwd()))
+}
+
+/** The look of the project in a folder, whichever session asks. */
+async function lookAt($: EngineInterface, root: string): Promise<Look> {
   const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
   const auto = autoLook(root)
 
@@ -834,15 +842,42 @@ async function configFolder($: EngineInterface): Promise<string | undefined> {
 
 const TITLE_MAX = 80
 
-// What tells two sessions in one project apart: each one's title, or '' if it has none yet, and when it started. Claude Code
-// keeps a small file for each open session. The docs don't describe it, so anything unexpected means no label. The
-// board reads them as it draws, and nothing here is saved.
-async function readLabels($: EngineInterface): Promise<Map<string, { title: string; started: string; appId?: string }>> {
-  const labels = new Map<string, { title: string; started: string; appId?: string }>()
+/** A session as Claude Code itself lists it. */
+type Listed = {
+  /** Its title, or '' if it has none yet: what tells two sessions in one project apart. */
+  title: string
+  /** When it started, which does the same without a title. */
+  started: string
+  /** The desktop app's id for it, which opening it takes. A session in a terminal has none. */
+  appId?: string
+  /** Where it runs. Missing when the file doesn't say. */
+  where?: string
+  /** What the board needs to list it when it doesn't check in. Missing when the file doesn't say, or a script runs it. */
+  open?: Status & { cwd: string }
+}
+
+// Where a session runs, in the words the board uses. The docs don't list these values, so one that isn't here still gets a name.
+const DESKTOP = 'Desktop app'
+const TERMINAL = 'Terminal'
+const APPS = new Map<unknown, string>([
+  ['cli', TERMINAL],
+  ['claude-vscode', 'VS Code'],
+  ['claude-desktop', DESKTOP],
+])
+const whereOf = (kind: unknown, entrypoint: unknown): string | undefined =>
+  kind === 'bg' || kind === 'background' ? 'Background' : typeof entrypoint === 'string' ? (APPS.get(entrypoint) ?? 'Another app') : undefined
+
+const STATUSES: readonly unknown[] = ['waiting', 'busy', 'idle']
+const WHY_MAX = 40
+
+// Claude Code keeps a small file for each open session on this computer, with or without Peacock for Claude. The docs don't
+// describe it, so anything unexpected means less is shown. The board reads them as it draws, and nothing here is saved.
+async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
+  const found = new Map<string, Listed>()
   const config = await configFolder($)
 
   if (config === undefined) {
-    return labels
+    return found
   }
   const newest = new Map<string, number>()
   const today = new Date(await $.clock.now()).toDateString()
@@ -852,7 +887,7 @@ async function readLabels($: EngineInterface): Promise<Map<string, { title: stri
       continue
     }
     try {
-      const { sessionId: id, name, nameSource, startedAt, hostSessionId } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
+      const { sessionId: id, name, nameSource, startedAt, hostSessionId, cwd, kind, entrypoint, status: state, statusUpdatedAt, waitingFor } = JSON.parse(await $.fs.read(`${config}/sessions/${file.name}`)) as Record<string, unknown>
 
       // A session that crashed leaves its file behind, so one that was resumed can have two. The later start is the live one.
       if (typeof id !== 'string' || typeof startedAt !== 'number' || Number.isNaN(new Date(startedAt).getTime()) || startedAt < (newest.get(id) ?? -Infinity)) {
@@ -862,15 +897,80 @@ async function readLabels($: EngineInterface): Promise<Map<string, { title: stri
       const title = typeof name === 'string' && nameSource !== 'derived' ? [...name.replace(/[\s\p{C}]+/gu, ' ').trim()].slice(0, TITLE_MAX).join('') : ''
       const start = new Date(startedAt)
       const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
+      // A script's session (`claude -p`, the SDK) isn't one the person can go to.
+      const isScript = typeof entrypoint === 'string' && entrypoint.startsWith('sdk')
+      const isKnown = typeof cwd === 'string' && cwd !== '' && STATUSES.includes(state) && !isScript
       newest.set(id, startedAt)
-      // The desktop app's id for the session, which opening it takes. A session in a terminal has none.
-      labels.set(id, { title, started: `started ${started}`, appId: appIdOf(hostSessionId) })
+      found.set(id, {
+        title,
+        started: `started ${started}`,
+        appId: appIdOf(hostSessionId),
+        // What the desktop app can open is the desktop app's, however it was started.
+        where: appIdOf(hostSessionId) === undefined ? whereOf(kind, entrypoint) : DESKTOP,
+        ...(isKnown && {
+          open: {
+            cwd,
+            status: state as Status['status'],
+            ...(state === 'waiting' && typeof waitingFor === 'string' && { waitingFor: oneLine(waitingFor, WHY_MAX) }),
+            ...(typeof statusUpdatedAt === 'number' && { since: statusUpdatedAt }),
+          },
+        }),
+      })
     } catch {
       // A file cut short while it is being written. The next draw reads it whole.
     }
   }
 
-  return labels
+  return found
+}
+
+// The project each folder belongs to: the closest folder up from it with a .git, as in this session, or itself.
+const roots = new Map<string, string>()
+
+async function rootOf($: EngineInterface, cwd: string): Promise<string> {
+  const known = roots.get(cwd)
+
+  if (known !== undefined) {
+    return known
+  }
+  let root = cwd
+
+  for (let at = cwd; ; ) {
+    if ((await $.fs.stat(`${at}/.git`).catch(() => undefined)) !== undefined) {
+      root = at
+      break
+    }
+    const up = at.replace(/[\\/][^\\/]*$/, '')
+
+    if (up === at || up === '') {
+      break
+    }
+    at = up
+  }
+  roots.set(cwd, root)
+
+  return root
+}
+
+/** The open sessions that don't check in, because they don't run Peacock for Claude or run it from another copy. */
+async function readOthers($: EngineInterface, all: Map<string, Listed>, seen: Row[]): Promise<Row[]> {
+  const others: Row[] = []
+
+  for (const [id, { open }] of all) {
+    if (open !== undefined && id !== sessionId && !seen.some(row => row.id === id)) {
+      const { cwd, ...state } = open
+      others.push({ ...(await lookAt($, await rootOf($, cwd))), ...state, id, at: 0 })
+    }
+  }
+
+  return others
+}
+
+// Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
+function inOrder(list: Row[], now: number): Row[] {
+  const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
+
+  return [...list].sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
 }
 
 // Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
@@ -1220,16 +1320,23 @@ async function beat($: EngineInterface): Promise<void> {
       seen.push(theirs === undefined ? line : { ...line, doing: theirs })
     }
   }
-  // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
-  const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
-  seen.sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
   // Only when a time on show would change, so the band isn't drawn again at every check-in for nothing.
   const last = await read($, checkedAt)
 
   if (seen.some(row => elapsedText(row.since, last) !== elapsedText(row.since, now))) {
     await update($, checkedAt, () => now)
   }
-  await update($, rows, () => seen)
+  await update($, rows, () => inOrder(seen, now))
+
+  // Claude Code's own list is read only while the board is open.
+  if ((await $.ui.panes().catch(() => [])).some(pane => pane.id === BOARD)) {
+    const told = JSON.stringify([...(await readListed($))].map(([id, { title, open }]) => [id, title, open?.status, open?.waitingFor, elapsedText(open?.since, now)]))
+
+    if (told !== (await read($, openList))) {
+      await update($, checkedAt, () => now)
+      await update($, openList, () => told)
+    }
+  }
 }
 
 // What this session last drew, so the timer can tell when another session changed it.
@@ -2320,15 +2427,33 @@ export const register: Register = on => {
 
       return <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
     }
-    const list = await read($, rows)
+    // Reading these is what draws the board again when a time or Claude Code's list changes.
+    await read($, checkedAt)
+    await read($, openList)
+    const now = await $.clock.now()
+    const labels = await readListed($)
+    const checkedIn = await read($, rows)
+    const list = inOrder([...checkedIn, ...(await readOthers($, labels, checkedIn))], now)
     const isDetailed = await hasDetails($)
     // Asked once. After that, /peacock show details and /peacock hide details change it, and the board stays clear of it.
     const isAsking = list.length > 0 && (await $.store.get('details')) === undefined
-    const now = await read($, checkedAt)
     const paused = await isOff($)
+    // Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
+    const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
-    const labels = await readLabels($)
+    const { folded, isAllIdle, isElsewhereOpen } = await read($, view)
+    // The groups hold the sessions of the app this board is in. The rest can't be opened from here, so they have a part of
+    // their own, below. One that Claude Code doesn't list, or lists without
+    // saying where it runs, stays in the groups.
+    const hereWhere = labels.get(sessionId)?.where ?? (e.surface === 'terminal' ? TERMINAL : DESKTOP)
+    const isElsewhere = (row: Row): boolean => {
+      const where = labels.get(row.id)?.where
+
+      return where !== undefined && where !== hereWhere
+    }
+    const near = list.filter(row => !isElsewhere(row))
+    const elsewhere = list.filter(isElsewhere)
     const isCard = await hasCards($)
     // A row that can be pressed is a card, so all of it opens its session. That takes a Claude Code that draws cards.
     const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && isCard && (await canOpen($))
@@ -2358,10 +2483,13 @@ export const register: Register = on => {
       const title = titleOf(row)
       // With icons hidden, the name takes the color. Otherwise it is quiet below a title.
       const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
+      // The part for other apps has no groups, so its rows say where to find each session and, unless it waits, its status.
+      const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' ? [] : [statusText(row)])].join(' · ') : undefined
+      const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
-        isHere ? (
-          // In a narrow panel the name is cut, and the words stay whole.
-          <Box>
+        after !== undefined ? (
+          // In a narrow panel the name is cut, and the words after it stay whole.
+          <Box flexShrink={1} minWidth={0}>
             <Box flexShrink={1} minWidth={0}>
               <Text {...style} color={named} wrap="truncate-end">
                 {row.name}
@@ -2369,7 +2497,7 @@ export const register: Register = on => {
             </Box>
             <Box flexShrink={0}>
               {/* The app would drop a plain space here, and draws any gap wider than one. */}
-              <Text>{'\u00a0(this session)'}</Text>
+              <Text {...(!isHere && { dimColor: true })}>{`\u00a0${after}`}</Text>
             </Box>
           </Box>
         ) : (
@@ -2381,8 +2509,9 @@ export const register: Register = on => {
       const isWaiting = row.status === 'waiting'
       const said = rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isDetailed && isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
+      const under = [place, started].filter(part => part !== undefined).join(' · ')
       const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
-      const hasSecond = title !== undefined || started !== undefined
+      const hasSecond = title !== undefined || under !== ''
       // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
       // Only a failure, which can be long, gets a line of its own.
       const pressed = lastOpened?.id === row.id ? lastOpened : undefined
@@ -2393,9 +2522,9 @@ export const register: Register = on => {
           answer
         ) : title !== undefined ? (
           nameLine({ dimColor: named === undefined })
-        ) : started !== undefined ? (
+        ) : under !== '' ? (
           <Text dimColor wrap="truncate-end">
-            {started}
+            {under}
           </Text>
         ) : undefined
 
@@ -2463,26 +2592,38 @@ export const register: Register = on => {
       )
     }
     // What the rows can't say goes below them, so the sessions come first: that nothing is colored while paused, that a
-    // session runs an older version with nothing to show, and that a press of the button worked when no row can show it.
-    const behind = isDetailed ? [...new Set(list.filter(row => rank(row) < 2 && row.doing === undefined && !row.canTell).map(row => row.name))] : []
+    // session runs an older version with nothing to show, that a press of the button worked when no row can show it, and
+    // which sessions the board lists.
+    const behind = isDetailed ? [...new Set((isElsewhereOpen ? list : near).filter(row => rank(row) < 2 && row.doing === undefined && !row.canTell).map(row => row.name))] : []
     const notes = [
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
       ...(behind.length > 0 ? [`To see details for ${nameList(behind)}, type /reload-plugins there.`] : []),
-      ...(isDetailed && hasPressed && list.every(row => rank(row) === 2) ? ['Details are on. They show when a session is working or needs you.'] : []),
+      ...(isDetailed && hasPressed && near.every(row => rank(row) === 2) ? ['Details are on. They show when a session is working or needs you.'] : []),
+      // Which sessions these are. Without Claude Code's own list, only the ones that check in can be known.
+      labels.size === 0 ? 'Only sessions that run Peacock for Claude are listed.' : `Every session open on this ${isCloud ? 'cloud computer.' : 'computer. None from the cloud.'}`,
     ]
-    const { folded, isAllIdle } = await read($, view)
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
     // only a label can be drawn, it says the same.
-    const Title = ({ id, text, isOpen, onPress }: { id: string; text: string; isOpen: boolean; onPress: () => unknown }) => {
+    const Title = ({ id, text, alert = '', isOpen, onPress }: { id: string; text: string; alert?: string; isOpen: boolean; onPress: () => unknown }) => {
       // In the app the arrow is a small picture: as a character it sits below the words. It says nothing the label doesn't.
       const Svg = isCard && e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
-      const words = <Text dimColor>{Svg !== undefined ? text : `${text} ${isOpen ? '⌄' : '›'}`}</Text>
+      const mark = Svg !== undefined ? '' : ` ${isOpen ? '⌄' : '›'}`
+      const words =
+        alert === '' ? (
+          <Text dimColor>{`${text}${mark}`}</Text>
+        ) : (
+          <Text>
+            <Text dimColor>{text}</Text>
+            <Text bold>{alert}</Text>
+            <Text dimColor>{mark}</Text>
+          </Text>
+        )
 
       return (
         // In a row of its own, so only the title can be pressed and not the whole width.
         <Box paddingLeft={isCard ? 0 : EDGE}>
-          <Button key={id} plain label={`${text}, ${isOpen ? 'open' : 'folded'}`} onPress={async () => void (await onPress())}>
+          <Button key={id} plain label={`${text}${alert}, ${isOpen ? 'open' : 'folded'}`} onPress={async () => void (await onPress())}>
             {isCard ? (
               <Box gap="xs" alignItems="center" paddingX={e.surface === 'terminal' ? 0 : EDGE} paddingY="xs">
                 {words}
@@ -2523,9 +2664,10 @@ export const register: Register = on => {
         </Box>
       )
     }
-    const waiting = list.filter(row => rank(row) === 0)
+    const waiting = near.filter(row => rank(row) === 0)
+    const waitsElsewhere = elsewhere.filter(row => rank(row) === 0).length
     // The last to finish is first, so what "Show more" holds back is the oldest. The board's own session always shows.
-    const idle = list.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a))
+    const idle = near.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a))
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
     const ownAt = idle.findIndex(row => row.id === sessionId)
     const shownIdle = isCut ? idle.filter((_, at) => at === ownAt || at < (ownAt < IDLE_MAX ? IDLE_MAX : IDLE_MAX - 1)) : idle
@@ -2539,11 +2681,12 @@ export const register: Register = on => {
             {isAsking && <Button key="board-details" label="Show details" onPress={() => pressDetails($)} />}
           </Box>
           {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
-          {canOpenRows && <Text dimColor>Click a session to open it on the right</Text>}
+          {/* The rows of other apps don't open. While they show, the arrow tells which ones do. */}
+          {canOpenRows && <Text dimColor>{isElsewhereOpen && elsewhere.length > 0 ? 'Click a session with an → to open it on the right' : 'Click a session to open it on the right'}</Text>}
         </Box>
         {list.length === 0 && (
           <Box paddingX={EDGE}>
-            <Text dimColor>No sessions have checked in yet.</Text>
+            <Text dimColor>No sessions are open yet.</Text>
           </Box>
         )}
         {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
@@ -2557,8 +2700,25 @@ export const register: Register = on => {
             </Box>
           </Box>
         )}
-        {group('Working', list.filter(row => rank(row) === 1))}
+        {group('Working', near.filter(row => rank(row) === 1))}
         {group('Idle', idle, shownIdle)}
+        {elsewhere.length > 0 && (
+          <Box flexDirection="column" gap={titleGap}>
+            {/* Folded, the title still says when one of them waits, so none waits unseen. */}
+            <Title
+              id="board-elsewhere"
+              text={`In other apps · ${elsewhere.length}`}
+              alert={waitsElsewhere === 0 ? '' : ` · ${waitsElsewhere} ${waitsElsewhere === 1 ? 'needs' : 'need'} you`}
+              isOpen={isElsewhereOpen}
+              onPress={() => update($, view, now => ({ ...now, isElsewhereOpen: !now.isElsewhereOpen }))}
+            />
+            {isElsewhereOpen && (
+              <Box flexDirection="column" gap={rowGap}>
+                {elsewhere.map(line)}
+              </Box>
+            )}
+          </Box>
+        )}
         {notes.length > 0 && (
           <Box flexDirection="column" paddingX={EDGE}>
             {notes.map(note => (

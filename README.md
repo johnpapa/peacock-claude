@@ -33,12 +33,12 @@ Each part has its own page in the docs:
 | | |
 | --- | --- |
 | **[Colors](docs/colors.md)** | A color and an icon for each project, remembered in every session |
-| **[The board](docs/board.md)** | Your open sessions in one list, with the ones that need you first |
+| **[The board](docs/board.md)** | Every open session in one list, with the ones that need you first |
 | **[Nudges](docs/nudges.md)** | A line above the message box when another session needs you |
 | **[Pets and backdrops](docs/backdrops-and-pets.md)** | A cat, dog, penguin chick, or red panda beside the message box, and a scene behind the chat |
 | **[Plain words](docs/commands.md#ask-in-plain-words)** | Say "make Peacock teal with a rocket icon" and Claude does it |
 
-<img src="docs/screenshots/board.png" alt="Drawing of the board in dark and light mode, with made-up projects. Needs you holds two sessions, one that asks a question and one that asks to run a command. Working and Idle hold two each" width="560">
+<img src="docs/screenshots/board.png" alt="Drawing of the board in dark and light mode, with made-up projects. Needs you holds two sessions, one that asks a question and one that asks to run a command. Working and Idle hold two each, and In other apps holds three" width="560">
 
 *The board, in a drawing with made-up projects.*
 

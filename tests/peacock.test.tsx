@@ -52,7 +52,27 @@ const tools: { name: string; description: string }[] = []
 let refusesTools = false
 
 // Each hook here stands for the engine beneath the mod.
+type TestEngine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
+
+// Whether the Claude Code that runs the tests draws a button that holds a Box. An older one, such as 2.1.333, refuses it
+// whatever version a test claims, so a test of such a button has nothing to look at there and ends early. A test's hooks
+// come before its first call, so this adds its hook now and gives back what to ask later.
+const cardProbe = (on: TestOn) => {
+  on('ui.render', { component: 'Pane', requestId: 'can-card' }, ($$, e) => {
+    const { Box, Button, Text } = $$.ui.resolve(e)
+
+    return <Button key="card" onPress={() => undefined}><Box><Text>card</Text></Box></Button>
+  })
+
+  return async ($: TestEngine): Promise<boolean> => {
+    const probe = await $.ui.mount({ ...PANE, requestId: 'can-card', surface: 'desktop' })
+    const isDrawn = (await probe.find({ type: 'Text', text: 'card' })) !== undefined
+    await probe.unmount()
+
+    return isDrawn
+  }
+}
 
 const typed = (args: string) =>
   ({ command: 'peacock', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
@@ -486,9 +506,10 @@ test('when a session file is missing, damaged or changed, the board loses only t
   }
   const top = ['Sessions', 'Shows what each session is doing or asking. Saved in a file on this computer while the session is open.', 'Needs you · 1', '○', 'payments-api', 'Needs your input', 'Idle · 1 ⌄', '★']
   const name = ['notes-web', '\u00a0(this session)']
-  const bare = [...top, ...name, 'now']
+  const note = 'Every session open on this computer. None from the cloud.'
+  const bare = [...top, ...name, 'now', note]
   // A title leads its row, with the project's name below it.
-  const titled = [...top, 'Fix the login page', 'now', ...name]
+  const titled = [...top, 'Fix the login page', 'now', ...name, note]
   const damaged: Record<string, string | undefined> = {
     'cannot be read': undefined,
     empty: '',
@@ -514,8 +535,131 @@ test('when a session file is missing, damaged or changed, the board loses only t
   // The folder is empty, or gone.
   for (const gone of [() => [], () => { throw new Error('ENOENT') }]) {
     folder = gone
-    expect(await lines()).toEqual(bare)
+    // Then only the sessions that check in can be known, and the board says so.
+    expect(await lines()).toEqual([...bare.slice(0, -1), 'Only sessions that run Peacock for Claude are listed.'])
   }
+})
+
+const PLACE = /(Terminal|VS Code|Background|Desktop app|Another app)/
+
+test('the board lists the open sessions that don\'t run Peacock for Claude too, under what each needs', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/shop', { color: '#c9661a', glyph: '★' })
+  store.set('session:s-2', { id: 's-2', name: 'docs-site', root: '/work/docs-site', color: '#7b4fc9', glyph: '▲', status: 'idle', at: 999_000 })
+  const session = (sessionId: string, more: object) => JSON.stringify({ sessionId, startedAt: 1_000, cwd: '/work/plain', kind: 'interactive', entrypoint: 'cli', status: 'idle', statusUpdatedAt: 880_000, ...more })
+  const files: Record<string, string> = {
+    '1.json': session('s-1', {}),
+    // It checks in, so its own line is the one to show: Claude Code's list can be behind.
+    '2.json': session('s-2', { cwd: '/work/docs-site', status: 'busy' }),
+    '3.json': session('o-wait', { cwd: '/work/shop/api/src', name: 'Add refunds', nameSource: 'auto', status: 'waiting', waitingFor: 'permission prompt' }),
+    '4.json': session('o-busy', { status: 'busy' }),
+    // Windows, and a folder that isn't in a project.
+    '5.json': session('o-win', { cwd: 'C:\\work\\win-app' }),
+    // A script's session, and files that don't say enough: none can be listed truthfully.
+    '6.json': session('no-script', { cwd: '/no/script', entrypoint: 'sdk-cli', status: 'busy' }),
+    '7.json': session('no-status', { cwd: '/no/status', status: undefined }),
+    '8.json': session('no-new', { cwd: '/no/new', status: 'dreaming' }),
+    '9.json': session('no-folder', { cwd: 7 }),
+    '10.json': session('no-empty', { cwd: '' }),
+  }
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  on('fs.stat', (_, e) => {
+    if ((e as { path: string }).path !== '/work/shop/.git') {
+      throw new Error('ENOENT')
+    }
+
+    return { value: { kind: 'dir', size: 1, mtimeMs: 1, isLink: false } } as never
+  })
+  let isOpen = false
+  on('ui.panes', () => ({ value: isOpen ? [{ id: 'peacock-board', title: 'Peacock', isPlaced: true }] : [] }) as never)
+  let reads = 0
+  disk = path => {
+    reads += 1
+
+    return files[path.slice('/home/ada/.claude/sessions/'.length)]
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // With the board closed, no check-in reads Claude Code's list.
+  reads = 0
+  await tick()
+  expect(reads).toBe(0)
+
+  await $.command.run(typed('board'))
+  isOpen = true
+  const texts = async (press?: string): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    if (press !== undefined) {
+      await board.press({ key: press })
+    }
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+
+    return found
+  }
+  const names = (found: string[]) => found.map(text => text.replace(/ · \d+( ⌄)?$/, '')).filter(text => /^(Needs you|Working|Idle|shop|plain|win-app|docs-site|notes-web|script|status|new|no|)$/.test(text))
+  const shown = await texts()
+  expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
+  // The project's icon, the title, for how long, the project and what it needs.
+  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 5)).toEqual(['★', 'Add refunds', '2m', 'shop', 'Needs your permission'])
+  // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
+  expect(shown.filter(text => PLACE.test(text) || text.startsWith('In other apps'))).toEqual([])
+
+  // One that runs anywhere else is in the part for other apps, closed to begin with. Its line says when one needs you.
+  const placed = async (more: object) => {
+    files['3.json'] = session('o-wait', { cwd: '/work/shop', name: 'Add refunds', nameSource: 'auto', ...more })
+
+    return PLACE.exec((await texts()).find(text => PLACE.test(text)) ?? '')?.[1]
+  }
+  files['3.json'] = session('o-wait', { cwd: '/work/shop', name: 'Add refunds', nameSource: 'auto', status: 'waiting', waitingFor: 'permission prompt', entrypoint: 'claude-vscode' })
+  const closed = await texts()
+  expect(names(closed)).toEqual(['Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
+  expect(closed).toContain('In other apps · 1 · 1 needs you ›')
+  // Open, the row says what it needs and, after the project's name, where to find it.
+  const opened = await texts('board-elsewhere')
+  expect(opened.slice(opened.indexOf('★'), -1)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', 'Needs your permission'])
+  expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
+  expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
+  expect(await placed({ kind: 'bg' })).toBe('Background')
+  expect(await placed({ entrypoint: 'claude-desktop' })).toBe('Desktop app')
+  // What the desktop app can open is its own, and one this version doesn't know is still listed.
+  expect(await placed({ kind: 'bg', hostSessionId: 'local_1' })).toBe('Desktop app')
+  expect(await placed({ entrypoint: 'claude-somewhere' })).toBe('Another app')
+  // With nothing to say where it runs, it stays in the groups.
+  expect(await placed({ entrypoint: 7, kind: null })).toBeUndefined()
+  expect(names(await texts())).toContain('shop')
+  await placed({ entrypoint: 'claude-somewhere' })
+  // Not waiting: its status is said, because no group's name says it.
+  expect(await texts()).toEqual(expect.arrayContaining(['In other apps · 1 ⌄', '\u00a0· Another app · idle']))
+
+  // In the desktop app it is the other way around: its own sessions are in the groups, and the terminal's are not.
+  files['1.json'] = session('s-1', { entrypoint: 'claude-desktop', hostSessionId: 'local_0' })
+  files['3.json'] = session('o-wait', { cwd: '/work/shop', name: 'Add refunds', nameSource: 'auto', status: 'waiting', waitingFor: 'permission prompt' })
+  files['4.json'] = session('o-busy', { status: 'waiting', entrypoint: 'claude-vscode' })
+  files['5.json'] = session('o-win', { cwd: 'C:\\work\\win-app', entrypoint: 'claude-desktop', hostSessionId: 'local_5' })
+  const swapped = await texts()
+  expect(names(swapped.slice(0, swapped.indexOf('In other apps · 3 · 2 need you ⌄')))).toEqual(['Idle', 'notes-web', 'win-app'])
+  // With no title, the second line is where and in what state.
+  expect(swapped.filter(text => PLACE.test(text)).sort()).toEqual(['Terminal · idle', 'VS Code', '\u00a0· Terminal'])
+  // Pressed again, it closes, and a session file that is gone leaves its session where the board can't be wrong about it.
+  delete files['2.json']
+  const shut = await texts('board-elsewhere')
+  expect(names(shut)).toEqual(['Idle', 'notes-web', 'win-app', 'docs-site'])
+  expect(shut).toContain('In other apps · 2 · 2 need you ›')
+  files['1.json'] = session('s-1', {})
+  files['2.json'] = session('s-2', { cwd: '/work/docs-site' })
+  files['5.json'] = session('o-win', { cwd: 'C:\\work\\win-app' })
+  expect(shown.at(-1)).toBe('Every session open on this computer. None from the cloud.')
+
+  // One closes and another starts waiting: the next check-in shows it. None of it is saved.
+  delete files['3.json']
+  files['4.json'] = session('o-busy', { status: 'waiting', waitingFor: 'x\n'.repeat(5_000), statusUpdatedAt: 'soon' })
+  await tick()
+  const later = await texts()
+  expect(names(later)).toEqual(['Needs you', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
+  expect(later.every(text => text.length <= 400)).toBe(true)
+  expect([...store.keys()].filter(key => key.startsWith('session:')).sort()).toEqual(['session:s-1', 'session:s-2'])
+  expect(JSON.stringify([...store.values()])).not.toMatch(/refunds|win-app/)
 })
 
 test('the board makes Needs you stand out, leads with the title, and says no title twice', async ($, on) => {
@@ -1709,16 +1853,7 @@ test('a title of a group is a card only where Claude Code can draw one', async (
 test('where Claude Code can draw a card, a group title has room around it and an arrow level with it', async ($, on) => {
   engine(on)
   on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
-  // An older Claude Code, such as 2.1.333, refuses any button that holds a Box, so there is nothing to test there.
-  on('ui.render', { component: 'Pane', requestId: 'can-card' }, ($$, e) => {
-    const { Box, Button, Text } = $$.ui.resolve(e)
-
-    return <Button key="card" onPress={() => undefined}><Box><Text>card</Text></Box></Button>
-  })
-  const probe = await $.ui.mount({ ...PANE, requestId: 'can-card', surface: 'desktop' })
-  const canCard = (await probe.find({ type: 'Text', text: 'card' })) !== undefined
-  await probe.unmount()
-  if (!canCard) {
+  if (!(await cardProbe(on)($))) {
     return
   }
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -3399,6 +3534,28 @@ test('a waiting session shows its question without the possible answers, and not
   }
 })
 
+test('a waiting row says what the session needs in plain text', async ($, on) => {
+  const store = engine(on)
+  store.set('details', true)
+  const other = (id: string, more: object) => store.set(`session:${id}`, { id, name: id, root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'waiting', since: 990_000, at: 999_000, ...more })
+  other('asks', { waitingFor: 'input needed', doing: { text: 'Asks: Which one?', question: { id: 'q', text: 'Which one?', options: ['A', 'B'] } } })
+  other('command', { waitingFor: 'permission prompt', doing: { text: 'Asks to run a command: build the app' } })
+  other('bare', { waitingFor: 'permission prompt' })
+  other('input', {})
+  other('newer', { waitingFor: 'a new thing' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const { board, texts, buttons } = await readBoard($, surface)
+    const after = (name: string) => texts.slice(texts.indexOf(name) + 1).find(text => /^(Asks|Needs)/.test(text))
+    expect(['asks', 'command', 'bare', 'input', 'newer'].map(after)).toEqual(['Asks: Which one?', 'Asks to run a command: build the app', 'Needs your permission', 'Needs your input', 'Needs you: a new thing'])
+    // No mark and nothing in bold, and nothing that looks like something to press.
+    expect((await board.findAll({ type: 'Text' })).filter(node => /^(Asks|Needs your|Needs you:)/.test(node.text) && node.props.bold === true)).toEqual([])
+    expect(buttons.join()).not.toMatch(/Asks|Needs/)
+    await board.unmount()
+  }
+})
+
 test('the line follows the session: a command, a permission, an early stop', async ($, on) => {
   const store = engine(on)
   on('tool.check', () => ({ decision: 'ask' }))
@@ -3660,29 +3817,34 @@ test('hide icon leaves nothing where each icon was, gives the name the color, ke
   await band.unmount()
 })
 
-test('with icons hidden, a name is in the exact color where it can be read, and a shade of it where it cannot', async ($, on) => {
-  const store = engine(on)
-  await $.session.start(start)
-  await $.command.run(typed('hide icon'))
-  const pages = ['#f9f9f7', '#2a2a28']
-  for (const color of [...Object.values(COLORS), '#ffff00', '#ffffff', '#000000', '#000033', '#808080', '#fafafa']) {
-    store.set('session:s-2', { id: 's-2', name: 'other', root: '/work/other', color, glyph: '◆', status: 'idle', at: clock })
-    await $.command.run(typed(`color ${color}`))
-    await $.command.run(typed('board'))
-    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const names = [(await band.find({ type: 'Text', text: /^notes-web$/ }))?.props.color, (await board.find({ type: 'Text', text: /^other$/ }))?.props.color] as string[]
-    await band.unmount()
-    await board.unmount()
-    for (const name of names) {
-      expect(name, color).toMatch(/^#[0-9a-f]{6}$/i)
-      expect(pages.every(page => contrast(name, page) >= 2.7), `${color} drawn as ${name}`).toBe(true)
-      if (Object.values(COLORS).includes(color) || pages.every(page => contrast(color, page) >= 2.7)) {
-        expect(name).toBe(color)
+for (const [which, colors] of [
+  ['the built-in colors', Object.values(COLORS)],
+  ['colors that are hard to read', ['#ffff00', '#ffffff', '#000000', '#000033', '#808080', '#fafafa']],
+] as const) {
+  test(`with icons hidden, a name is in the exact color where it can be read, and a shade of it where it cannot: ${which}`, async ($, on) => {
+    const store = engine(on)
+    await $.session.start(start)
+    await $.command.run(typed('hide icon'))
+    const pages = ['#f9f9f7', '#2a2a28']
+    for (const color of colors) {
+      store.set('session:s-2', { id: 's-2', name: 'other', root: '/work/other', color, glyph: '◆', status: 'idle', at: clock })
+      await $.command.run(typed(`color ${color}`))
+      await $.command.run(typed('board'))
+      const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+      const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+      const names = [(await band.find({ type: 'Text', text: /^notes-web$/ }))?.props.color, (await board.find({ type: 'Text', text: /^other$/ }))?.props.color] as string[]
+      await band.unmount()
+      await board.unmount()
+      for (const name of names) {
+        expect(name, color).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(pages.every(page => contrast(name, page) >= 2.7), `${color} drawn as ${name}`).toBe(true)
+        if (Object.values(COLORS).includes(color) || pages.every(page => contrast(color, page) >= 2.7)) {
+          expect(name).toBe(color)
+        }
       }
     }
-  }
-})
+  })
+}
 
 test('a list of places saved before icon was one keeps its icons until they are hidden, and a change reaches other sessions', async ($, on) => {
   const store = engine(on)
@@ -3722,19 +3884,35 @@ test('a list of places saved before icon was one keeps its icons until they are 
   }
 })
 
-test('every place works in the singular and the plural, and so do the commands named like one', async ($, on) => {
+// The other form of a place's name: the singular of a plural, or the plural of a singular.
+const otherForm = (place: string): string => (place.endsWith('s') ? place.slice(0, -1) : `${place}s`)
+
+// One test for each form, so none comes near the time a test may take.
+for (const [form, wordOf] of [
+  ['as it is listed', (place: string) => place],
+  ['in its other form', otherForm],
+  ['in its other form, in capitals', (place: string) => otherForm(place).toUpperCase()],
+] as const) {
+  test(`every place works ${form}`, async ($, on) => {
+    engine(on)
+    await $.session.start(start)
+    const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+    await run('blue')
+    await run('hide all')
+    for (const place of Object.keys(PLACES)) {
+      const word = wordOf(place)
+      expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
+      expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
+    }
+  })
+}
+
+test('both forms of a place can be mixed, and the commands named like one work in the singular and the plural', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
   await run('blue')
-  for (const place of Object.keys(PLACES)) {
-    const other = place.endsWith('s') ? place.slice(0, -1) : `${place}s`
-    for (const word of [place, other, other.toUpperCase()]) {
-      await run('hide all')
-      expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
-      expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
-    }
-  }
+  await run('hide all')
   // Both forms at once are one place, and beside a wrong word nothing changes.
   expect(await run('show icons icon message messages')).toContain('Turned on icon, messages.')
   const places = store.get('places')
@@ -3790,7 +3968,7 @@ test('with icons hidden, a project with only an icon looks like one with nothing
 })
 
 // A board with this session and others, their session files, and the desktop app's own tool for opening one.
-const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], on: TestOn, count = 1, status = 'idle') => {
+const openable = async ($: TestEngine, on: TestOn, count = 1, status = 'idle') => {
   const store = engine(on)
   const ids = [...Array(count).keys()].map(n => `s-${n + 2}`)
   for (const id of ids) store.set(`session:${id}`, { id, name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status, at: 999_000 })
@@ -3821,6 +3999,10 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 
     return app.answer() as never
   })
+  // Undefined where a row can't be drawn as a button.
+  if (!(await cardProbe(on)($))) {
+    return undefined
+  }
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('board'))
   const draw = async (surface: 'desktop' | 'terminal' = 'desktop') => {
@@ -3845,7 +4027,11 @@ const OPEN_HINT = 'Click a session to open it on the right'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
 test('a press anywhere on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
-  const { store, app, draw, press } = await openable($, on)
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, app, draw, press } = opened
   const before = await draw()
   expect(before.buttons).toEqual(['open-s-2'])
   // Said before the press too, once and above the rows.
@@ -3887,8 +4073,34 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   await board.unmount()
 })
 
+test('a session in another app has no arrow and does not open, and its time stays in line with the rest', async ($, on) => {
+  const opened = await openable($, on, 2)
+  if (opened === undefined) {
+    return
+  }
+  const { files, draw } = opened
+  files['3.json'] = { ...files['3.json'], hostSessionId: undefined, entrypoint: 'cli', cwd: '/work/payments-api', status: 'waiting' }
+  // Folded, every row on show but this session's opens, so the line needs no more words.
+  expect((await draw()).texts).toContain(OPEN_HINT)
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await board.press({ key: 'board-elsewhere' })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts).toContain('Title s-3')
+  expect(texts).not.toContain(OPEN_HINT)
+  expect(texts).toContain('Click a session with an → to open it on the right')
+  expect((await board.findAll({ type: 'Button' })).map(node => node.key)).not.toContain('open-s-3')
+  expect(texts.filter(text => text === '→')).toHaveLength(1)
+  // The arrow's place is there on all three rows, also where it is empty.
+  expect((await board.findAll({ type: 'Box' })).filter(node => node.props.width === 2 && node.props.justifyContent === 'flex-end').map(node => node.text).sort()).toEqual(['', '', '→'])
+  await board.unmount()
+})
+
 test('a board row cannot be pressed when its session cannot be opened', async ($, on) => {
-  const { files, app, draw } = await openable($, on, 3)
+  const opened = await openable($, on, 3)
+  if (opened === undefined) {
+    return
+  }
+  const { files, app, draw } = opened
   // One in a terminal has no app id, and one of another shape is none.
   delete files['3.json']?.hostSessionId
   files['4.json'] = { ...files['4.json'], hostSessionId: 'local_../../x' }
@@ -3912,7 +4124,11 @@ test('a board row cannot be pressed when its session cannot be opened', async ($
 
 test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {
   // Waiting, so the thin line from its icon is inside the card too.
-  const { files, app, draw, press } = await openable($, on, 1, 'waiting')
+  const opened = await openable($, on, 1, 'waiting')
+  if (opened === undefined) {
+    return
+  }
+  const { files, app, draw, press } = opened
   delete files['2.json']?.name
   const before = await draw()
   expect(before.texts).toContain('Needs your input')
@@ -3932,7 +4148,11 @@ test('a row with only its project\'s name opens too, and says so in that line', 
 })
 
 test('when the app does not open the session, the row says so without the long id', async ($, on) => {
-  const { app, draw, press } = await openable($, on)
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { app, draw, press } = opened
   for (const [answer, shown] of [
     [() => ({ deny: 'The user said no to local_s-2.' }), "It didn't open. The user said no to the session."],
     [() => said('This session is not on screen.', { isError: true }), "It didn't open. This session is not on screen."],
@@ -3957,7 +4177,11 @@ test('when the app does not open the session, the row says so without the long i
 })
 
 test('while the app waits on one session, a second press on it does nothing and another row still opens', async ($, on) => {
-  const { app } = await openable($, on, 2)
+  const opened = await openable($, on, 2)
+  if (opened === undefined) {
+    return
+  }
+  const { app } = opened
   let answerFirst: (answer: unknown) => void = () => undefined
   app.answer = () => new Promise(resolve => { answerFirst = resolve })
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -3980,9 +4204,14 @@ test('while the app waits on one session, a second press on it does nothing and 
   await board.unmount()
 })
 
-// Three sessions wait: one for permission, one with a question, one finished. Returns how to look and press.
+// Three sessions wait: one for permission, one with a question, one finished. Returns how to look and press, or undefined where
+// a line can't be drawn as a button.
 const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof openable>[1]) => {
-  const { store, app } = await openable($, on, 3, 'waiting')
+  const opened = await openable($, on, 3, 'waiting')
+  if (opened === undefined) {
+    return undefined
+  }
+  const { store, app } = opened
   store.set('details', true)
   // The pet on a nudge is this project's own, not a waiting session's.
   store.set('look:/work/notes-web', { pet: 'cat' })
@@ -4019,7 +4248,11 @@ const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof op
 }
 
 test('several waiting sessions are one line that counts those that need you, and opens into two lines each', async ($, on) => {
-  const { store, look, press } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
   // Closed, once the pet has called out: one line with an arrow and an X, whatever the count.
   await look()
   clock += 8_000
@@ -4112,7 +4345,11 @@ test('several waiting sessions are one line that counts those that need you, and
 })
 
 test('past five waiting sessions the rest are a count, and a nudge that is alone has no line for them all', async ($, on) => {
-  const { store, look, press } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
   for (let at = 0; at < 4; at++) {
     store.set(`session:x-${at}`, { ...asking, id: `x-${at}`, name: `crowd-${at}`, root: `/c${at}`, since: 800_000 + at, doing: { text: 'Asks to run a command: ls' } })
   }
@@ -4135,7 +4372,11 @@ test('past five waiting sessions the rest are a count, and a nudge that is alone
 })
 
 test('a press on a nudge\'s line opens that session on the right, and the X beside it is a button of its own', async ($, on) => {
-  const { app, look, press } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { app, look, press } = opened
   await press('peacock-nudge-stack')
   await press('peacock-nudge-open-1')
   expect(app.calls).toHaveLength(1)
@@ -4148,7 +4389,11 @@ test('a press on a nudge\'s line opens that session on the right, and the X besi
 })
 
 test('psst comes out of the pet after a quiet moment, with a hop that can be seen, stays a few seconds and goes', async ($, on) => {
-  const { store, look, press } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
   const named = (seen: Awaited<ReturnType<typeof look>>) => seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')
   const step = async (ms: number) => {
     clock += ms
@@ -4246,7 +4491,11 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
 })
 
 test('the pet on a nudge is this project\'s own, in its color, and with no pet here there is no animal and no psst', async ($, on) => {
-  const { store, look } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look } = opened
   const pets = async () => (await look()).svgs.filter(svg => svg.alt.startsWith('A small') || svg.alt === 'psst!')
   // A waiting session's pet is never the one shown: your own pet tells you that others need you.
   store.set('look:/shop', { color: '#d9822b', pet: 'dog' })
@@ -4332,7 +4581,11 @@ test('one pet, not two: the band\'s small pet goes up to the nudge while session
 })
 
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
-  const { look } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { look } = opened
   const named = async (columns: number) => (await look('desktop', columns)).svgs.map(svg => svg.alt).filter(alt => alt !== '')
   await look()
   clock += 2_100
@@ -4357,7 +4610,11 @@ test('a session that starts later calls out for the same waits again, at any wid
 })
 
 test('with icons hidden a nudge still has a mark for the pointer line to start from, in no color, and the titles line up', async ($, on) => {
-  const { look, press } = await crowd($, on)
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { look, press } = opened
   await $.command.run(typed('hide icon'))
   await tick()
   await press('peacock-nudge-stack')
