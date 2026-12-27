@@ -40,15 +40,17 @@ A favorite is a color you save under a name, to use in any project. A name can b
 | `/peacock favorite <name>` | Uses one in this project |
 | `/peacock favorite remove <name>` | Deletes one |
 
-## Board
+## Board and nudges
 
-The board covers every project:
+The board and nudges cover every project:
 
 | Command | What it does |
 | --- | --- |
 | `/peacock board` | Opens [the board](board.md) of your open sessions |
 | `/peacock show details` | Shows what each session is doing, on the board |
-| `/peacock hide details` | Stops that, and deletes what was saved for it |
+| `/peacock hide details` | Stops that, and deletes what was saved for it. Nudges go quiet too |
+| `/peacock show nudges` | Tells you when [another session needs you](nudges.md). Turns details on too |
+| `/peacock hide nudges` | Turns nudges off |
 
 ## Where the color shows
 
@@ -57,7 +59,7 @@ These cover every project. See [what each place looks like](colors.md#choose-whe
 | Command | What it does |
 | --- | --- |
 | `/peacock show` | Lists the places, and which are on |
-| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `outline`, `messages`, `border`, `page`, `headings`, `tools`, `beside`, `backdrop`, or `pet` |
+| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `outline`, `messages`, `border`, `page`, `headings`, `tools`, `beside`, `backdrop`, or `pet` |
 | `/peacock hide <place>` | Turns one off |
 | `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages page`. `hide` works the same way |
 | `/peacock show all` | Turns every place on |

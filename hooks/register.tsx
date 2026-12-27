@@ -1,13 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Look, Row, Status } from '../types'
+import type { Ask, Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
-import { Activity, readDoing } from './doing'
+import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -145,6 +145,423 @@ const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'row
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
+// ---- The card above the message box: another session that waits on the person speaks up here, with its project's pet.
+// It is drawn only while the board's details are on, from what the sessions already save for the board.
+const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-2' })
+const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
+// How often a session looks for others that wait. The store can't tell it, so it asks.
+const ASK_MS = 3_000
+// What the person hid here. Gone when the session ends, and each is asked about again only if it waits anew.
+const hidden = new Set<string>()
+
+// Reads the other sessions' lines from the store, and draws again when who waits has changed.
+async function watchAsks($: EngineInterface): Promise<void> {
+  const found: Ask[] = []
+  const was = await read($, asks)
+  const seenKeys: string[] = []
+
+  if (sessionId !== '' && (await readPlaces($)).includes('nudges') && (await hasDetails($))) {
+    const now = await $.clock.now()
+    let labels: Awaited<ReturnType<typeof readLabels>> | undefined
+    // The pet on a nudge is this project's own, in this project's color: your pet tells you that others need you.
+    // With no pet here, or pets hidden, a nudge has no animal and no "psst!".
+    const mine = (await savedPlaces($)).includes('pet') ? await $.store.get(`session:${sessionId}`) : undefined
+    const pet = isRow(mine) && typeof mine.root === 'string' ? (await readPet($, mine.root).catch(() => undefined))?.pet : undefined
+    const petColor = isRow(mine) && mine.isPlain !== true && typeof mine.color === 'string' && parseColor(mine.color) !== undefined ? mine.color : undefined
+
+    for (const key of await $.store.keys()) {
+      const row = key.startsWith('session:') ? await $.store.get(key) : undefined
+
+      // One whose session stopped checking in was left by a crash.
+      if (!isRow(row) || row.id === sessionId || !(Math.abs(now - row.at) <= STALE_MS) || typeof row.name !== 'string') {
+        continue
+      }
+      const doing = readDoing(row.doing)
+
+      // Only what the board lists under "Needs you": a session that waits. One that has only finished doesn't nudge.
+      if (doing === undefined || row.status !== 'waiting') {
+        continue
+      }
+      const question = doing.question
+      const hideKey = `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`
+
+      seenKeys.push(hideKey)
+
+      if (hidden.has(hideKey)) {
+        continue
+      }
+      labels ??= await readLabels($).catch(() => new Map())
+      const { title, started, appId } = labels.get(row.id) ?? {}
+      const label = title === undefined || title === '' ? started : title
+      const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
+
+      found.push({
+        key: hideKey,
+        from: row.id,
+        name: oneLine(row.name, 60),
+        ...(label === undefined ? {} : { title: label }),
+        ...(hasColor ? { color: row.color } : {}),
+        ...(pet === undefined ? {} : { pet, ...(petColor === undefined ? {} : { petColor }) }),
+        ...(typeof row.glyph === 'string' && !(row.isPlain === true && row.hasIcon !== true) ? { glyph: row.glyph } : {}),
+        kind: question !== undefined ? 'question' : 'waiting',
+        text: doing.text,
+        ...(question === undefined ? {} : { question }),
+        ...(typeof row.since === 'number' ? { since: row.since } : {}),
+        ...(appId === undefined ? {} : { appId }),
+      })
+    }
+  }
+  // The longest wait first.
+  found.sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || a.from.localeCompare(b.from))
+
+  if (found.length < 2) {
+    isStackOpen = false
+  }
+  // A hide is kept only while what it hid still waits, so the list can't grow without end.
+  const waitingNow = new Set(seenKeys)
+  for (const key of hidden) {
+    if (!waitingNow.has(key)) {
+      hidden.delete(key)
+    }
+  }
+  // A pet that has called out long enough rests, and a card that is gone is forgotten.
+  const shownNow = new Set(found.map(ask => ask.key))
+  const at = await $.clock.now()
+  let hasSettled = false
+  for (const [key, since] of called) {
+    if (!shownNow.has(key)) {
+      called.delete(key)
+    } else if (typeof since === 'number' && !(at - since >= 0 && at - since < CALL_MS)) {
+      called.set(key, 'settled')
+      hasSettled = true
+    }
+  }
+  if (JSON.stringify(was) !== JSON.stringify(found)) {
+    await update($, asks, () => found)
+  } else if (hasSettled) {
+    await $.ui.invalidate('ui.render')
+  }
+}
+
+// A press on the card. It acts only on what is still on show: anything else does nothing.
+async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide' | 'stack' | 'hide-all'): Promise<void> {
+  if (press === 'stack') {
+    isStackOpen = !isStackOpen
+    await $.ui.invalidate('ui.render')
+
+    return
+  }
+  if (press === 'hide-all') {
+    const all = await read($, asks)
+
+    for (const one of all) {
+      hidden.add(one.key)
+    }
+    if (all.length > 0) {
+      $.ui.toast(all.length === 1 ? `Hidden here. ${all[0]!.name} is still waiting for you.` : `Hidden here. ${all.length} sessions are still waiting for you.`)
+    }
+    await watchAsks($)
+    await $.ui.invalidate('ui.render')
+
+    return
+  }
+  const ask = (await read($, asks)).find(one => one.key === key)
+
+  if (ask === undefined) {
+    return
+  }
+  if (press === 'open') {
+    if (ask.appId !== undefined) {
+      await openBeside($, ask.from, ask.appId, ask.name)
+      const came = await readOpened($)
+      $.ui.toast(came?.id === ask.from ? `${ask.name}: ${came.text}` : `${ask.name}: opening on the right.`)
+    }
+
+    return
+  }
+  hidden.add(ask.key)
+  $.ui.toast(`Hidden here. ${ask.name} is still waiting for you.`)
+  await watchAsks($)
+  await $.ui.invalidate('ui.render')
+}
+
+// When each card on show was first drawn here, or 'settled' once its pet has called out and rests.
+const called = new Map<string, number | 'settled'>()
+// How long a nudge calls out for: the quiet wait, then the word's stay. The mod draws each part when it begins, so the
+// movement never waits inside a drawing, where a redraw of the band would start the wait over.
+const CALL_WAIT_MS = CALL_WAIT_S * 1_000
+const CALL_MS = (CALL_WAIT_S + CALL_STAY_S) * 1_000
+// The color the word is said in for a session with no color: quiet, and readable in light and dark.
+const PLAIN_WORD = '#8f8f8a'
+// The room the line for them all needs besides its words, and the room the word a pet says takes, in cells.
+const COUNT_ROOM = 16
+// The room a session's second line needs besides its words, how wide a letter of the app's font is, and the least room
+// worth giving a project's name: the dot and five letters or so. All in cells.
+const ROW_ROOM = 9
+const LETTER = 0.85
+const NAME_LEAST = 7
+const PSST_ROOM = 7
+
+// The room the arrow of the line for them all has, in cells.
+const NUDGE_ARROW_ROOM = 3
+// How large a pet is beside its "psst!", in points: as tall as a line of words.
+const PET_HEIGHT = 20
+// Whether the line that stands for several waiting sessions is open, showing each of them. Closed at first, so
+// however many wait, the nudges are one line until the person asks for more.
+let isStackOpen = false
+// The look, kept easy to change while it is being chosen. Two lines a session puts the project after what it needs;
+// three gives the project a line of its own, as on the board. Without an X on each, only the line for them all hides.
+// How much sooner the project's name gives way than what the session needs, where a line is too narrow for both.
+const NAME_GIVES = 50
+const NUDGE_LINES: 2 | 3 = 2
+const HAS_OWN_HIDE: boolean = true
+// How many sessions an opened line shows. The rest are a count.
+const MAX_NUDGES = 5
+
+// What a waiting session is said to do, in the same few words wherever it is said.
+export const nudgeSays = (ask: Pick<Ask, 'kind' | 'text'>): string =>
+  ask.kind === 'question' ? 'asks' : ask.kind === 'waiting' && ask.text.startsWith('Asks to ') ? 'needs your permission' : 'is waiting on you'
+
+// The nudges, in the app's own font. They tell, and never answer: a session can be opened or hidden, nothing more. At
+// rest they are one line, however many sessions wait: one session is its own two lines, and several are a line that
+// says how many and opens into two lines for each, laid out as a row of the board with the board's pointer line down to
+// what the session needs. No fill, bar or frame of their own: the app's panel around the band is the card.
+async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number, bodyColumns: unknown) {
+  const table = $.ui.resolve(e)
+  const { Box, Button, Text } = table
+  const Svg = e.surface === 'desktop' && 'Svg' in table ? table.Svg : undefined
+  const canOpenAny = e.surface === 'desktop' && list.some(ask => ask.appId !== undefined) && (await canOpen($))
+  const icons = await isIcons($)
+  // Where the app can draw a button that holds a Box, a mark is a small padded button with no frame of its own, and an
+  // arrow is the board's small picture, which sits level with the words where a character sits low. Never the app's own
+  // framed button around a mark: that one is as tall as two lines.
+  const isCard = e.surface === 'desktop' && (await hasCards($))
+  const mark = (key: string, label: string, sign: string, onPress: () => unknown, isOpen?: boolean) => (
+    <Button key={key} plain label={label} {...(isCard ? {} : { dimColor: isOpen === undefined })} onPress={onPress}>
+      {isCard ? (
+        <Box paddingX={EDGE} alignItems="center">
+          {isOpen !== undefined && Svg !== undefined ? <Svg source={foldArrow(isOpen)} width={12} height={12} alt="" /> : <Text dimColor>{sign}</Text>}
+        </Box>
+      ) : (
+        sign
+      )}
+    </Button>
+  )
+  // What the session needs, in the board's own words: "Asks: Which database?" and "Asks to run a command: …".
+  const needs = (ask: Ask): string =>
+    ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
+  const isStack = list.length > 1
+  // How many cells a line has. Where the app doesn't say, it is taken to be wide.
+  const columns = typeof bodyColumns === 'number' && bodyColumns > 0 ? bodyColumns : Infinity
+  const shown = isStack ? list.slice(0, MAX_NUDGES) : list
+  const left = list.length - shown.length
+  // A nudge calls out when it is first drawn here, and never again for the same wait. Every one is asked, so each is noted.
+  const calling = list.filter(ask => {
+    if (!called.has(ask.key)) {
+      called.set(ask.key, now)
+      // Drawn again when the quiet wait is over and when the call is, whatever else redraws the band or doesn't.
+      for (const wait of [CALL_WAIT_MS, CALL_MS]) {
+        $.clock.after(wait + 20, () => void Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined))
+      }
+    }
+    const since = called.get(ask.key)
+
+    return typeof since === 'number' && now - since >= CALL_WAIT_MS && now - since < CALL_MS
+  })
+  // A session's pet stays beside the words. When a nudge calls out the pet waits a moment, hops, and "psst!" pops in
+  // after the words, so nothing that was there moves. Only the word comes and goes.
+  const petOf = (ask: Ask | undefined, isCalling = ask !== undefined && calling.includes(ask)) => {
+    const pet = ask?.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
+
+    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.petColor ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={NUDGE_PET.height} width={NUDGE_PET.width} />
+  }
+  const psst = (ask: Ask) => {
+    const color = (ask.petColor === undefined ? undefined : readableBoth(ask.petColor, NAME_BAR)) ?? PLAIN_WORD
+
+    return Svg !== undefined ? (
+      <Svg source={psstSvg(color)} alt="psst!" height={PET_HEIGHT} width={PSST_WIDTH} />
+    ) : (
+      <Text bold color={ask.petColor === undefined ? undefined : color}>
+        psst!
+      </Text>
+    )
+  }
+  // The session's icon as the board shows it, so the same session looks the same in both. With icons hidden, a mark in
+  // no color, so the pointer line has somewhere to start.
+  const icon = (ask: Ask) => (!icons ? <Text>{MARKS[0]}</Text> : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
+  const Hook = ({ rowsAbove }: { rowsAbove: number }) =>
+    Svg !== undefined ? (
+      <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
+    ) : (
+      <Box flexDirection="column" flexShrink={0} width={ICON_ROOM}>
+        {rowsAbove > 0 && <Text dimColor>│</Text>}
+        <Text dimColor>╰─</Text>
+      </Box>
+    )
+  // How many need you: the same sessions as the board's "Needs you", so the two counts agree.
+  const waiting = list.length
+  const count = (isShort: boolean): string => (isShort ? `${waiting} need${waiting === 1 ? 's' : ''} you` : `${waiting} session${waiting === 1 ? ' needs' : 's need'} you`)
+
+  // One session, as a row of the board: its icon, what it is about and how long it has waited, and the pointer line down
+  // to what it needs, with its project after that. Nothing wraps: a long title or need is cut, and the X keeps its place.
+  // A press anywhere on it but the X shows that session on the right.
+  const card = (ask: Ask, at: number) => {
+    const waited = elapsedText(ask.since, now)
+    const canOpenIt = canOpenAny && ask.appId !== undefined
+    const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
+    // With icons hidden, the project's name takes its color, as on the board.
+    const named = icons || ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
+    // Alone, the session's own pet stands in its title's line, in the room of the row's top padding.
+    const lonePet = isStack ? null : petOf(ask)
+    const body = (
+      <Box gap="sm" paddingX={EDGE} paddingTop={lonePet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
+        {/* Icons differ in width, so each has the same room and the titles line up. */}
+        <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM} paddingTop={lonePet === null ? 0 : 'xs'}>
+          <Box justifyContent="center" minWidth={ICON_ROOM}>
+            {icon(ask)}
+          </Box>
+          <Hook rowsAbove={hasNameLine ? 1 : 0} />
+        </Box>
+        <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+          <Box gap="sm" alignItems="flex-end">
+            {lonePet}
+            {!isStack && ask.pet !== undefined && calling.includes(ask) && psst(ask)}
+            <Box flexShrink={1} minWidth={0}>
+              <Text bold wrap="truncate-end" {...(ask.title === undefined && named !== undefined ? { color: named } : {})}>
+                {ask.title ?? ask.name}
+              </Text>
+            </Box>
+            {/* The arrow follows the words a press acts on. At the row's end it read as pointing at the X. */}
+            {canOpenIt && isCard && (
+              <Box flexShrink={0}>
+                <Text dimColor>→</Text>
+              </Box>
+            )}
+            {/* The time ends every row at the same place, whatever the title's length. */}
+            <Box flexGrow={1} flexShrink={0} justifyContent="flex-end">
+              {waited === undefined || waited === 'just now' ? null : (
+                <Text dimColor tabular>
+                  {waited}
+                </Text>
+              )}
+            </Box>
+          </Box>
+          {hasNameLine && (
+            <Text dimColor={named === undefined} color={named} wrap="truncate-end">
+              {ask.name}
+            </Text>
+          )}
+          <Box gap={0}>
+            <Box flexShrink={1} minWidth={0}>
+              <Text wrap="truncate-end">{needs(ask)}</Text>
+            </Box>
+            {/* What it needs keeps its room: in a narrow window the project's name is cut first. */}
+            {/* The dot is part of the name, so they are cut together and no dot is left alone. Where only a letter or two
+                of the name would fit, it is left out. */}
+            {ask.title !== undefined && !hasNameLine && columns - ROW_ROOM - needs(ask).length * LETTER >= NAME_LEAST && (
+              <Box flexShrink={NAME_GIVES} minWidth={0}>
+                {/* The app would drop a plain space here. */}
+                <Text dimColor={named === undefined} color={named} wrap="truncate-end">{`\u00a0·\u00a0${ask.name}`}</Text>
+              </Box>
+            )}
+          </Box>
+        </Box>
+      </Box>
+    )
+
+    return (
+      <Box gap={0} alignItems="flex-start">
+        {/* A column, so the button is as wide as the row. In a row it is only as wide as its words, and the times of the
+            rows end at different places: seen in the app in a wide window. */}
+        <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+          {canOpenIt && isCard ? (
+            <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.title === undefined ? '' : `${ask.title}, `}${ask.name}`} onPress={() => pressNudge($, ask.key, 'open')}>
+              {body}
+            </Button>
+          ) : (
+            body
+          )}
+        </Box>
+        <Box gap="xs" flexShrink={0} alignItems="center" paddingY="xs" paddingLeft="xs">
+          {/* Where the app can't draw a button that holds a Box, a small arrow opens it. */}
+          {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.name}`} dimColor onPress={() => pressNudge($, ask.key, 'open')}>→</Button>}
+          {(HAS_OWN_HIDE || !isStack) && mark(`peacock-nudge-hide-${at}`, 'Hide', '✕', () => pressNudge($, ask.key, 'hide'))}
+        </Box>
+      </Box>
+    )
+  }
+
+  if (!isStack) {
+    return card(list[0]!, 0)
+  }
+  const speaker = list.find(ask => ask.pet !== undefined)
+  const room = (words: string): number => COUNT_ROOM + words.length * LETTER
+  // Only a pet says "psst!": with none here, the line is quiet.
+  const isCalling = calling.length > 0 && speaker !== undefined
+  // The pet's place is taller than the words and takes the line's top padding, so the line is as tall with a pet as
+  // without, calling or not, and the words stand at the line's foot beside the pet's feet.
+  const stackPet = petOf(speaker, isCalling)
+  // While the word is out it needs room too: the count is said short sooner, and gives its place up where even that
+  // doesn't fit, so the word is seen at every width.
+  const fits = (words: string): boolean => room(words) + (isCalling ? PSST_ROOM : 0) <= columns
+  const said = fits(count(false)) ? count(false) : fits(count(true)) || !isCalling ? count(true) : undefined
+
+  // One pet speaks for them all: the first session that has one, so it doesn't change when the call is over. The word
+  // comes out of the pet, and the count moves over for it. The count is said in fewer words where the window is too
+  // narrow for all of them, so it is never cut. In the narrowest, the word takes its place for those few seconds.
+  const words = [
+    stackPet,
+    isCalling && speaker !== undefined ? psst(speaker) : null,
+    said === undefined ? null : (
+      <Box flexShrink={1} minWidth={0}>
+        <Text bold wrap="truncate-end">{said}</Text>
+      </Box>
+    ),
+  ]
+
+  return (
+    <Box flexDirection="column" gap={0}>
+      {/* The line that stands for them all: only how many, so long names can't crowd it, and one line at every width. For
+          its first few seconds a pet says "psst!" on it. */}
+      {isCard ? (
+        <Box gap={0} alignItems="flex-start">
+          {/* The whole line but its X is one button, so a press on the words opens the list too. In a column, so it is
+              as wide as the line, with its padding inside for the app's hover box. */}
+          <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+            <Button key="peacock-nudge-stack" plain label={isStackOpen ? 'Less' : 'More'} onPress={() => pressNudge($, '', 'stack')}>
+              <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
+                <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
+                  {Svg !== undefined ? <Svg source={foldArrow(isStackOpen)} width={12} height={12} alt="" /> : <Text dimColor>{isStackOpen ? '▼' : '▶\uFE0E'}</Text>}
+                </Box>
+                {words}
+              </Box>
+            </Button>
+          </Box>
+          <Box flexShrink={0} alignItems="center" paddingY="xs" paddingLeft="xs">
+            {mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}
+          </Box>
+        </Box>
+      ) : (
+        <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs">
+          <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
+            {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
+          </Box>
+          {words}
+          <Box flexGrow={1} />
+          <Box flexShrink={0} alignItems="center" height={1}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
+        </Box>
+      )}
+      {isStackOpen && shown.map((ask, at) => card(ask, at))}
+      {isStackOpen && left > 0 && (
+        <Box paddingX={EDGE + ICON_ROOM + 1}>
+          <Text dimColor wrap="truncate-end">{left === 1 ? '1 more session is waiting. Hide one to see it.' : `${left} more sessions are waiting. Hide one to see the next.`}</Text>
+        </Box>
+      )}
+    </Box>
+  )
+}
+// ---- End of the card's own part. ----
+
 // What was pressed on this session's board. Every group starts open, and a long Idle group starts cut.
 const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false }, { shape: 'view-1' })
 // The oldest Claude Code seen to draw a button that holds a Box. 2.1.333, the oldest supported, refuses it.
@@ -279,9 +696,11 @@ const editLook = ($: EngineInterface, key: string, change: Saved): Promise<void>
 /** Turn places on or off and keep the others as they are. */
 const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): Promise<void> =>
   edit($, 'places', now => {
-    const places = change(placesIn(now))
+    const changed = change(placesIn(now))
+    // Kept in the order the places are listed in, whatever order they were turned on in.
+    const places = (Object.keys(PLACES) as Place[]).filter(place => changed.includes(place))
 
-    return places.includes('icon') ? places : [...places, NO_ICON]
+    return [...places, ...(places.includes('icon') ? [] : [NO_ICON]), ...(places.includes('nudges') ? [] : [NO_NUDGES])]
   })
 
 // The choices that cover every project, next to each project's own under look:<folder>.
@@ -362,13 +781,16 @@ async function movePets($: EngineInterface): Promise<void> {
 // The icon place came after people had saved their lists, and it is on to begin with. So a list without it means on,
 // and hiding it saves this mark in the list. Versions from before the place pass over the mark.
 const NO_ICON = 'no-icon'
+// Nudges are on to begin with too, and came after people had saved their lists: the same kind of mark says they are hidden.
+// On, they still draw nothing until the board's details are on, so nothing more is saved until the person asks for that.
+const NO_NUDGES = 'no-nudges'
 
 function placesIn(saved: unknown): Place[] {
   if (!Array.isArray(saved)) {
     return DEFAULT_PLACES
   }
 
-  return (Object.keys(PLACES) as Place[]).filter(place => (place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place)))
+  return (Object.keys(PLACES) as Place[]).filter(place => (place === 'icon' ? !saved.includes(NO_ICON) : place === 'nudges' ? !saved.includes(NO_NUDGES) : saved.includes(place)))
 }
 
 const savedPlaces = async ($: EngineInterface): Promise<Place[]> => placesIn(await $.store.get('places'))
@@ -549,9 +971,14 @@ async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
         const { doing: _dropped, ...kept } = row
         await $.store.set(key, kept)
       }
+      // Left by a version that let one session answer another's question.
+      if (key.startsWith('answer:')) {
+        await $.store.delete(key)
+      }
     }
   }
   await follow($, isOn)
+  await watchAsks($)
   await $.ui.invalidate('ui.render')
 }
 
@@ -660,7 +1087,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     const places = await readPlaces($)
     const c = current.color
     // The band and the icon are drawn by the mod, not by the theme.
-    const inApp = places.some(place => place !== 'band' && place !== 'icon')
+    const inApp = places.some(place => place !== 'band' && place !== 'icon' && place !== 'nudges')
 
     if (!inApp) {
       await $.theme.clear()
@@ -767,7 +1194,8 @@ async function beat($: EngineInterface): Promise<void> {
   const isDetailed = await hasDetails($)
   wasDetailed = isDetailed
   // The agents matter only once Claude's own turn is over and the session is still busy.
-  const doing = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
+  const told = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
+  const doing = told
   const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
@@ -890,7 +1318,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
 const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, or \`/peacock pick\` to choose from a list. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
 
 // Puts that line above a reply. Not while Peacock is paused or every place is off: then a color wouldn't show either.
-const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).some(place => place !== 'icon') ? `${noColor(await isIcons($))}\n\n${text}` : text })
+const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).some(place => place !== 'icon' && place !== 'nudges') ? `${noColor(await isIcons($))}\n\n${text}` : text })
 
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => flagged($, `${did}\n\n${await statusBlock($)}`)
@@ -958,6 +1386,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
     return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
   }
+
 
   if (verb === 'pick') {
     const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
@@ -1113,16 +1542,29 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const named = isAll ? (Object.keys(PLACES) as Place[]) : [...new Set(rest.map(placeOf).filter(place => place !== undefined))]
     await editPlaces($, now => (Object.keys(PLACES) as Place[]).filter(place => (verb === 'show' ? now.includes(place) || named.includes(place) : now.includes(place) && !named.includes(place))))
     await apply($)
+    // Nudges are drawn from what each session saves about itself, so asking for them by name turns that on, and says so.
+    // Every place at once does not: that is saved only when the person asks for it.
+    const turnedOn = verb === 'show' && !isAll && named.includes('nudges') && !(await hasDetails($))
+
+    if (turnedOn) {
+      await setDetails($, true)
+    }
+    const nudgeNote = turnedOn
+      ? ' Nudges need the board\'s details, so those are on now too: while they are on, each session saves one line about what it is doing, and a waiting question with its answers, on this computer. /peacock hide details turns them off and deletes what was saved.'
+      : verb === 'show' && named.includes('nudges') && !(await hasDetails($))
+        ? ' Nudges stay quiet until the board\'s details are on: /peacock show nudges turns them on.'
+        : ''
+    await watchAsks($)
     await $.ui.invalidate('ui.render')
     const chosen = await readBackdrop($, current.root)
     const isBare = verb === 'show' && named.includes('backdrop') && chosen.scene === undefined
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
     if (isAll && verb === 'hide') {
-      return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
+      return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon nudges turns on the four it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
+    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}${nudgeNote}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
@@ -1359,6 +1801,9 @@ async function settle($: EngineInterface, tries: number): Promise<void> {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    // A session that starts here has seen no nudge yet: each calls out when it first shows in it.
+    called.clear()
+    hidden.clear()
     sessionId = await $.session.id()
     activity = new Activity()
     hasPressed = false
@@ -1382,6 +1827,8 @@ export const register: Register = on => {
     await update($, status, was => ({ ...was, since: was.since ?? startedAt }))
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
+    // Another session's question should show soon after it is asked, sooner than a check-in comes round.
+    $.clock.every(ASK_MS, () => void watchAsks($).catch(() => undefined))
     $.clock.every(PEEK_MS, () => void peek($).catch(() => undefined))
 
     return next(e)
@@ -1513,11 +1960,22 @@ export const register: Register = on => {
   // Not at session start: with a tool listed there, the desktop app's spinner kept going when the first thing sent was a command.
   on('prompt.submit', async ($, e, next) => {
     await listTool($)
+    // From the first message on, this session shows who else waits.
+    if (!(await read($, spoken))) {
+      await update($, spoken, () => true)
+    }
 
     return next(e)
   })
 
-  on('command.run', { command: 'peacock' }, ($, e) => runPeacock($, e.args))
+  on('command.run', { command: 'peacock' }, async ($, e) => {
+    // A command is the person writing here too. The app doesn't send it as a message, so it is counted here.
+    if (!(await read($, spoken))) {
+      await update($, spoken, () => true)
+    }
+
+    return runPeacock($, e.args)
+  })
 
   // Claude's calls run one at a time: two changes made at once would each save over the other.
   let last: Promise<unknown> = Promise.resolve()
@@ -1647,6 +2105,24 @@ export const register: Register = on => {
         <Box flexDirection="column" flexGrow={1}>
           {await next(e)}
         </Box>
+      </Box>
+    )
+  })
+
+  // The card above the band's row. A hook of its own around the band's, so it shows with the band off or no color set.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const list = await read($, asks)
+
+    // A session the person hasn't written in yet stays as the app drew it.
+    if (list.length === 0 || e.props.hasSurvey || e.props.isCollapsed || !(await read($, spoken))) {
+      return next(e)
+    }
+    const { Box } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column" gap="sm" backgroundColor="transparent">
+        {await nudgeCards($, e, list, await $.clock.now(), e.props.bodyColumns)}
+        {await next(e)}
       </Box>
     )
   })

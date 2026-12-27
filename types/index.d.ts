@@ -41,6 +41,34 @@ export type Doing = {
  */
 export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing }
 
+/** Another session that waits on the person, as the card above the message box shows it. Kept in this session only, never saved. */
+export type Ask = {
+  /** What Hide remembers: the session, and the question or the moment it began to wait. */
+  key: string
+  /** The session that waits. */
+  from: string
+  name: string
+  /** The session's title, where it has one. */
+  title?: string
+  /** Its project's color. Missing when it has none. */
+  color?: string
+  /** The pet of the project this nudge shows in, where it has one and pets are on: your own pet tells you. */
+  pet?: string
+  /** That project's color, for the pet. Missing when it has none. */
+  petColor?: string
+  /** Its project's icon, where it has one to show. */
+  glyph?: string
+  /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
+  kind: 'question' | 'waiting'
+  /** The session's own line, such as "Asks to run a command". */
+  text: string
+  question?: NonNullable<Doing['question']>
+  /** When it began to wait. */
+  since?: number
+  /** The desktop app's id for the session, which opening it takes. */
+  appId?: string
+}
+
 /** What came of the last press of a row's open button. In memory only: never saved. */
 export type Opened = {
   /** The row's session. */
@@ -62,6 +90,10 @@ declare module 'claude-code' {
       rows: Shaped<Row[]>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>
+      /** The other sessions that wait on the person, for the card above the message box. */
+      asks: Shaped<Ask[]>
+      /** Whether the person has sent a message in this session. A new one shows no card before that. */
+      spoken: Shaped<boolean>
       /** What the person folded on this session's board, and whether every idle row shows. In memory only: never saved. */
       view: Shaped<{ folded: string[]; isAllIdle: boolean }>
     }

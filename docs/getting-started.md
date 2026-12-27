@@ -34,6 +34,6 @@ You need Peacock for Claude [installed](../README.md#install) and two projects.
 
    Each open session then saves one line about what it is doing, [on your computer only](privacy.md).
 
-To try it, ask Claude in the first project to ask you a question with three choices, then switch to the second. The board moves the first session to **Needs you** and shows the question.
+To try it, ask Claude in the first project to ask you a question with three choices, then switch to the second. The board moves the first session to **Needs you** and shows the question. A [nudge](nudges.md) above the message box says so too.
 
-Next, read about [the board](board.md), or [add a pet](backdrops-and-pets.md).
+Next, read about [the board](board.md) and [nudges](nudges.md), or [add a pet](backdrops-and-pets.md).

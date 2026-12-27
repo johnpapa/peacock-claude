@@ -34,6 +34,7 @@ Each part has its own page in the docs:
 | --- | --- |
 | **[Colors](docs/colors.md)** | A color and an icon for each project, remembered in every session |
 | **[The board](docs/board.md)** | Your open sessions in one list, with the ones that need you first |
+| **[Nudges](docs/nudges.md)** | A line above the message box when another session needs you |
 | **[Pets and backdrops](docs/backdrops-and-pets.md)** | A cat, dog, penguin chick, or red panda beside the message box, and a scene behind the chat |
 | **[Plain words](docs/commands.md#ask-in-plain-words)** | Say "make Peacock teal with a rocket icon" and Claude does it |
 
@@ -48,9 +49,9 @@ The desktop app shows everything. Other places show less:
 | Where you run Claude Code | What you get |
 | --- | --- |
 | Desktop app | Everything |
-| Terminal and VS Code | The band, the icon, and your color in headings. In the terminal, also the board. No backdrop or pet |
+| Terminal and VS Code | The band, the icon, and your color in headings. In the terminal, also the board and nudges. No backdrop or pet |
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
-| Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
+| Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
 ![Claude Code in the terminal with a purple Peacock for Claude color: the status title, a purple bar beside your message, the band with its purple outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
 
@@ -115,7 +116,7 @@ Or type `/peacock pick` to click a color, or `/peacock auto on` to color every p
 
 Every other command is on [one page](docs/commands.md), or type `/peacock help`.
 
-**Next: [Get started](docs/getting-started.md)** sets up two projects and the board in four steps.
+**Next: [Get started](docs/getting-started.md)** sets up two projects, the board, and nudges in four steps.
 
 ## Docs
 
@@ -123,7 +124,7 @@ Start with what you want to do:
 
 | To | Read |
 | --- | --- |
-| Go to the session that needs you | [The board](docs/board.md) |
+| Go to the session that needs you | [The board](docs/board.md) and [Nudges](docs/nudges.md) |
 | Change how it looks | [Colors and places](docs/colors.md), [Backdrops and pets](docs/backdrops-and-pets.md) |
 | Look up any command, all on one page | [Commands](docs/commands.md) |
 | Fix a problem | [Troubleshooting](docs/troubleshooting.md) |

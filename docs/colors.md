@@ -47,6 +47,7 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | `accent` | Links, slash commands, switches, and buttons | On |
 | `band` | The row above the message box: icon, project, status, time, and the color's hex value. A narrow window drops the hex value first | On |
 | `icon` | The project's icon, everywhere. Off, the project's name takes the color | On |
+| `nudges` | No color: a line above the message box [when another session needs you](nudges.md) | On, once the board's details are |
 | `outline` | A border around the band. Needs `band` on | Off |
 | `messages` | Your message bubbles. In the terminal, a bar beside them | Off |
 | `border` | A border around your message bubbles | Off |

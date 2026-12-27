@@ -18,6 +18,7 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
   - Claude's short description of a command or an agent
 
   It never holds the command itself, a file's folder or contents, or your messages. It is removed when the session ends or you turn details off.
+- **Nudges** save nothing of their own. They read the lines above.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
@@ -34,6 +35,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Session events.** When a session starts, changes state, or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices another copy saved. It brings those over. It reads only files whose names start with `peacock_`, and never changes them.
 - **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question, or asks for permission. Only with the board's details on, it saves one line made from that. It only watches: it never answers, changes, or blocks a call.
+- **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
 - **Session titles.** While the board is open, it shows each session's title and start time. It reads them from the small files Claude Code keeps in `~/.claude/sessions`. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
-- **Opening a session.** Only when you press a row on the board, it asks the desktop app to show that session. It uses the app's own tool for that. The app's id for the session comes from the same small files as its title.
+- **Opening a session.** Only when you press a row on the board or a nudge, it asks the desktop app to show that session. It uses the app's own tool for that. The app's id for the session comes from the same small files as its title.

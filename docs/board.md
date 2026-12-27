@@ -39,7 +39,7 @@ Press **Show details** on the board, or type `/peacock show details`. Each row t
 - Step 4 of 7: Fixing the login tests
 - Editing notes.md
 
-Details are off at first, because each session saves that line [on your computer](privacy.md). To turn them off and delete what was saved, type `/peacock hide details`.
+Details are off at first, because each session saves that line [on your computer](privacy.md). To turn them off and delete what was saved, type `/peacock hide details`. [Nudges](nudges.md) need details on.
 
 ## If a session or its details are missing
 
