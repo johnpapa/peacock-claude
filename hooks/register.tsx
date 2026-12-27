@@ -1343,12 +1343,18 @@ let drawn = ''
 // What the app says about the chat's part of the window, in columns: how wide it is, and the free room beside the
 // message box. It doesn't say how wide the window is or whether a side panel is open, so a pet is placed from these.
 const chat = { now: 0, room: 0 }
+// A side panel known to be open beside the chat, in columns across its body: one of a plugin's panes was drawn docked
+// there since the chat's width last changed. Opening or closing a panel changes that width, which forgets this, and a
+// pane still docked is drawn again and says so again. The app's own panels say nothing, and stay unknown.
+const dock: { columns?: number } = {}
+// A docked pane's frame and padding around its body, in points. Measured on a screenshot of the app.
+const DOCK_FRAME = 48
 // The pet the backdrop last drew, and where, so a spot that has since changed can be drawn again.
 const shown: { pet?: Pet; spot: string } = { spot: '' }
 // The room beside the message box stops about 16 points short of the box. Measured in the app at four widths.
 const ROOM_PAD = 16
 // How far a pet sits from the message box.
-const PET_GAP = 12
+const PET_GAP = 20
 
 // Where the pet goes in an ordinary session. The app frosts the chat, so the only clear place is the gap to the
 // right of the message box, which a side panel or a smaller window makes narrower. With room for it at full size,
@@ -1362,7 +1368,11 @@ function petSpot(scene: Pet): Spot {
   const pane = Math.round(chat.now * CHAT_COLUMN)
   const gap = Math.round(chat.room * CHAT_COLUMN) + ROOM_PAD
 
-  return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + PET_GAP, pane } : { isAway: true }
+  // Clear of the message box and of the shadow around it, and nearer the middle of the room when there is more of it.
+  const clear = Math.min(Math.max(Math.round((gap - PET_WIDTH[scene]) / 2), PET_GAP), PET_GAP * 2)
+  const panel = dock.columns === undefined ? {} : { panel: Math.round(dock.columns * CHAT_COLUMN) + DOCK_FRAME }
+
+  return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + clear, pane, ...panel } : { isAway: true }
 }
 
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
@@ -1910,6 +1920,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // A session that starts here has seen no nudge yet: each calls out when it first shows in it.
     called.clear()
+    delete dock.columns
     hidden.clear()
     sessionId = await $.session.id()
     activity = new Activity()
@@ -2325,6 +2336,7 @@ export const register: Register = on => {
     if (e.surface === 'desktop' && e.props.floatColumns > 0 && (e.props.floatColumns !== chat.now || e.props.maxColumns !== chat.room)) {
       chat.now = e.props.floatColumns
       chat.room = e.props.maxColumns
+      delete dock.columns
 
       // Only a pet has a place to change. A scene by itself, or none, is left as it is.
       if (shown.pet !== undefined) {
@@ -2357,6 +2369,20 @@ export const register: Register = on => {
         {e.props.maxColumns >= withName ? <Text color={icons || color === undefined ? color : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
       </Box>
     )
+  })
+
+  // A pane docked beside the chat is a side panel, which the pet's place has to know about. Any plugin's pane tells.
+  on('ui.render', { component: 'Pane' }, async ($, e, next) => {
+    const columns = e.props.bodyColumns
+
+    if (e.surface === 'desktop' && e.props.placement === 'dock' && typeof columns === 'number' && columns > 0 && columns !== dock.columns) {
+      dock.columns = columns
+      if (shown.pet !== undefined) {
+        void Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined)
+      }
+    }
+
+    return next(e)
   })
 
   // Every color as a button, so nobody types a name: the built-in ones, then the person's favorites.
