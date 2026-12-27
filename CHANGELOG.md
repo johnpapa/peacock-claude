@@ -47,7 +47,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
-- **Guides in [`docs/`](docs/README.md):** short pages for getting started, the board, colors and places, backdrops and pets, commands, troubleshooting and privacy. The README is about a fifth as long and links to them. Docs now follow Vercel's writing guidelines, kept in `.claude/skills/`. ([#165](https://github.com/johnpapa/peacock-claude/pull/165))
+- **Guides in [`docs/`](docs/README.md):** short pages for getting started, the board, nudges, colors and places, backdrops and pets, commands, troubleshooting and privacy. The README is about a fifth as long and links to them. Docs now follow Vercel's writing guidelines, kept in `.claude/skills/`. ([#165](https://github.com/johnpapa/peacock-claude/pull/165))
 - The pull request checklist asks for screenshots or a recording of any UI change, in the pull request itself. ([#133](https://github.com/johnpapa/peacock-claude/issues/133))
 - The README's install steps match the desktop app's current menus, and say that the terminal command, the shell command and the desktop app are three ways to do the same install, so you pick one. The Claude Code version you need, and how to update it, moved to its own Requirements section. ([#121](https://github.com/johnpapa/peacock-claude/issues/121))
 - Every pull request has a checklist of what has to be done before it merges: code, tests, CI, security, performance, accessibility, docs and a try in the desktop app. ([#125](https://github.com/johnpapa/peacock-claude/issues/125))

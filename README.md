@@ -22,7 +22,7 @@ Run a few Claude Code sessions at once and they all look the same. You flip betw
 
 Peacock for Claude gives each project its own color and icon. It says whether each session is working, idle, or waiting on you, and lists them all on one board with the ones that need you first.
 
-Peacock for VS Code does this for editor windows and has more than 4.5 million installs. Claude Code users have asked for it [in the sidebar](https://github.com/anthropics/claude-code/issues/96710), [on tabs](https://github.com/anthropics/claude-code/issues/90987), [in pop-out windows](https://github.com/anthropics/claude-code/issues/109302) and [across sessions](https://github.com/anthropics/claude-code/issues/66642).
+Peacock for VS Code does this for editor windows and has more than 4.5 million installs. Claude Code users have asked for it [in the sidebar](https://github.com/anthropics/claude-code/issues/96710), [on tabs](https://github.com/anthropics/claude-code/issues/90987), [in pop-out windows](https://github.com/anthropics/claude-code/issues/109302), and [across sessions](https://github.com/anthropics/claude-code/issues/66642).
 
 > **Peacock for Claude is not Peacock for VS Code.** Both are by John Papa, and neither needs the other: [Peacock for VS Code](https://marketplace.visualstudio.com/items?itemName=johnpapa.vscode-peacock) colors your editor windows, and this one colors your Claude sessions. This is an independent project, not affiliated with or endorsed by Anthropic.
 

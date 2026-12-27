@@ -10,7 +10,7 @@ Both take the project's color, and both show in the desktop app only. Each proje
 
 ![Mockup of the four pets at bold, each in its own color, on a light page above and a dark page below: a pink kitten, an orange Cavapoo puppy, a cyan penguin chick, and a purple red panda](screenshots/pets.png)
 
-Pick `cat`, `dog`, `penguin`, or `redpanda`. It sits beside the message box, or moves to the row above it when there is no room.
+Pick `cat`, `dog`, `penguin`, or `redpanda`. It sits large beside the message box, or small in the row above it when there is no room. A [nudge](nudges.md) shows a second, small one.
 
 A pet works without a color: it is cyan until you set one.
 
