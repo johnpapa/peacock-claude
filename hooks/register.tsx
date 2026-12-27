@@ -502,28 +502,51 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const fits = (words: string): boolean => room(words) + (isCalling ? PSST_ROOM : 0) <= columns
   const said = fits(count(false)) ? count(false) : fits(count(true)) || !isCalling ? count(true) : undefined
 
+  // One pet speaks for them all: the first session that has one, so it doesn't change when the call is over. The word
+  // comes out of the pet, and the count moves over for it. The count is said in fewer words where the window is too
+  // narrow for all of them, so it is never cut. In the narrowest, the word takes its place for those few seconds.
+  const words = [
+    stackPet,
+    isCalling ? psst(speaker ?? calling[0]!) : null,
+    said === undefined ? null : (
+      <Box flexShrink={1} minWidth={0}>
+        <Text bold wrap="truncate-end">{said}</Text>
+      </Box>
+    ),
+  ]
+
   return (
     <Box flexDirection="column" gap={0}>
       {/* The line that stands for them all: only how many, so long names can't crowd it, and one line at every width. For
           its first few seconds a pet says "psst!" on it. */}
-      <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs">
-        <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
-          {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
-        </Box>
-        {/* One pet speaks for them all: the first session that has one, so it doesn't change when the call is over. */}
-        {stackPet}
-        {/* The word comes out of the pet, and the count moves over for it. */}
-        {isCalling && psst(speaker ?? calling[0]!)}
-        {/* The count is said in fewer words where the window is too narrow for all of them, so it is never cut. In
-            the narrowest, the word takes its place for those few seconds. */}
-        {said !== undefined && (
-          <Box flexShrink={1} minWidth={0}>
-            <Text bold wrap="truncate-end">{said}</Text>
+      {isCard ? (
+        <Box gap={0} alignItems="flex-start">
+          {/* The whole line but its X is one button, so a press on the words opens the list too. In a column, so it is
+              as wide as the line, with its padding inside for the app's hover box. */}
+          <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+            <Button key="peacock-nudge-stack" plain label={isStackOpen ? 'Less' : 'More'} onPress={() => pressNudge($, '', 'stack')}>
+              <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
+                <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
+                  {Svg !== undefined ? <Svg source={foldArrow(isStackOpen)} width={12} height={12} alt="" /> : <Text dimColor>{isStackOpen ? '▼' : '▶\uFE0E'}</Text>}
+                </Box>
+                {words}
+              </Box>
+            </Button>
           </Box>
-        )}
-        <Box flexGrow={1} />
-        <Box flexShrink={0} alignItems="center" height={1}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
-      </Box>
+          <Box flexShrink={0} alignItems="center" paddingY="xs" paddingLeft="xs">
+            {mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}
+          </Box>
+        </Box>
+      ) : (
+        <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs">
+          <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
+            {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
+          </Box>
+          {words}
+          <Box flexGrow={1} />
+          <Box flexShrink={0} alignItems="center" height={1}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
+        </Box>
+      )}
       {isStackOpen && shown.map((ask, at) => card(ask, at))}
       {isStackOpen && left > 0 && (
         <Box paddingX={EDGE + ICON_ROOM + 1}>

@@ -3998,10 +3998,15 @@ const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof op
     const texts = await nudgeTexts(band)
     const boxes = await band.findAll({ type: 'Box' })
     const svgs = (await band.findAll({ type: 'Svg' })).map(node => ({ alt: String(node.props.alt), source: String(node.props.source), height: Number(node.props.height) }))
+    // What the top line's button holds: the words and pictures a press on it covers.
+    type Part = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
+    const inside = (node: unknown): string[] =>
+      typeof node === 'string' ? [node] : Array.isArray(node) ? node.flatMap(inside) : node === null || typeof node !== 'object' ? [] : [...((node as Part).type === 'Svg' && (node as Part).props?.alt ? [String((node as Part).props?.alt)] : []), ...inside((node as Part).children ?? [])]
+    const stack = inside(all.find(node => node.props.key === 'peacock-nudge-stack'))
     await band.unmount()
     const holder = boxes.find(node => (node as unknown as { children?: { props?: { key?: unknown } }[] }).children?.some(child => child?.props?.key === 'peacock-nudge-open-0'))
 
-    return { buttons, keys: buttons.map(button => button.key), texts, svgs, holder: holder?.props.flexDirection, ends: boxes.filter(node => node.props.justifyContent === 'flex-end' && node.props.flexGrow === 1).length, gives: boxes.filter(node => Number(node.props.flexShrink) > 1).length, wraps: boxes.filter(node => node.props.flexWrap === 'wrap').length, fills: boxes.filter(node => node.props.backgroundColor !== undefined && node.props.backgroundColor !== 'transparent').length, rooms: boxes.filter(node => node.props.minWidth === 2 && node.props.justifyContent === 'center').length }
+    return { stack, buttons, keys: buttons.map(button => button.key), texts, svgs, holder: holder?.props.flexDirection, ends: boxes.filter(node => node.props.justifyContent === 'flex-end' && node.props.flexGrow === 1).length, gives: boxes.filter(node => Number(node.props.flexShrink) > 1).length, wraps: boxes.filter(node => node.props.flexWrap === 'wrap').length, fills: boxes.filter(node => node.props.backgroundColor !== undefined && node.props.backgroundColor !== 'transparent').length, rooms: boxes.filter(node => node.props.minWidth === 2 && node.props.justifyContent === 'center').length }
   }
   const press = async (key: string) => {
     const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -4022,6 +4027,10 @@ test('several waiting sessions are one line that counts those that need you, and
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all'])
   expect(seen.texts).toContain('3 sessions need you')
   expect(seen.texts).not.toContain('shop')
+  // The words and the pet are inside the button, so a press on them opens the list, not only one on the small arrow.
+  // The X is its own button beside it.
+  expect(seen.stack).toEqual(['A small cat', '3 sessions need you'])
+  expect((await look('terminal')).stack).toEqual(['▶\uFE0E'])
   // Never the app's framed button, a fill of its own or a line that wraps: seen in the app, all three looked clunky.
   expect(seen.buttons.every(button => button.plain)).toBe(true)
   expect(seen.fills).toBe(0)
@@ -4198,6 +4207,8 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   for (let columns = 28; columns <= 60; columns++) {
     seen = await look('desktop', columns)
     expect(named(seen)).toEqual(['A small cat', 'psst!'])
+    // The word and the hop are inside the line's button, and still drawn.
+    expect(seen.stack.slice(0, 2)).toEqual(['A small cat', 'psst!'])
     expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).toContain('class="nb"')
     const said = seen.texts.find(text => text.includes('need you'))
     expect(said).toBe(columns >= 40 ? '4 sessions need you' : columns >= 32 ? '4 need you' : undefined)
