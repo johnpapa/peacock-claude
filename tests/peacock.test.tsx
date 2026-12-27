@@ -3590,7 +3590,7 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 }
 // Ends each wait the mod started.
 const waits: (() => void)[] = []
-const OPEN_HINT = 'Rows open on the right'
+const OPEN_HINT = 'Click a session to open it on the right'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
 test('a press anywhere on a board row opens that session beside this one, and says where in a few words', async ($, on) => {

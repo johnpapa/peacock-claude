@@ -2011,8 +2011,6 @@ export const register: Register = on => {
       )
     }
     const waiting = list.filter(row => rank(row) === 0)
-    // Said before a press, once, on the title's line, so it takes no line of its own.
-    const hint = canOpenRows && <Text dimColor>Rows open on the right</Text>
     // The last to finish is first, so what "Show more" holds back is the oldest. The board's own session always shows.
     const idle = list.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a))
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
@@ -2025,10 +2023,10 @@ export const register: Register = on => {
           {/* The button is at the top, so a long board can't hide it, with what it adds right below it. */}
           <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
             <Text bold>Sessions</Text>
-            {isAsking ? <Button key="board-details" label="Show details" onPress={() => pressDetails($)} /> : hint}
+            {isAsking && <Button key="board-details" label="Show details" onPress={() => pressDetails($)} />}
           </Box>
           {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
-          {isAsking && hint}
+          {canOpenRows && <Text dimColor>Click a session to open it on the right</Text>}
         </Box>
         {list.length === 0 && (
           <Box paddingX={EDGE}>
