@@ -176,6 +176,9 @@ const nameList = (names: string[]): string => {
 const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
 // The room each icon on the board has, in cells.
 const ICON_ROOM = 2
+// The arrow beside a group's title: down while it is open, right while it is folded.
+const foldArrow = (isOpen: boolean): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><path d="${isOpen ? 'M1.5 3.5 5 7l3.5-3.5' : 'M3.5 1.5 7 5 3.5 8.5'}" fill="none" stroke="#8a8a86" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 // What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
 const MARKS = ['◉', '◐', '◌']
 // The line from a row's icon down to what its session is doing, in pixels of the app: a text line is 20 tall, and the line
@@ -1828,14 +1831,15 @@ export const register: Register = on => {
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
         isHere ? (
           // In a narrow panel the name is cut, and the words stay whole.
-          <Box gap="xs">
+          <Box>
             <Box flexShrink={1} minWidth={0}>
               <Text {...style} color={named} wrap="truncate-end">
                 {row.name}
               </Text>
             </Box>
             <Box flexShrink={0}>
-              <Text>(this session)</Text>
+              {/* The app would drop a plain space here, and draws any gap wider than one. */}
+              <Text>{'\u00a0(this session)'}</Text>
             </Box>
           </Box>
         ) : (
@@ -1912,12 +1916,24 @@ export const register: Register = on => {
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
     // only a label can be drawn, it says the same.
     const isCard = await hasCards($)
-    const Pressable = ({ id, label, text, onPress }: { id: string; label: string; text: string; onPress: () => unknown }) => {
-      const words = <Text dimColor>{text}</Text>
+    // Under the pointer the words go from dim to full strength.
+    const Pressable = ({ id, label, text, isOpen, onPress }: { id: string; label: string; text: string; isOpen?: boolean; onPress: () => unknown }) => {
+      // In the app the arrow is a small picture: as a character it sits below the words. It says nothing the label doesn't.
+      const Svg = isCard && e.surface === 'desktop' && isOpen !== undefined ? $.ui.resolve(e).Svg : undefined
+      const words = isOpen === undefined || Svg !== undefined ? text : `${text} ${isOpen ? '⌄' : '›'}`
 
       return (
         <Button key={id} plain label={label} onPress={async () => void (await onPress())}>
-          {isCard ? <Box>{words}</Box> : words}
+          {isCard ? (
+            <Box key={`${id}-words`} gap="xs" alignItems="center">
+              <Text dimColor hover={{ dimColor: false }}>
+                {words}
+              </Text>
+              {Svg !== undefined && <Svg source={foldArrow(isOpen === true)} width={10} height={10} alt="" />}
+            </Box>
+          ) : (
+            <Text dimColor>{words}</Text>
+          )}
         </Button>
       )
     }
@@ -1930,12 +1946,16 @@ export const register: Register = on => {
 
       return members.length > 0 && (
         <Box flexDirection="column" gap="sm">
-          <Pressable
-            id={`board-group-${title}`}
-            label={`${head}, ${isOpen ? 'open' : 'folded'}`}
-            text={`${head} ${isOpen ? '⌄' : '›'}`}
-            onPress={() => update($, view, now => ({ ...now, folded: now.folded.includes(title) ? now.folded.filter(other => other !== title) : [...now.folded, title] }))}
-          />
+          {/* In a row of its own, so only the words can be pressed and not the whole width. */}
+          <Box>
+            <Pressable
+              id={`board-group-${title}`}
+              label={`${head}, ${isOpen ? 'open' : 'folded'}`}
+              text={head}
+              isOpen={isOpen}
+              onPress={() => update($, view, now => ({ ...now, folded: now.folded.includes(title) ? now.folded.filter(other => other !== title) : [...now.folded, title] }))}
+            />
+          </Box>
           {isOpen && shown.map(line)}
           {isOpen && (shown.length < members.length || isAllIdle && title === 'Idle' && members.length > IDLE_MAX + 1) && (
             <Box justifyContent="center">
