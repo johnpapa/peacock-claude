@@ -232,7 +232,7 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a slim bar in its color at the left of its row, and says **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
+`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a thin bar in its color at the left of its row, its name and title in bold, and the words **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
 
 Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
 
@@ -242,19 +242,17 @@ At the right of each row is how long the session has been working, idle or waiti
 
 #### What each session is doing
 
-Press **Show session activity** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. Each row then says what is happening in that session right now:
+Press **Show session activity** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. The row of each session that is working or waiting on you then says what is happening in it right now:
 
 | The session is | Its row says, for example |
 | --- | --- |
-| waiting for an answer | `Asks: Which database should the app use?`, then the possible answers |
+| waiting for an answer | `Asks: Which database should the app use?` |
 | waiting for your permission | `Asks to run a command: publish the package to npm` |
 | working through a list of steps | `Step 4 of 7: Fixing the login tests` |
 | working without a list | `Editing notes.md`, `Running a command: build the app` or `Thinking` |
 | waiting for its agents | `Waiting on 3 agents` |
-| idle after it stopped early | `You stopped it, with 2 of 5 steps done` |
-| idle after it finished | `Finished: edited notes.md and 2 more files`, or `Finished, ready for your next message` |
 
-A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. A note below the sessions says so while there is one. Steps show when Claude keeps a task list, which it doesn't do in every session. The possible answers are there to read: answer in the session itself.
+An idle session has nothing to add, so its row stays as it is. A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. A note below the sessions says so while there is one. Steps show when Claude keeps a task list, which it doesn't do in every session. A question's possible answers are not on the board, because they can be long: answer in the session itself.
 
 It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, in the same place, turns it off again and deletes what was saved.
 

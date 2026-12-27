@@ -140,6 +140,13 @@ const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'row
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
+// A session whose line is on its way: it can say what it is doing, and hasn't yet. An idle one has nothing to say.
+const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
+// The bar beside the board's own session, in cells: about three points in the app. A terminal can't draw less than one.
+const BAR_WIDTH = 0.35
+// The room each icon on the board has, in cells.
+const ICON_ROOM = 2
+
 // How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
@@ -1680,8 +1687,8 @@ export const register: Register = on => {
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const labels = await readLabels($)
     const line = (row: Row) => {
-      // The session the board is open in has a slim bar down its left edge, in its project's color, and says so in words for
-      // when the color can't be seen. With no color set, the bar is the app's own gray.
+      // The session the board is open in has a thin bar down its left edge, in its project's color, and its name and title in
+      // bold. It says so in words too, for when the color can't be seen. With no color set, the bar is the app's own gray.
       const isHere = row.id === sessionId
       // The status and its time have no color of their own.
       const said = statusLook(row)
@@ -1693,11 +1700,11 @@ export const register: Register = on => {
       return (
         <Box key={`board-${row.id}`} gap="sm" alignItems="stretch" paddingRight={1}>
           {/* As tall as the row. Every row keeps the space for it, so the icons and names line up. */}
-          <Box width={1} flexShrink={0} {...(isHere && { backgroundColor: row.isPlain ? 'inactive' : row.color })} />
+          <Box width={e.surface === 'terminal' ? 1 : BAR_WIDTH} flexShrink={0} {...(isHere && { backgroundColor: row.isPlain ? 'inactive' : row.color })} />
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be.
-              With icons hidden nothing stands here. */}
+              With icons hidden nothing stands here. Icons differ in width, so each has the same room and the names line up. */}
           {icons && (
-            <Box gap="sm" alignItems="flex-start" flexShrink={0}>
+            <Box gap="sm" alignItems="flex-start" justifyContent="center" flexShrink={0} minWidth={ICON_ROOM}>
               {!row.isPlain && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
               {isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
             </Box>
@@ -1731,33 +1738,26 @@ export const register: Register = on => {
                 )}
               </Box>
             </Box>
-            {/* What the session is about, then what it is doing now at full strength: side by side where both fit, and on two
-                lines in a narrow panel. A question is shown whole, because the person may answer from it. Anything else is
-                cut to one line, so a dozen rows still fit. */}
+            {/* What the session is about, then what it is doing or asking now at full strength: side by side where both fit, and
+                on two lines in a narrow panel. A question is shown whole, and its answers are left for the session itself.
+                Anything else is cut to one line, so a dozen rows still fit. An idle session has nothing to add. */}
             <Box columnGap="md" flexWrap="wrap">
               {label !== undefined && (
                 <Box flexShrink={1} minWidth={0}>
-                  <Text dimColor wrap="truncate-end">
+                  <Text {...(isHere ? { bold: true } : { dimColor: true })} wrap="truncate-end">
                     {label}
                   </Text>
                 </Box>
               )}
-              {row.doing !== undefined && (
+              {rank(row) < 2 && row.doing !== undefined && (
                 <Box flexShrink={1} minWidth={0}>
                   <Text {...(row.status !== 'waiting' && { wrap: 'truncate-end' as const })}>
                     {row.doing.text}
                   </Text>
                 </Box>
               )}
-              {isDetailed && row.doing === undefined && row.canTell && <Text dimColor>Shows within 15 seconds</Text>}
+              {isDetailed && isAwaited(row) && <Text dimColor>Shows within 15 seconds</Text>}
             </Box>
-            {row.doing?.question !== undefined && row.doing.question.options.length > 0 && (
-              <Text dimColor>
-                {row.doing.question.multi ? 'Possible answers, pick any: ' : 'Possible answers: '}
-                {row.doing.question.options.join(' · ')}
-              </Text>
-            )}
-            {row.doing?.question?.more !== undefined && <Text dimColor>{`Then ${row.doing.question.more} more question${row.doing.question.more === 1 ? '' : 's'}`}</Text>}
           </Box>
         </Box>
       )
@@ -1766,7 +1766,7 @@ export const register: Register = on => {
     // session runs an older version with nothing to show, and what the button saves, until it has been used once.
     const notes = [
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...(isDetailed && list.some(row => row.doing === undefined && !row.canTell) ? ['Nothing new on a row? Type /reload-plugins in that session.'] : []),
+      ...(isDetailed && list.some(row => rank(row) < 2 && row.doing === undefined && !row.canTell) ? ['Nothing new on a row? Type /reload-plugins in that session.'] : []),
       ...((await $.store.get('details')) === undefined && list.length > 0 ? ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.'] : []),
       'Sessions check in every 15 seconds.',
     ]
@@ -1781,16 +1781,10 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="md">
-        <Box flexDirection="column" gap={0}>
-          {/* The button stays here, on or off, so a press never moves it and a long board can't hide it. */}
-          <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
-            <Text bold>Sessions</Text>
-            {list.length > 0 && <Button key="board-details" label={isDetailed ? 'Hide session activity' : 'Show session activity'} onPress={() => setDetails($, !isDetailed)} />}
-          </Box>
-          {/* A line across. The app's letters are not all one width, so there it is longer than the panel and cut without a mark. */}
-          <Text dimColor wrap="clip">
-            {'─'.repeat(Math.max(1, e.props.bodyColumns) * (e.surface === 'terminal' ? 1 : 3))}
-          </Text>
+        {/* The button stays here, on or off, so a press never moves it and a long board can't hide it. */}
+        <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
+          <Text bold>Sessions</Text>
+          {list.length > 0 && <Button key="board-details" label={isDetailed ? 'Hide session activity' : 'Show session activity'} onPress={() => setDetails($, !isDetailed)} />}
         </Box>
         {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
         {group('Needs you', list.filter(row => rank(row) === 0))}
