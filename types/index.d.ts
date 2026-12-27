@@ -88,14 +88,17 @@ declare module 'claude-code' {
       status: Shaped<Status>
       opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
+      /** What the board shows of Claude Code's own list of sessions, as one string. In memory only: never saved. */
+      openList: Shaped<string>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>
       /** The other sessions that wait on the person, for the card above the message box. */
       asks: Shaped<Ask[]>
       /** Whether the person has sent a message in this session. A new one shows no card before that. */
       spoken: Shaped<boolean>
-      /** What the person folded on this session's board, and whether every idle row shows. In memory only: never saved. */
-      view: Shaped<{ folded: string[]; isAllIdle: boolean }>
+      /** What the person folded on this session's board, whether every idle row shows, and whether
+       *  the part for other apps is open. In memory only: never saved. */
+      view: Shaped<{ folded: string[]; isAllIdle: boolean; isElsewhereOpen: boolean }>
     }
   }
 }
