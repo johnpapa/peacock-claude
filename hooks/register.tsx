@@ -324,6 +324,8 @@ let openedNudge: string | undefined
 let isStackOpen = false
 // How many are listed once that line is opened. The rest are a count.
 const MAX_NUDGES = 5
+// How tall the line between the lines of one card is, in rows: about two pixels in the app.
+const DIVIDER_HEIGHT = 0.1
 
 // The one that is open among those on show, if any.
 const openNudge = (shown: readonly Ask[]): Ask | undefined => shown.find(ask => ask.key === openedNudge)
@@ -437,9 +439,14 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     return card(list[0]!, 0)
   }
 
+  // A thin line between the lines of the one card. The terminal has nothing thinner than a row, so there the lines touch.
+  const divider = (key: string) => (Svg !== undefined ? <Box key={key} height={DIVIDER_HEIGHT} flexShrink={0} backgroundColor="promptBorder" /> : null)
+
+  // Several are one card that grows: its first line says how many, and opened, each session is a line inside it. No
+  // line has an outline of its own, so it reads as one thing, and each session keeps its bar in its project's color.
   return (
-    <Box flexDirection="column" gap="sm">
-      {/* The one line that stands for them all: only how many, so long names can't crowd it. It has no project's color. */}
+    <Box flexDirection="column" backgroundColor="userMessageBackground">
+      {/* The line that stands for them all: only how many, so long names can't crowd it. It has no project's color. */}
       <Box flexDirection="row" gap={1} backgroundColor="userMessageBackground">
         <Box width={1} flexShrink={0} backgroundColor="promptBorder" />
         <Box gap="sm" alignItems="flex-start" flexWrap="wrap" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
@@ -454,8 +461,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           </Box>
         </Box>
       </Box>
-      {isStackOpen && shown.map(card)}
-      {isStackOpen && left > 0 && <Text dimColor>{left === 1 ? '1 more session is waiting. Hide a card to see it.' : `${left} more sessions are waiting. Hide a card to see the next.`}</Text>}
+      {isStackOpen && shown.flatMap((ask, at) => [divider(`peacock-nudge-line-${at}`), card(ask, at)])}
+      {isStackOpen && left > 0 && divider('peacock-nudge-line-rest')}
+      {isStackOpen && left > 0 && (
+        <Box paddingX={2}>
+          <Text dimColor>{left === 1 ? '1 more session is waiting. Hide a card to see it.' : `${left} more sessions are waiting. Hide a card to see the next.`}</Text>
+        </Box>
+      )}
     </Box>
   )
 }
