@@ -17,7 +17,7 @@ export type Look = {
   hasIcon?: true
 }
 
-/** What a session is doing now, saved only while the person has session activity on. */
+/** What a session is doing now, saved only while the person has the board's details on. */
 export type Doing = {
   /** The whole line, ready to draw, such as "Editing notes.md" or "Step 4 of 7: Fixing the tests". */
   text: string
@@ -92,6 +92,8 @@ declare module 'claude-code' {
       asks: Shaped<Ask[]>
       /** Whether the person has sent a message in this session. A new one shows no card before that. */
       spoken: Shaped<boolean>
+      /** What the person folded on this session's board, and whether every idle row shows. In memory only: never saved. */
+      view: Shaped<{ folded: string[]; isAllIdle: boolean }>
     }
   }
 }

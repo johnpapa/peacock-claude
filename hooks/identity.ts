@@ -97,6 +97,18 @@ export const statusText = (s: { status: string; waitingFor?: string }): string =
   return s.status === 'busy' ? 'working' : 'idle'
 }
 
+/** Whether a version such as "2.1.358" is this one or later. False for anything that isn't a version. */
+export const isVersionFrom = (version: string, first: string): boolean => {
+  const [have, want] = [version, first].map(text => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number))
+
+  if (have === undefined || want === undefined) {
+    return false
+  }
+  const at = have.findIndex((part, index) => part !== want[index])
+
+  return at === -1 || have[at]! > want[at]!
+}
+
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
@@ -202,7 +214,7 @@ export const PLACES = {
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   pet: 'a pet beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
   beside: 'a small marker beside the prompt: the project\'s icon in its color, and its name where there is room',
-  nudges: 'a card above the message box when another session needs you, with its project\'s pet: answer its question, open it or hide the card; quiet until session activity is on, which /peacock show nudges turns on',
+  nudges: 'a card above the message box when another session needs you, with its project\'s pet: answer its question, open it or hide the card; quiet until the board\'s details are on, which /peacock show nudges turns on',
 } as const
 
 export type Place = keyof typeof PLACES
