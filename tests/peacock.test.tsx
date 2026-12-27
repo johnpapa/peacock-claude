@@ -4395,3 +4395,29 @@ test('a press on a nudge\'s line opens that session, and its arrow, answer and X
   expect((await look()).buttons.filter(button => button.key.startsWith('peacock-nudge'))).toEqual([])
   expect(app.calls).toHaveLength(1)
 })
+
+test('the X on the top line hides every nudge at once, says the sessions still wait, and answers or opens nothing', async ($, on) => {
+  const { store, app } = await openable($, on, 2, 'waiting')
+  store.set('details', true)
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
+  await $.prompt.submit({ text: 'hello' } as never)
+  await tick()
+  const keys = async () => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const found = (await band.findAll({ type: 'Button' })).map(node => String(node.props.key)).filter(key => key.startsWith('peacock-nudge'))
+    await band.unmount()
+
+    return found
+  }
+  expect(await keys()).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all'])
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await band.press({ key: 'peacock-nudge-hide-all' })
+  await band.unmount()
+  expect(toasts.at(-1)).toBe('Hidden here. 2 sessions are still waiting for you.')
+  expect(await keys()).toEqual([])
+  // Nothing was answered or opened, and both sessions still wait.
+  expect(store.get('answer:s-2')).toBeUndefined()
+  expect(app.calls).toHaveLength(0)
+  expect((store.get('session:s-2') as { doing?: object }).doing).toBeDefined()
+})

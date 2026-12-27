@@ -276,7 +276,7 @@ A nudge is one line above the message box that tells you another session needs y
 
 That command turns the board's details on too and says so. `/peacock hide details` turns them off again and deletes what was saved. `/peacock hide nudges` turns the cards off, and they stay off.
 
-When a card first shows, its pet bobs twice and a small bubble says "psst!" for a few seconds. Then it rests. If you asked your computer for less motion, nothing moves.
+When a nudge first shows and it's the only one waiting, its pet bobs twice and a small bubble says "psst!" for a few seconds. Then it rests. If you asked your computer for less motion, nothing moves.
 
 | The other session | The card says | What you can do |
 | --- | --- | --- |
