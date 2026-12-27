@@ -2635,7 +2635,8 @@ export const register: Register = on => {
             {isAsking && <Button key="board-details" label="Show details" onPress={() => pressDetails($)} />}
           </Box>
           {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
-          {canOpenRows && <Text dimColor>Click a session to open it on the right</Text>}
+          {/* The rows of other apps don't open. While they show, the arrow tells which ones do. */}
+          {canOpenRows && <Text dimColor>{isElsewhereOpen && elsewhere.length > 0 ? 'Click a session with an → to open it on the right' : 'Click a session to open it on the right'}</Text>}
         </Box>
         {list.length === 0 && (
           <Box paddingX={EDGE}>

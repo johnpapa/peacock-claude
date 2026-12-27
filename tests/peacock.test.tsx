@@ -4406,6 +4406,24 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   await board.unmount()
 })
 
+test('a session in another app has no arrow and does not open, and its time stays in line with the rest', async ($, on) => {
+  const { files, draw } = await openable($, on, 2)
+  files['3.json'] = { ...files['3.json'], hostSessionId: undefined, entrypoint: 'cli', cwd: '/work/payments-api', status: 'waiting' }
+  // Folded, every row on show but this session's opens, so the line needs no more words.
+  expect((await draw()).texts).toContain(OPEN_HINT)
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await board.press({ key: 'board-elsewhere' })
+  const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+  expect(texts).toContain('Title s-3')
+  expect(texts).not.toContain(OPEN_HINT)
+  expect(texts).toContain('Click a session with an → to open it on the right')
+  expect((await board.findAll({ type: 'Button' })).map(node => node.key)).not.toContain('open-s-3')
+  expect(texts.filter(text => text === '→')).toHaveLength(1)
+  // The arrow's place is there on all three rows, also where it is empty.
+  expect((await board.findAll({ type: 'Box' })).filter(node => node.props.width === 2 && node.props.justifyContent === 'flex-end').map(node => node.text).sort()).toEqual(['', '', '→'])
+  await board.unmount()
+})
+
 test('a board row cannot be pressed when its session cannot be opened', async ($, on) => {
   const { files, app, draw } = await openable($, on, 3)
   // One in a terminal has no app id, and one of another shape is none.
