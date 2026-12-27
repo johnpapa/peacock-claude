@@ -3817,29 +3817,34 @@ test('hide icon leaves nothing where each icon was, gives the name the color, ke
   await band.unmount()
 })
 
-test('with icons hidden, a name is in the exact color where it can be read, and a shade of it where it cannot', async ($, on) => {
-  const store = engine(on)
-  await $.session.start(start)
-  await $.command.run(typed('hide icon'))
-  const pages = ['#f9f9f7', '#2a2a28']
-  for (const color of [...Object.values(COLORS), '#ffff00', '#ffffff', '#000000', '#000033', '#808080', '#fafafa']) {
-    store.set('session:s-2', { id: 's-2', name: 'other', root: '/work/other', color, glyph: '◆', status: 'idle', at: clock })
-    await $.command.run(typed(`color ${color}`))
-    await $.command.run(typed('board'))
-    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const names = [(await band.find({ type: 'Text', text: /^notes-web$/ }))?.props.color, (await board.find({ type: 'Text', text: /^other$/ }))?.props.color] as string[]
-    await band.unmount()
-    await board.unmount()
-    for (const name of names) {
-      expect(name, color).toMatch(/^#[0-9a-f]{6}$/i)
-      expect(pages.every(page => contrast(name, page) >= 2.7), `${color} drawn as ${name}`).toBe(true)
-      if (Object.values(COLORS).includes(color) || pages.every(page => contrast(color, page) >= 2.7)) {
-        expect(name).toBe(color)
+for (const [which, colors] of [
+  ['the built-in colors', Object.values(COLORS)],
+  ['colors that are hard to read', ['#ffff00', '#ffffff', '#000000', '#000033', '#808080', '#fafafa']],
+] as const) {
+  test(`with icons hidden, a name is in the exact color where it can be read, and a shade of it where it cannot: ${which}`, async ($, on) => {
+    const store = engine(on)
+    await $.session.start(start)
+    await $.command.run(typed('hide icon'))
+    const pages = ['#f9f9f7', '#2a2a28']
+    for (const color of colors) {
+      store.set('session:s-2', { id: 's-2', name: 'other', root: '/work/other', color, glyph: '◆', status: 'idle', at: clock })
+      await $.command.run(typed(`color ${color}`))
+      await $.command.run(typed('board'))
+      const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+      const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+      const names = [(await band.find({ type: 'Text', text: /^notes-web$/ }))?.props.color, (await board.find({ type: 'Text', text: /^other$/ }))?.props.color] as string[]
+      await band.unmount()
+      await board.unmount()
+      for (const name of names) {
+        expect(name, color).toMatch(/^#[0-9a-f]{6}$/i)
+        expect(pages.every(page => contrast(name, page) >= 2.7), `${color} drawn as ${name}`).toBe(true)
+        if (Object.values(COLORS).includes(color) || pages.every(page => contrast(color, page) >= 2.7)) {
+          expect(name).toBe(color)
+        }
       }
     }
-  }
-})
+  })
+}
 
 test('a list of places saved before icon was one keeps its icons until they are hidden, and a change reaches other sessions', async ($, on) => {
   const store = engine(on)
@@ -3879,20 +3884,35 @@ test('a list of places saved before icon was one keeps its icons until they are 
   }
 })
 
-test('every place works in the singular and the plural, and so do the commands named like one', async ($, on) => {
+// The other form of a place's name: the singular of a plural, or the plural of a singular.
+const otherForm = (place: string): string => (place.endsWith('s') ? place.slice(0, -1) : `${place}s`)
+
+// One test for each form, so none comes near the time a test may take.
+for (const [form, wordOf] of [
+  ['as it is listed', (place: string) => place],
+  ['in its other form', otherForm],
+  ['in its other form, in capitals', (place: string) => otherForm(place).toUpperCase()],
+] as const) {
+  test(`every place works ${form}`, async ($, on) => {
+    engine(on)
+    await $.session.start(start)
+    const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+    await run('blue')
+    await run('hide all')
+    for (const place of Object.keys(PLACES)) {
+      const word = wordOf(place)
+      expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
+      expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
+    }
+  })
+}
+
+test('both forms of a place can be mixed, and the commands named like one work in the singular and the plural', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
   await run('blue')
-  // Once: each place is off again before the next word, and this is the slowest test here.
   await run('hide all')
-  for (const place of Object.keys(PLACES)) {
-    const other = place.endsWith('s') ? place.slice(0, -1) : `${place}s`
-    for (const word of [place, other, other.toUpperCase()]) {
-      expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
-      expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
-    }
-  }
   // Both forms at once are one place, and beside a wrong word nothing changes.
   expect(await run('show icons icon message messages')).toContain('Turned on icon, messages.')
   const places = store.get('places')
