@@ -38,9 +38,7 @@ Each part has its own page in the docs:
 | **[Pets and backdrops](docs/backdrops-and-pets.md)** | A cat, dog, penguin chick, or red panda beside the message box, and a scene behind the chat |
 | **[Plain words](docs/commands.md#ask-in-plain-words)** | Say "make Peacock teal with a rocket icon" and Claude does it |
 
-<img src="docs/screenshots/board.png" alt="Drawing of the board in dark and light mode, with made-up projects. Needs you holds two sessions, one that asks a question and one that asks to run a command. Working and Idle hold two each, and In other apps holds three" width="560">
-
-*The board, in a drawing with made-up projects.*
+<img src="docs/screenshots/board.png" alt="The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal" width="560">
 
 ## Where it works
 
@@ -49,11 +47,14 @@ The desktop app shows everything. Other places show less:
 | Where you run Claude Code | What you get |
 | --- | --- |
 | Desktop app | Everything |
-| Terminal and VS Code | The band, the icon, and your color in headings. In the terminal, also the board and nudges. No backdrop or pet |
+| Terminal | Every command, the band and its outline, a bar beside your messages, the icon and name beside the prompt, the board, and nudges |
+| VS Code extension | Every command, the band and its outline, the board, and nudges |
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 | Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
-![Claude Code in the terminal with a purple Peacock for Claude color: the status title, a purple bar beside your message, the band with its purple outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
+These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, message borders, and the page.
+
+![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, the band with its green outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
 
 See also [what it can't do](docs/troubleshooting.md#what-it-cant-do).
 

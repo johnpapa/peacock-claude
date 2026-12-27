@@ -8,6 +8,10 @@ A nudge is a line above the message box that says another session needs you, so 
 
 This also turns on [the board's details](board.md#see-what-each-session-is-doing), which nudges are made from. If those are already on, so are nudges, unless you turned them off.
 
+![A nudge above the message box, in a project with a red panda. It says a session in ai-ready asks which snack you want. A small red panda sits beside the words, and the large one beside the message box. In dark mode the small one says psst!, and in light mode it is quiet](screenshots/nudge.png)
+
+*Dark shows the first few seconds, with "psst!". Light shows the nudge after that.*
+
 ## What a nudge says
 
 | The other session | The nudge says, for example |
@@ -19,7 +23,7 @@ Only sessions that wait on you nudge. One that has finished its reply doesn't.
 
 When several wait, they share one line, such as **2 sessions need you**. Click it to open the list, and again to close it.
 
-If the project you're in has a [pet](backdrops-and-pets.md#pets), a second, small one sits beside the words. When a session starts to wait, it jumps and says "psst!" for a few seconds. With no pet, the line is quiet.
+If the project you're in has a [pet](backdrops-and-pets.md#pets), a second, small one sits beside the words. When a session starts to wait, it jumps and says "psst!" for a few seconds. With no pet, the line is quiet. In the terminal you see the word without the animal.
 
 ## Open or hide a nudge
 

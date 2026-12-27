@@ -32,9 +32,9 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![pink](swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 
-![Mockup of the Peacock for Claude color list in the side panel: the eleven built-in colors, with cyan ticked](screenshots/dark-pick.png)
+![The Peacock for Claude color list in the side panel, in dark and light mode: the eleven built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
 
-*The list `/peacock pick` opens, in a mockup in dark mode.*
+*The list `/peacock pick` opens, with your favorites below the built-in colors.*
 
 `amber` still gives you brown. `scarlet` is gone, but a project that used it keeps its color.
 
@@ -57,13 +57,15 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | `beside` | The icon and project name beside the message box | Off |
 | `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) | Off |
 
+The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `outline`, `messages`, and `beside`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `outline`.
+
 To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
 
-Here is a session with every place on except `page`:
+Here is a session with every place on except `page`, with a [nudge](nudges.md) from another session:
 
 | Dark | Light |
 | --- | --- |
-| ![A Claude session in dark mode with a cyan Peacock for Claude color](screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](screenshots/light-hyrox-predictor.png) |
+| ![A Claude session in dark mode in purple: the message, the Read row, the Plan heading, the outlined band, and the name beside the message box. Fireflies drift at the sides, a red panda sleeps beside the message box, and a nudge above the band says psst!](screenshots/dark-node-hello.png) | ![The same session in light mode, with the nudge after its psst! is gone](screenshots/light-node-hello.png) |
 
 ## Why a word can look different from your color
 
