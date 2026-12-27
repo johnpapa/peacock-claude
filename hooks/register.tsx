@@ -200,14 +200,14 @@ const hook = (rowsAbove: number): { source: string; height: number } => {
   }
 }
 
-// How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
-// they read as another project's. One that needs you is at full strength, and the rest are quiet.
-const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
-
 // How the band's name gives way in a narrow window: so much sooner than the status that the status isn't cut at all until
 // the name is down to this many columns. 10,000 is the most Claude Code takes.
 const NAME_FIRST = 10_000
 const NAME_KEEPS = 6
+
+// How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
+// they read as another project's. One that needs you is at full strength, and the rest are quiet.
+const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
 
