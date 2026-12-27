@@ -32,8 +32,6 @@ export type Doing = {
     multi?: true
     /** How many more questions the same dialog asks after this one. */
     more?: number
-    /** Set while the session that asks is listening for an answer from another session. */
-    canAnswer?: true
   }
 }
 
@@ -56,6 +54,8 @@ export type Ask = {
   color?: string
   /** Its project's pet, where it has one and pets are on. */
   pet?: string
+  /** Its project's icon, where it has one to show. */
+  glyph?: string
   /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
   kind: 'question' | 'waiting' | 'finished'
   /** The session's own line, such as "Asks to run a command". */
