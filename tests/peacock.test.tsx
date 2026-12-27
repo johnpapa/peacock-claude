@@ -53,7 +53,27 @@ const tools: { name: string; description: string }[] = []
 let refusesTools = false
 
 // Each hook here stands for the engine beneath the mod.
+type TestEngine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
+
+// Whether the Claude Code that runs the tests draws a button that holds a Box. An older one, such as 2.1.333, refuses it
+// whatever version a test claims, so a test of such a button has nothing to look at there and ends early. A test's hooks
+// come before its first call, so this adds its hook now and gives back what to ask later.
+const cardProbe = (on: TestOn) => {
+  on('ui.render', { component: 'Pane', requestId: 'can-card' }, ($$, e) => {
+    const { Box, Button, Text } = $$.ui.resolve(e)
+
+    return <Button key="card" onPress={() => undefined}><Box><Text>card</Text></Box></Button>
+  })
+
+  return async ($: TestEngine): Promise<boolean> => {
+    const probe = await $.ui.mount({ ...PANE, requestId: 'can-card', surface: 'desktop' })
+    const isDrawn = (await probe.find({ type: 'Text', text: 'card' })) !== undefined
+    await probe.unmount()
+
+    return isDrawn
+  }
+}
 
 const typed = (args: string) =>
   ({ command: 'peacock', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
@@ -1801,16 +1821,7 @@ test('a title of a group is a card only where Claude Code can draw one', async (
 test('where Claude Code can draw a card, a group title has room around it and an arrow level with it', async ($, on) => {
   engine(on)
   on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
-  // An older Claude Code, such as 2.1.333, refuses any button that holds a Box, so there is nothing to test there.
-  on('ui.render', { component: 'Pane', requestId: 'can-card' }, ($$, e) => {
-    const { Box, Button, Text } = $$.ui.resolve(e)
-
-    return <Button key="card" onPress={() => undefined}><Box><Text>card</Text></Box></Button>
-  })
-  const probe = await $.ui.mount({ ...PANE, requestId: 'can-card', surface: 'desktop' })
-  const canCard = (await probe.find({ type: 'Text', text: 'card' })) !== undefined
-  await probe.unmount()
-  if (!canCard) {
+  if (!(await cardProbe(on)($))) {
     return
   }
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -2587,6 +2598,9 @@ test('several waiting sessions are one line that opens into a line each, one que
 test('where the app can draw a button that holds a Box, a nudge\'s arrows are small pictures and its X has real room', async ($, on) => {
   const store = engine(on)
   on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  if (!(await cardProbe(on)($))) {
+    return
+  }
   await $.session.start(start)
   await $.command.run(typed('green'))
   await $.command.run(typed('show nudges'))
@@ -4309,7 +4323,7 @@ test('with icons hidden, a project with only an icon looks like one with nothing
 })
 
 // A board with this session and others, their session files, and the desktop app's own tool for opening one.
-const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], on: TestOn, count = 1, status = 'idle') => {
+const openable = async ($: TestEngine, on: TestOn, count = 1, status = 'idle') => {
   const store = engine(on)
   const ids = [...Array(count).keys()].map(n => `s-${n + 2}`)
   for (const id of ids) store.set(`session:${id}`, { id, name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status, at: 999_000 })
@@ -4340,6 +4354,10 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 
     return app.answer() as never
   })
+  // Undefined where a row can't be drawn as a button.
+  if (!(await cardProbe(on)($))) {
+    return undefined
+  }
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('board'))
   const draw = async (surface: 'desktop' | 'terminal' = 'desktop') => {
@@ -4364,7 +4382,11 @@ const OPEN_HINT = 'Click a session to open it on the right'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
 test('a press anywhere on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
-  const { store, app, draw, press } = await openable($, on)
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, app, draw, press } = opened
   const before = await draw()
   expect(before.buttons).toEqual(['open-s-2'])
   // Said before the press too, once and above the rows.
@@ -4407,7 +4429,11 @@ test('a press anywhere on a board row opens that session beside this one, and sa
 })
 
 test('a session in another app has no arrow and does not open, and its time stays in line with the rest', async ($, on) => {
-  const { files, draw } = await openable($, on, 2)
+  const opened = await openable($, on, 2)
+  if (opened === undefined) {
+    return
+  }
+  const { files, draw } = opened
   files['3.json'] = { ...files['3.json'], hostSessionId: undefined, entrypoint: 'cli', cwd: '/work/payments-api', status: 'waiting' }
   // Folded, every row on show but this session's opens, so the line needs no more words.
   expect((await draw()).texts).toContain(OPEN_HINT)
@@ -4425,7 +4451,11 @@ test('a session in another app has no arrow and does not open, and its time stay
 })
 
 test('a board row cannot be pressed when its session cannot be opened', async ($, on) => {
-  const { files, app, draw } = await openable($, on, 3)
+  const opened = await openable($, on, 3)
+  if (opened === undefined) {
+    return
+  }
+  const { files, app, draw } = opened
   // One in a terminal has no app id, and one of another shape is none.
   delete files['3.json']?.hostSessionId
   files['4.json'] = { ...files['4.json'], hostSessionId: 'local_../../x' }
@@ -4449,7 +4479,11 @@ test('a board row cannot be pressed when its session cannot be opened', async ($
 
 test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {
   // Waiting, so the thin line from its icon is inside the card too.
-  const { files, app, draw, press } = await openable($, on, 1, 'waiting')
+  const opened = await openable($, on, 1, 'waiting')
+  if (opened === undefined) {
+    return
+  }
+  const { files, app, draw, press } = opened
   delete files['2.json']?.name
   const before = await draw()
   expect(before.texts).toContain('?\u00a0Needs input')
@@ -4469,7 +4503,11 @@ test('a row with only its project\'s name opens too, and says so in that line', 
 })
 
 test('when the app does not open the session, the row says so without the long id', async ($, on) => {
-  const { app, draw, press } = await openable($, on)
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { app, draw, press } = opened
   for (const [answer, shown] of [
     [() => ({ deny: 'The user said no to local_s-2.' }), "It didn't open. The user said no to the session."],
     [() => said('This session is not on screen.', { isError: true }), "It didn't open. This session is not on screen."],
@@ -4494,7 +4532,11 @@ test('when the app does not open the session, the row says so without the long i
 })
 
 test('while the app waits on one session, a second press on it does nothing and another row still opens', async ($, on) => {
-  const { app } = await openable($, on, 2)
+  const opened = await openable($, on, 2)
+  if (opened === undefined) {
+    return
+  }
+  const { app } = opened
   let answerFirst: (answer: unknown) => void = () => undefined
   app.answer = () => new Promise(resolve => { answerFirst = resolve })
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
