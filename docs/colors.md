@@ -32,9 +32,9 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![pink](swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 
-![Mockup of the Peacock for Claude color list in the side panel: the eleven built-in colors, with cyan ticked](screenshots/dark-pick.png)
+![The Peacock for Claude color list in the side panel, in dark and light mode: the eleven built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
 
-*The list `/peacock pick` opens, in a mockup in dark mode.*
+*The list `/peacock pick` opens, with your favorites below the built-in colors.*
 
 `amber` still gives you brown. `scarlet` is gone, but a project that used it keeps its color.
 
