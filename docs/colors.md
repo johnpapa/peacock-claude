@@ -1,0 +1,70 @@
+# Colors and places
+
+Each project has one color. You choose the color for the project, and the parts of the app that show it.
+
+## Choose a color
+
+Type a name or a six-digit hex color, or click one in a list:
+
+| To | Type |
+| --- | --- |
+| Use a built-in color | `/peacock teal` |
+| Use your own | `/peacock #b5179e` |
+| Click one | `/peacock pick` |
+| Get a random one | `/peacock surprise` |
+| Color every project without asking | `/peacock auto on` |
+| Change the icon | `/peacock icon ★` |
+| Save this color to use in other projects | `/peacock favorite save work`, then `/peacock favorite work` |
+
+These are built in, and each one shows clearly in light and dark mode:
+
+| | Color | Type | Value |
+| --- | --- | --- | --- |
+| ![red](swatches/red.svg) | Red | `/peacock red` | `#d02a38` |
+| ![orange](swatches/orange.svg) | Orange | `/peacock orange` | `#e8620c` |
+| ![brown](swatches/brown.svg) | Brown | `/peacock brown` | `#a0622d` |
+| ![green](swatches/green.svg) | Green | `/peacock green` | `#1f8a4c` |
+| ![teal](swatches/teal.svg) | Teal | `/peacock teal` | `#0a7c74` |
+| ![cyan](swatches/cyan.svg) | Cyan | `/peacock cyan` | `#0097b2` |
+| ![blue](swatches/blue.svg) | Blue | `/peacock blue` | `#2f6fd0` |
+| ![indigo](swatches/indigo.svg) | Indigo | `/peacock indigo` | `#6257e0` |
+| ![purple](swatches/purple.svg) | Purple | `/peacock purple` | `#9a45cf` |
+| ![pink](swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
+| ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
+
+![Mockup of the Peacock for Claude color list in the side panel: the eleven built-in colors, with cyan ticked](screenshots/dark-pick.png)
+
+*The list `/peacock pick` opens, in a mockup in dark mode.*
+
+`amber` still gives you brown. `scarlet` is gone, but a project that used it keeps its color.
+
+## Choose where it shows
+
+A place is a part of the app that can take the color. Turn one on with `/peacock show <place>` and off with `/peacock hide <place>`. Your choice covers every project.
+
+| Place | What it changes | At first |
+| --- | --- | --- |
+| `accent` | Links, slash commands, switches, and buttons | On |
+| `band` | The row above the message box: icon, project, status, time, and the color's hex value. A narrow window drops the hex value first | On |
+| `icon` | The project's icon, everywhere. Off, the project's name takes the color | On |
+| `nudges` | No color: a line above the message box [when another session needs you](nudges.md) | On, once the board's details are |
+| `outline` | A border around the band. Needs `band` on | Off |
+| `messages` | Your message bubbles. In the terminal, a bar beside them | Off |
+| `border` | A border around your message bubbles | Off |
+| `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop | Off |
+| `headings` | Headings in Claude's replies | Off |
+| `tools` | The rows for tool calls, such as reading a file | Off |
+| `beside` | The icon and project name beside the message box | Off |
+| `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) | Off |
+
+To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
+
+Here is a session with every place on except `page`:
+
+| Dark | Light |
+| --- | --- |
+| ![A Claude session in dark mode with a cyan Peacock for Claude color](screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](screenshots/light-hyrox-predictor.png) |
+
+## Why a word can look different from your color
+
+Some colors are too pale or too dark to read as words, such as yellow on a white page. Peacock for Claude makes those words darker or lighter. The icon, switches, and buttons always use your exact color. Light and dark mode are handled apart.

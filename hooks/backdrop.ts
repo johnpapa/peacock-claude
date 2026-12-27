@@ -474,42 +474,54 @@ export function petSvg(pet: Pet, strength: Strength, color: string): string {
   return alone.replace('>', `><style>${css}</style>`)
 }
 
-// When a nudge calls out: quiet at first, so the eye has settled, then the pet hops and the word pops in.
+// When a nudge calls out: quiet at first, so the eye has settled, then the pet hops and the word pops out of it.
 export const CALL_WAIT_S = 2
-// How long the word stays once it is in.
+// How long the word stays once it is out.
 export const CALL_STAY_S = 4.5
 
-// A nudge's pet. As it calls out it waits, then hops twice, softly, and rests. The movement is the drawing's own, so it
-// plays once where it is drawn, and not at all where the viewer asked for less motion. The pet has room above it to rise
-// into, and rests in the same place, so it doesn't jump when the call is over.
+// A nudge's pet, turned to face the words at its right, in a place 22 points wide and 26 tall (5 units a point). At
+// rest it is as large as it can be up to 20 points wide and 15 tall, with its feet where the words' baseline is, 21
+// points down, so it stands in line with them. The room above its head is all it has to jump into, since the line
+// must not grow: it crouches, rises as high as that room allows with a stretch and a tip of the head, and lands with
+// a squash, three times. The mod draws it this way only when the call begins. The movement is the drawing's own, so
+// it plays where it is drawn, and not at all where the viewer asked for less motion.
+export const NUDGE_PET = { width: 22, height: 26 } as const
 export function petNudgeSvg(pet: Pet, strength: Strength, color: string, isCalling: boolean): string {
   const small = petSvg(pet, strength, color)
+  const [, , wide = 1, tall = 1] = (/viewBox="([^"]*)"/.exec(small)?.[1] ?? '').split(/\s+/).map(Number)
+  const scale = Math.min(100 / wide, 75 / tall)
+  const width = Math.round(wide * scale)
+  const height = Math.round(tall * scale)
+  // All the room above the head. The pet is its own shape at the top, so none of that room goes to the stretch or
+  // the tip of the head: it stretches on the way up and tips on the way down, lower, where there is room for both.
+  const lift = Math.max(8, 105 - height - 1)
   const css =
-    `.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.7s ease-in-out ${CALL_WAIT_S}s 2}` +
-    '@keyframes nb{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-11px) rotate(-5deg)}}' +
+    '.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.66s ease-in-out 3}' +
+    `@keyframes nb{0%,100%{transform:translateY(0) scale(1,1) rotate(0deg)}14%{transform:translateY(0) scale(1.08,0.8) rotate(0deg)}32%{transform:translateY(-${Math.round(lift * 0.55)}px) scale(0.94,1.08) rotate(0deg)}48%{transform:translateY(-${lift}px) scale(1,1) rotate(3deg)}66%{transform:translateY(-${Math.round(lift * 0.55)}px) scale(1,1) rotate(8deg)}86%{transform:translateY(0) scale(1.08,0.86) rotate(0deg)}}` +
     '@media (prefers-reduced-motion: reduce){.nb{animation:none}}'
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${isCalling ? `<style>${css}</style>` : ''}<g${isCalling ? ' class="nb"' : ''}>${small.replace('<svg ', '<svg x="0" y="12" width="100" height="88" ')}</g></svg>`
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 130">${isCalling ? `<style>${css}</style>` : ''}<g${isCalling ? ' class="nb"' : ''}>` +
+    `<g transform="translate(110 0) scale(-1 1)">${small.replace('<svg ', `<svg x="${(110 - width) / 2}" y="${105 - height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMax meet" `)}</g></g></svg>`
+  )
 }
 
 /** How wide the word a nudge's pet says is drawn, in points, at 20 high. */
 export const PSST_WIDTH = 46
 
-// "psst!" in a small speech bubble, at the size of the words beside it. Nothing at first; then it pops in, swells twice
-// like a soft tap on the shoulder, stays, and fades. Where the viewer asked for less motion it only appears and goes.
+// "psst!" in a small speech bubble with its tail toward the pet at its left, at the size of the words beside it. It
+// pops out from the pet's side just after the hop begins, and swells once more, like a soft tap on the shoulder. It is
+// drawn short of its picture's right edge, so its largest size fits. It is there when the movement is over, and where the viewer asked for less motion it is simply there.
 export function psstSvg(color: string): string {
-  const end = CALL_WAIT_S + CALL_STAY_S
   const css =
-    `.pw{opacity:0;animation:pw ${end}s linear forwards}` +
-    `.pp{transform-box:fill-box;transform-origin:0% 60%;animation:pp 1.5s ease-out ${CALL_WAIT_S}s 1 backwards}` +
-    `@keyframes pw{0%,${((100 * CALL_WAIT_S) / end).toFixed(1)}%{opacity:0}${((100 * (CALL_WAIT_S + 0.2)) / end).toFixed(1)}%,92%{opacity:1}100%{opacity:0}}` +
-    '@keyframes pp{0%{transform:scale(0.4)}18%{transform:scale(1.14)}32%{transform:scale(1)}55%{transform:scale(1.08)}75%,100%{transform:scale(1)}}' +
+    '.pp{transform-box:fill-box;transform-origin:0% 60%;animation:pp 1.4s ease-out 0.2s 1 backwards}' +
+    '@keyframes pp{0%{transform:scale(0);opacity:0}18%{transform:scale(1.12);opacity:1}32%{transform:scale(1)}55%{transform:scale(1.06)}75%,100%{transform:scale(1)}}' +
     '@media (prefers-reduced-motion: reduce){.pp{animation:none}}'
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PSST_WIDTH} 20"><style>${css}</style><g class="pw"><g class="pp">` +
-    `<path d="M1 12l5-3v6z" fill="${color}"/><rect x="5" y="1.75" width="${PSST_WIDTH - 6}" height="16.5" rx="8.25" fill="${color}"/>` +
-    `<text x="${5 + (PSST_WIDTH - 6) / 2}" y="14.2" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif" font-size="12.5" font-weight="700" fill="#fff">psst!</text>` +
-    '</g></g></svg>'
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PSST_WIDTH} 20"><style>${css}</style><g class="pp">` +
+    `<path d="M0 12l6-3.5v7z" fill="${color}"/><rect x="5" y="1.75" width="${PSST_WIDTH - 10}" height="16.5" rx="8.25" fill="${color}"/>` +
+    `<text x="${5 + (PSST_WIDTH - 10) / 2}" y="14.2" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif" font-size="12.5" font-weight="700" fill="#fff">psst!</text>` +
+    '</g></svg>'
   )
 }

@@ -1,0 +1,40 @@
+# Backdrops and pets
+
+Both take the project's color, and both show in the desktop app only. Each project has its own.
+
+## Pets
+
+```text
+/peacock pet penguin
+```
+
+![Mockup of the four pets at bold, each in its own color, on a light page above and a dark page below: a pink kitten, an orange Cavapoo puppy, a cyan penguin chick, and a purple red panda](screenshots/pets.png)
+
+Pick `cat`, `dog`, `penguin`, or `redpanda`. It sits beside the message box, or moves to the row above it when there is no room.
+
+A pet works without a color: it is cyan until you set one.
+
+## Backdrops
+
+```text
+/peacock backdrop bubbles
+```
+
+Pick `bubbles`, `firefly`, or `snowflakes`. They move slowly, or stand still if your computer is set to reduce motion. The project needs a color first. A backdrop shows best with open space beside the conversation, so widen the window or close the sidebar if you can't see it.
+
+![Mockups of the Claude desktop app with two of the backdrops, and the cat and the dog, in teal at bold, light mode on the left and dark mode on the right](screenshots/backdrop-scenes.png)
+
+![Mockups of the Claude desktop app with the snowflakes backdrop in teal at bold: light mode on the left, dark mode on the right](screenshots/backdrop-snowflakes.png)
+
+## Make one softer or bolder, or hide it
+
+Pets and backdrops have separate strengths:
+
+| To | Type |
+| --- | --- |
+| Change a pet's strength | `/peacock pet strength soft` |
+| Change a backdrop's strength | `/peacock backdrop strength bold` |
+| Hide the pet in every project | `/peacock hide pet` |
+| Hide the backdrop in every project | `/peacock hide backdrop` |
+
+Strengths are `soft`, `medium`, and `bold`. Pets start at bold and backdrops at soft.
