@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.7.0, 2026-12-27
+
 ### Added
 
 - **Every open session, on the board:** it now lists each Claude Code session open on this computer, also those that don't run Peacock for Claude, and says so below them. Those in another app than the one you're in, such as a terminal or VS Code, are in one part at the bottom, **In other apps**. It starts folded, with a count, and says when one of them needs you. Opened, each row says where to find that session. Sessions and threads in the cloud aren't listed. ([#162](https://github.com/johnpapa/peacock-claude/issues/162))
