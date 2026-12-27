@@ -347,10 +347,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
       )}
     </Button>
   )
-  const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
-  // What the session needs, in the board's words where it has them.
+  // What the session needs, in the board's own words: "Asks: Which database?" and "Asks to run a command: …".
   const needs = (ask: Ask): string =>
-    ask.kind === 'question' ? ask.text : isPermission(ask) ? `Needs your permission ${ask.text.slice('Asks '.length)}` : ask.kind === 'finished' ? 'Ready for your reply' : ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
+    ask.kind === 'finished' ? 'Ready for your reply' : ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
   const isStack = list.length > 1
   // How many cells a line has. Where the app doesn't say, it is taken to be wide.
   const columns = typeof bodyColumns === 'number' && bodyColumns > 0 ? bodyColumns : Infinity

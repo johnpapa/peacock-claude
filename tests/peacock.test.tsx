@@ -2306,7 +2306,7 @@ test('a nudge says what a session waits for, and never has a button that answers
   }
   // Permission is asked for there, never given from here: nothing but Hide.
   let seen = await card({ text: 'Asks to run a command: install the test packages' })
-  expect(seen.texts).toContain('Needs your permission to run a command: install the test packages')
+  expect(seen.texts).toContain('Asks to run a command: install the test packages')
   expect(seen.buttons).toEqual(['Hide'])
   seen = await card({ text: 'Waiting for your answer' })
   expect(seen.texts).toContain('Waiting on you')
@@ -4036,7 +4036,7 @@ test('several waiting sessions are one line that counts those that need you and 
   expect(seen.buttons.map(button => button.label)).toEqual(['Less', 'Hide all', 'Open Title s-3, shop', 'Hide', 'Open Title s-2, web', 'Hide', 'Open Title s-4, api', 'Hide'])
   expect(seen.buttons.every(button => button.plain)).toBe(true)
   const from = seen.texts.indexOf('Title s-3')
-  expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '→', '1m', 'Needs your permission to edit cart.ts', '\u00a0·\u00a0shop'])
+  expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '→', '1m', 'Asks to edit cart.ts', '\u00a0·\u00a0shop'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts).toContain('Ready for your reply')
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual(['◆', '○', '🧪'])
@@ -4049,9 +4049,10 @@ test('several waiting sessions are one line that counts those that need you and 
   expect(seen.gives).toBe(3)
   // The dot goes with the name, so none is left alone when the name is cut. In a window too narrow for more than a
   // letter or two of it, the name is left out, and what the session needs keeps the line.
+  // Here the two short lines keep their names, and the long question's name (web) is left out.
   const narrow = await look('desktop', 37)
-  expect(narrow.texts).toContain('Needs your permission to edit cart.ts')
-  expect(narrow.texts.filter(text => text.includes('·') && !text.includes('ready'))).toEqual(['\u00a0·\u00a0api'])
+  expect(narrow.texts).toContain('Asks to edit cart.ts')
+  expect(narrow.texts.filter(text => text.includes('·') && !text.includes('ready'))).toEqual(['\u00a0·\u00a0shop', '\u00a0·\u00a0api'])
   expect(narrow.texts).not.toContain('\u00a0·\u00a0')
   // The pointer line of the board leads down to what each needs.
   expect(seen.svgs.filter(svg => svg.source.includes('q0 6 6 6'))).toHaveLength(3)

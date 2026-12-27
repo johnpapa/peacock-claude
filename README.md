@@ -281,7 +281,7 @@ One waiting session is two lines, laid out like a row of the board: its icon, it
 | The other session | The nudge says |
 | --- | --- |
 | asks a question | `Asks: Which database should the app use?` |
-| waits for permission | `Needs your permission to run a command: npm install` |
+| waits for permission | `Asks to run a command: npm install` |
 | finished and waits for your reply | `Ready for your reply`, for half an hour |
 
 In the desktop app, the small arrow after the title says the row can be pressed: press the nudge to show that session in a pane on the right, and answer there, where you can see what led to it. The **✕** at its right hides the nudge here; the session keeps waiting, and the nudge comes back only when it waits for something new. Permission is never given from another session.
