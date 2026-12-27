@@ -57,6 +57,8 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | `beside` | The icon and project name beside the message box | Off |
 | `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) | Off |
 
+The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `outline`, `messages`, and `beside`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `outline`.
+
 To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
 
 Here is a session with every place on except `page`:
