@@ -3501,15 +3501,15 @@ test('with icons hidden, a project with only an icon looks like one with nothing
 })
 
 // A board with this session and others, their session files, and the desktop app's own tool for opening one.
-const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], on: TestOn, count = 1) => {
+const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], on: TestOn, count = 1, status = 'idle') => {
   const store = engine(on)
   const ids = [...Array(count).keys()].map(n => `s-${n + 2}`)
-  for (const id of ids) store.set(`session:${id}`, { id, name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status: 'idle', at: 999_000 })
+  for (const id of ids) store.set(`session:${id}`, { id, name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status, at: 999_000 })
   const files: Record<string, Record<string, unknown>> = { '1.json': { sessionId: 's-1', startedAt: 1_000, hostSessionId: 'local_me' } }
   ids.forEach((id, n) => {
     files[`${n + 2}.json`] = { sessionId: id, name: `Title ${id}`, nameSource: 'user', startedAt: 1_000, hostSessionId: `local_${id}` }
   })
-  const app = { hasTool: true, calls: [] as Record<string, unknown>[], answer: (): unknown => said('Opened session local_s-2 in a split pane (pane 1) beside this one.') }
+  const app = { version: '2.1.358', hasTool: true, calls: [] as Record<string, unknown>[], answer: (): unknown => said('Opened session local_s-2 in a split pane (pane 1) beside this one.') }
   on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
   on('fs.list', (_, e) => {
     if ((e as { path: string }).path !== '/home/ada/.claude/sessions') {
@@ -3524,6 +3524,7 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
     return file && JSON.stringify(file)
   }
   waits.length = 0
+  on('session.version', () => ({ value: { version: app.version, base: app.version } }) as never)
   on('clock.after', () => new Promise(resolve => { waits.push(() => resolve({ value: undefined } as never)) }))
   on('tool.list', () => ({ value: app.hasTool ? [{ name: 'mcp__ccd_window__open_session_in', description: '', mcp: true }] : [] }) as never)
   on('tool.call', { tool: 'mcp__ccd_window__open_session_in' }, (_, e) => {
@@ -3551,10 +3552,10 @@ const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...ar
 }
 // Ends each wait the mod started.
 const waits: (() => void)[] = []
-const OPEN_HINT = 'Opens on the right'
+const OPEN_HINT = 'Rows open on the right'
 const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
 
-test('Open on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
+test('a press anywhere on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
   const { store, app, draw, press } = await openable($, on)
   const before = await draw()
   expect(before.buttons).toEqual(['open-s-2'])
@@ -3577,15 +3578,16 @@ test('Open on a board row opens that session beside this one, and says where in 
   waits.splice(0).forEach(end => end())
   await tick()
   expect((await board.findAll({ type: 'Text' })).map(node => node.text)).toEqual(before.texts)
-  // The app's button is taller than a line of text: its box is one line tall, so the row isn't.
-  expect((await board.findAll({ type: 'Box' })).some(node => node.props.height === 1 && node.props.overflow === 'visible')).toBe(true)
-  // The app spaces out the lines of a column that holds a button, unless its gap is set.
-  const columns = (await board.findAll({ type: 'Box' })).filter(node => node.props.flexDirection === 'column' && node.props.gap === undefined)
-  for (const column of columns) expect(JSON.stringify(column)).not.toContain('open-s-2')
+  // The whole row is the button: its title, name and time are all inside it, with an arrow and words for who can't see it.
+  const card = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')
+  expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api' })
+  for (const part of ['Title s-2', 'payments-api', '→']) expect(JSON.stringify(card)).toContain(part)
+  // The row of this session isn't one, and has no arrow.
+  expect(before.texts.filter(text => text === '→')).toHaveLength(1)
   await board.unmount()
 })
 
-test('a board row has no Open button when its session cannot be opened', async ($, on) => {
+test('a board row cannot be pressed when its session cannot be opened', async ($, on) => {
   const { files, app, draw } = await openable($, on, 3)
   // One in a terminal has no app id, and one of another shape is none.
   delete files['3.json']?.hostSessionId
@@ -3599,6 +3601,34 @@ test('a board row has no Open button when its session cannot be opened', async (
   const { texts, buttons } = await draw()
   expect(buttons).toEqual([])
   expect(texts).toContain('Title s-2')
+  expect(texts).not.toContain('→')
+  // An older Claude Code can't draw a row as a card, so the rows stay plain and nothing says they open.
+  app.hasTool = true
+  app.version = '2.1.357'
+  const older = await draw()
+  expect(older.buttons).toEqual([])
+  expect(older.texts).toEqual(texts)
+})
+
+test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {
+  // Waiting, so the thin line from its icon is inside the card too.
+  const { files, app, draw, press } = await openable($, on, 1, 'waiting')
+  delete files['2.json']?.name
+  const before = await draw()
+  expect(before.texts).toContain('Needs your input')
+  expect(before.texts).toContain('payments-api')
+  await press()
+  const { texts } = await draw()
+  expect(app.calls).toHaveLength(1)
+  expect(texts).toContain('Opened on the right.')
+  expect(texts).not.toContain('payments-api')
+  expect(texts).toHaveLength(before.texts.length)
+  // A failure is long, so it gets a line of its own and the name stays.
+  app.answer = () => ({ deny: 'No.' })
+  await press()
+  const failed = (await draw()).texts
+  expect(failed).toContain('payments-api')
+  expect(failed).toContain("It didn't open. No.")
 })
 
 test('when the app does not open the session, the row says so without the long id', async ($, on) => {

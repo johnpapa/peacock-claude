@@ -182,6 +182,8 @@ const MARKS = ['◉', '◐', '◌']
 // The line from a row's icon down to what its session is doing, in pixels of the app: a text line is 20 tall, and the line
 // ends halfway down the one it points at. The gray shows on light and dark.
 const HOOK_WIDTH = 18
+// Room for the arrow of a row that opens, wide enough for it in the app's font.
+const ARROW_ROOM = 2
 const hook = (rowsAbove: number): { source: string; height: number } => {
   const end = rowsAbove * 20 + 10
 
@@ -1807,7 +1809,9 @@ export const register: Register = on => {
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const labels = await readLabels($)
-    const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && (await canOpen($))
+    const isCard = await hasCards($)
+    // A row that can be pressed is a card, so all of it opens its session. That takes a Claude Code that draws cards.
+    const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && isCard && (await canOpen($))
     const lastOpened = canOpenRows ? await readOpened($) : null
     // The title a row leads with. One that only says the project's name again is none.
     const titleOf = (row: Row): string | undefined => {
@@ -1852,14 +1856,15 @@ export const register: Register = on => {
       const said = rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isDetailed && isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
-      const hasSecond = title !== undefined || started !== undefined || appId !== undefined
-      // What came of a press stands in for the second line for a few seconds, so the row stays as tall as it was. Only a
-      // failure, which can be long, gets a line of its own.
+      const hasSecond = title !== undefined || started !== undefined
+      // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
+      // Only a failure, which can be long, gets a line of its own.
       const pressed = lastOpened?.id === row.id ? lastOpened : undefined
       const isFailed = pressed?.state === 'failed'
+      const answer = pressed !== undefined && !isFailed && <Text wrap="truncate-end">{pressed.text}</Text>
       const second =
-        pressed !== undefined && !isFailed ? (
-          <Text wrap="truncate-end">{pressed.text}</Text>
+        answer && hasSecond ? (
+          answer
         ) : title !== undefined ? (
           nameLine({ dimColor: named === undefined })
         ) : started !== undefined ? (
@@ -1868,8 +1873,8 @@ export const register: Register = on => {
           </Text>
         ) : undefined
 
-      return (
-        <Box key={`board-${row.id}`} gap="sm" paddingLeft={edge} paddingRight={1}>
+      const body = (
+        <Box key={`board-${row.id}`} gap="sm" paddingLeft={edge} paddingRight={1} {...(appId !== undefined && { width: '100%', hover: { backgroundColor: 'subtle' } })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
               hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
               in width, so each has the same room and the titles line up. */}
@@ -1888,7 +1893,9 @@ export const register: Register = on => {
             {/* What the session is about, or the project's name when it has no title, and the time at the right edge. */}
             <Box gap="sm" justifyContent="space-between">
               <Box flexShrink={1} minWidth={0}>
-                {title === undefined ? (
+                {answer && !hasSecond ? (
+                  answer
+                ) : title === undefined ? (
                   nameLine({ bold: isHere })
                 ) : (
                   <Text bold={isHere} wrap="truncate-end">
@@ -1903,27 +1910,29 @@ export const register: Register = on => {
                   </Text>
                 </Box>
               )}
+              {/* Every row keeps the arrow's place, so the times line up. */}
+              {canOpenRows && (
+                <Box flexShrink={0} minWidth={ARROW_ROOM} justifyContent="flex-end">
+                  {appId !== undefined && <Text dimColor>→</Text>}
+                </Box>
+              )}
             </Box>
             {/* The project, below a title. Two sessions of one project with no title have the time each started. */}
-            {appId === undefined ? (
-              second
-            ) : (
-              // The app's button is taller than a line of text, so its box is one line tall and lets it reach down.
-              <Box gap="sm" justifyContent="space-between" alignItems="flex-start">
-                <Box flexShrink={1} minWidth={0}>
-                  {second}
-                </Box>
-                <Box flexShrink={0} height={1} alignItems="flex-start" overflow="visible">
-                  <Button key={`open-${row.id}`} label="Open →" dimColor onPress={() => openBeside($, row.id, appId, row.name)} />
-                </Box>
-              </Box>
-            )}
+            {second}
             {/* What it is doing or asking. A question is shown whole, and its answers are left for the session itself. Anything
                 else stops at two lines. */}
             {said !== undefined && <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>{said}</Text>}
             {isFailed && <Text>{pressed?.text}</Text>}
           </Box>
         </Box>
+      )
+
+      return appId === undefined ? (
+        body
+      ) : (
+        <Button key={`open-${row.id}`} plain label={`Open ${title === undefined ? '' : `${title}, `}${row.name}`} onPress={() => openBeside($, row.id, appId, row.name)}>
+          {body}
+        </Button>
       )
     }
     // What the rows can't say goes below them, so the sessions come first: that nothing is colored while paused, that a
@@ -1938,7 +1947,6 @@ export const register: Register = on => {
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
     // only a label can be drawn, it says the same.
-    const isCard = await hasCards($)
     const Pressable = ({ id, label, text, onPress }: { id: string; label: string; text: string; onPress: () => unknown }) => {
       const words = <Text dimColor>{text}</Text>
 
@@ -1974,7 +1982,7 @@ export const register: Register = on => {
     }
     const waiting = list.filter(row => rank(row) === 0)
     // Said before a press, once, on the title's line, so it takes no line of its own.
-    const hint = canOpenRows && <Text dimColor>Opens on the right</Text>
+    const hint = canOpenRows && <Text dimColor>Rows open on the right</Text>
     // The last to finish is first, so what "Show more" holds back is the oldest. The board's own session always shows.
     const idle = list.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a))
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
