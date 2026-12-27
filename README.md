@@ -366,7 +366,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | Place | What gets the color | Default |
 | --- | --- | --- |
 | `accent` | Links, slash commands, switches and buttons | On |
-| `band` | The row above the message box: icon, project name, status and the color's hex value | On |
+| `band` | The row above the message box: icon, project name, status, how long, and the color's hex value. In a narrow window the hex value goes first, then the time, and a long name is cut | On |
 | `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, the project's name moves over and takes the color. On the board, a mark for the session's status takes its place. The icon you chose is kept | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
 | `messages` | Your own message bubbles in the chat. In the terminal, a bar in the color down the left of each message you send | Off |

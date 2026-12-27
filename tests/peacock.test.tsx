@@ -1755,6 +1755,39 @@ test('a time is never squeezed onto two lines', async ($, on) => {
   }
 })
 
+test('in a narrow window the band stays one line inside its border: the color code goes first, then the time, then the name is cut', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('blue'))
+  await $.command.run(typed('show outline'))
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+
+  type Part = { type: string; text: string; props: Record<string, unknown>; children: Part[] }
+  for (const surface of ['terminal', 'desktop'] as const) {
+    for (const icon of ['show', 'hide'] as const) {
+      await $.command.run(typed(`${icon} icon`))
+      const ui = await $.ui.mount({ ...BAND, surface })
+      const boxes = (await ui.findAll({ type: 'Box' })) as unknown as Part[]
+      // One line tall. What doesn't fit wraps below it, a whole row away, where it is hidden.
+      const line = boxes.find(box => box.props.flexWrap === 'wrap')
+      expect(line?.props).toMatchObject({ height: 1, overflow: 'hidden', rowGap: 1, flexShrink: 1, minWidth: 0 })
+      // The last part wraps first, so the order is what decides what goes. Neither of these is ever cut in half.
+      const [, time, code] = boxes.filter(box => ['just now', COLORS.blue].includes(box.text) || box === line)
+      expect([time?.text, code?.text]).toEqual(['just now', COLORS.blue])
+      expect([time?.props.flexShrink, code?.props.flexShrink]).toEqual([0, 0])
+      // The name gives way long before what the session needs, and both end in "…" and not at the border.
+      const name = boxes.find(box => box.text === 'notes-web')
+      const needs = boxes.find(box => box.text === 'needs your permission')
+      expect(name?.props).toMatchObject({ flexShrink: 10_000, minWidth: 6 })
+      expect(needs?.props).toMatchObject({ flexShrink: 1, minWidth: 0 })
+      for (const text of ['notes-web', 'needs your permission']) {
+        expect((await ui.find({ type: 'Text', text }))?.props.wrap).toBe('truncate-end')
+      }
+      await ui.unmount()
+    }
+  }
+})
+
 test('in a narrow board, a long title is cut before its time, and a thin line goes from the icon to what the session needs', async ($, on) => {
   engine(on).set('auto', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
