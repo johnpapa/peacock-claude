@@ -860,6 +860,89 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
   await pane.unmount()
 })
 
+test('an open color list follows favorites and the color, changed here or in another session', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('#7a4fd6'))
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const row = (key: string) => pane.find({ key: `pick-${key}` })
+  const isTicked = async (key: string): Promise<boolean> => JSON.stringify(await row(key)).includes('✓')
+  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeUndefined()
+
+  // Saved here: the first one brings its heading. It holds the color in use, so it has the tick.
+  await $.command.run(typed('favorite save new'))
+  expect(await row('Your favorites-new')).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeDefined()
+  expect(await isTicked('Your favorites-new')).toBe(true)
+
+  // The project's color changes: the tick moves.
+  await $.command.run(typed('green'))
+  expect(await isTicked('Colors-green')).toBe(true)
+  expect(await isTicked('Your favorites-new')).toBe(false)
+
+  // Replaced here, under the same name: it takes the new color, and the tick with it.
+  await $.command.run(typed('favorite save new'))
+  expect(await isTicked('Your favorites-new')).toBe(true)
+
+  // A no to the question leaves it, and a yes takes it out with its heading.
+  saysYes = false
+  await $.command.run(typed('favorite remove new'))
+  expect(await row('Your favorites-new')).toBeDefined()
+  saysYes = true
+  await $.command.run(typed('favorite remove new'))
+  expect(await row('Your favorites-new')).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeUndefined()
+
+  // Another session saves, replaces and removes one, then changes the color: each shows at the next check-in.
+  store.set('favorites', { theirs: '#123456' })
+  await tick()
+  expect(await row('Your favorites-theirs')).toBeDefined()
+  expect(await isTicked('Your favorites-theirs')).toBe(false)
+  store.set('favorites', { theirs: COLORS.green })
+  await tick()
+  expect(await isTicked('Your favorites-theirs')).toBe(true)
+  store.set('look:/work/notes-web', { color: COLORS.blue })
+  await tick()
+  expect(await isTicked('Colors-blue')).toBe(true)
+  expect(await isTicked('Your favorites-theirs')).toBe(false)
+  store.delete('favorites')
+  await tick()
+  expect(await row('Your favorites-theirs')).toBeUndefined()
+
+  // Another session changes the one a question here is about: nothing is deleted, and the list shows what it holds now.
+  await $.command.run(typed('favorite save new'))
+  expect(await isTicked('Your favorites-new')).toBe(true)
+  whileAsked = () => store.set('favorites', { new: '#654321' })
+  expect((await $.command.run(typed('favorite remove new'))).text).toMatch(/Nothing was deleted: another session/)
+  whileAsked = () => {}
+  expect(await isTicked('Your favorites-new')).toBe(false)
+
+  // Cleared, the project has no color, so nothing has the tick.
+  await $.command.run(typed('clear'))
+  expect(await isTicked('Colors-blue')).toBe(false)
+  await $.command.run(typed('clear all'))
+  expect(await row('Your favorites-new')).toBeUndefined()
+  await pane.unmount()
+})
+
+test('a favorite saved or removed while paused leaves Peacock paused, and the check-in settles after it', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  await $.command.run(typed('pause'))
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  await $.command.run(typed('favorite save new'))
+  expect(await pane.find({ key: 'pick-Your favorites-new' })).toBeDefined()
+  expect(painted.at(-1)).toBeNull()
+  expect(store.get('off')).toBe(true)
+  // Nothing changed since, so the check-in paints nothing again.
+  const before = painted.length
+  await tick()
+  await tick()
+  expect(painted.length).toBe(before)
+  await pane.unmount()
+})
+
 test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })

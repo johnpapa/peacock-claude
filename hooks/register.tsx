@@ -1395,7 +1395,7 @@ function petSpot(scene: Pet): Spot {
   return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + clear, pane, ...panel } : { isAway: true }
 }
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root), await readFavorites($)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -1407,7 +1407,7 @@ async function apply($: EngineInterface): Promise<Look> {
   return current
 }
 
-// Every beat: pick up a color, icon, place or on/off change made in another session, then check in.
+// Every beat: pick up a color, icon, place, favorite or on/off change made in another session, then check in.
 async function sync($: EngineInterface): Promise<void> {
   if ((await signature($, await resolveLook($))) !== drawn) {
     await apply($)
@@ -1864,6 +1864,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
         return first === 'save' ? { ...now, [name]: current.color } : Object.fromEntries(Object.entries(now).filter(([one]) => one !== name))
       })
+
+      // The color list may be open, and it lists the favorites.
+      await apply($)
+      await $.ui.invalidate('ui.render')
 
       if (changed !== undefined) {
         return { text: `Nothing was ${first === 'save' ? 'saved' : 'deleted'}: another session just set "${name}" to ${changed}. Run it again to change that one.` }
