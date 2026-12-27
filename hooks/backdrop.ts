@@ -56,6 +56,22 @@ export const GLASS: Record<Strength, { blur: number; opacity: number } | undefin
   bold: { blur: 0, opacity: 0.4 },
 }
 
+// The app's own frost, where a level names none.
+const APP_FROST = 0.6
+
+const groundOf = (color: string): { light: string; dark: string } => ({ light: tone(color, 0.12, 0.965), dark: tone(color, 0.14, 0.085) })
+
+// The color of the conversation's page over a scene, in each mode: the page's own, frosted over the scene's ground.
+// A pet by itself draws no ground, so the page keeps its color.
+export function pageOver(page: { light: string; dark: string }, color: string, scenery?: { strength: Strength }): { light: `#${string}`; dark: `#${string}` } {
+  const frost = scenery === undefined ? 1 : (GLASS[scenery.strength]?.opacity ?? APP_FROST)
+  const ground = groundOf(color)
+  const blend = (over: string, under: string): `#${string}` =>
+    `#${[1, 3, 5].map(at => Math.round(parseInt(over.slice(at, at + 2), 16) * frost + parseInt(under.slice(at, at + 2), 16) * (1 - frost)).toString(16).padStart(2, '0')).join('')}`
+
+  return { light: blend(page.light, ground.light), dark: blend(page.dark, ground.dark) }
+}
+
 export type Scenery = { scene: Scene; strength: Strength }
 export type Guest = { pet: Pet; strength: Strength }
 // What is drawn behind the conversation: a scene, a pet, or a pet on a scene.
@@ -450,7 +466,8 @@ export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, i
     return kept
   }
   // The ground: a near-neutral page with a hint of the color, light or dark to match the app.
-  const ground = `.g{fill:${tone(color, 0.12, 0.965)}}@media (prefers-color-scheme: dark){.g{fill:${tone(color, 0.14, 0.085)}}}`
+  const under = groundOf(color)
+  const ground = `.g{fill:${under.light}}@media (prefers-color-scheme: dark){.g{fill:${under.dark}}}`
   const rest = isPet(what) ? { pet: what, strength } : guest
   const pet = rest === undefined ? { css: '', body: '' } : PET[rest.pet](color, GAIN[rest.strength], isThread, spot, isPet(what))
   const scenery = isPet(what) ? { css: '', body: '' } : SCENERY[what](color, GAIN[strength], isThread, rest !== undefined)

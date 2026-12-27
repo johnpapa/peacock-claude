@@ -20,7 +20,7 @@ A pet works without a color: it is cyan until you set one.
 /peacock backdrop bubbles
 ```
 
-Pick `bubbles`, `firefly`, or `snowflakes`. They move slowly, or stand still if your computer is set to reduce motion. The project needs a color first. A backdrop shows best with open space beside the conversation, so widen the window or close the sidebar if you can't see it.
+Pick `bubbles`, `firefly`, or `snowflakes`. They move slowly, or stand still if your computer is set to reduce motion. The project needs a color first. A backdrop shows best with open space beside the conversation, so widen the window or close the sidebar if you can't see it. While `headings` or `tools` is on, the shapes don't show through Claude's replies, so the words keep your color.
 
 ![Mockups of the Claude desktop app with two of the backdrops, and the cat and the dog, in teal at bold, light mode on the left and dark mode on the right](screenshots/backdrop-scenes.png)
 
