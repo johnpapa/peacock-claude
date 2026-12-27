@@ -2304,6 +2304,7 @@ test('several waiting sessions are one line that opens into a line each, one que
       texts,
       buttons: (await band.findAll({ type: 'Button' })).map(node => node.props.label),
       bars: (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 1 && node.props.flexShrink === 0).map(node => node.props.backgroundColor),
+      dividers: (await band.findAll({ type: 'Box' })).filter(node => node.props.height === 0.1).length,
     }
     await band.unmount()
 
@@ -2321,6 +2322,7 @@ test('several waiting sessions are one line that opens into a line each, one que
   expect(seen.buttons).toEqual(['▶\uFE0E', 'Hide all'])
   // That line has no project's color: three projects wait.
   expect(seen.bars).toEqual(['promptBorder'])
+  expect(seen.dividers).toBe(0)
   expect(seen.texts).not.toContain('To edit cart.ts')
   // The terminal draws the same line, with a dot in each project's color where the app draws a picture.
   const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -2334,6 +2336,8 @@ test('several waiting sessions are one line that opens into a line each, one que
   seen = await look()
   expect(seen.names).toEqual(['shop', 'web', 'api'])
   expect(seen.bars).toEqual(['promptBorder', '#d9822b', asking.color, '#2f9e8f'])
+  // It is one card that grew: a thin line above each session's line, and no gap that would make them cards apart.
+  expect(seen.dividers).toBe(3)
   expect(seen.buttons).toEqual(['▼', 'Hide all', '▶\uFE0E', 'Hide', '▶\uFE0E', 'Hide', 'Hide'])
   expect(seen.texts).not.toContain('To edit cart.ts')
   expect(seen.texts).not.toContain('Which simulator should I use?')
@@ -2386,6 +2390,7 @@ test('several waiting sessions are one line that opens into a line each, one que
   await press('peacock-nudge-stack')
   seen = await look()
   expect(seen.bars).toHaveLength(6)
+  expect(seen.dividers).toBe(6)
   expect(seen.texts).toContain('2 more sessions are waiting. Hide a card to see the next.')
   // Hide all puts every one away at once, and says they still wait.
   await press('peacock-nudge-hide-all')
