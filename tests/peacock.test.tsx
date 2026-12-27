@@ -3620,6 +3620,9 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   const card = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')
   expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api' })
   for (const part of ['Title s-2', 'payments-api', '→']) expect(JSON.stringify(card)).toContain(part)
+  // The app draws a box around it under the pointer: every row keeps the same room inside, so none is out of line.
+  const boxes = await board.findAll({ type: 'Box' })
+  for (const key of ['board-s-1', 'board-s-2']) expect(boxes.find(node => node.key === key)?.props).toMatchObject({ paddingX: 1, paddingY: 'xs' })
   // The row of this session isn't one, and has no arrow.
   expect(before.texts.filter(text => text === '→')).toHaveLength(1)
   await board.unmount()
@@ -3645,7 +3648,7 @@ test('a board row cannot be pressed when its session cannot be opened', async ($
   app.version = '2.1.357'
   const older = await draw()
   expect(older.buttons).toEqual([])
-  expect(older.texts).toEqual(texts)
+  expect(older.texts.map(text => text.replace(' ⌄', ''))).toEqual(texts)
 })
 
 test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {

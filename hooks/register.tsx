@@ -1819,6 +1819,11 @@ export const register: Register = on => {
     const isCard = await hasCards($)
     // A row that can be pressed is a card, so all of it opens its session. That takes a Claude Code that draws cards.
     const canOpenRows = e.surface === 'desktop' && list.some(row => row.id !== sessionId && labels.get(row.id)?.appId !== undefined) && isCard && (await canOpen($))
+    // The app draws a box around a row under the pointer. The space between the rows goes inside that box, so it stays off the
+    // words and the board is no taller.
+    const rowRoom = canOpenRows ? 'xs' : 0
+    const rowGap = canOpenRows ? 0 : 'sm'
+    const titleGap = canOpenRows ? 0 : 'xs'
     const lastOpened = canOpenRows ? await readOpened($) : null
     // The title a row leads with. One that only says the project's name again is none.
     const titleOf = (row: Row): string | undefined => {
@@ -1880,7 +1885,7 @@ export const register: Register = on => {
         ) : undefined
 
       const body = (
-        <Box key={`board-${row.id}`} gap="sm" paddingX={EDGE} {...(appId !== undefined && { width: '100%', hover: { backgroundColor: 'subtle' } })}>
+        <Box key={`board-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
               hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
               in width, so each has the same room and the titles line up. */}
@@ -1919,7 +1924,7 @@ export const register: Register = on => {
               {/* Every row keeps the arrow's place, so the times line up. */}
               {canOpenRows && (
                 <Box flexShrink={0} minWidth={ARROW_ROOM} justifyContent="flex-end">
-                  {appId !== undefined && <Text dimColor>→</Text>}
+                  {appId !== undefined && <Text>→</Text>}
                 </Box>
               )}
             </Box>
@@ -1982,7 +1987,7 @@ export const register: Register = on => {
       const more = isAllIdle ? 'Show less' : `Show more · ${members.length - shown.length}`
 
       return members.length > 0 && (
-        <Box flexDirection="column" gap="xs">
+        <Box flexDirection="column" gap={titleGap}>
           <Title
             id={`board-group-${title}`}
             text={head}
@@ -1990,7 +1995,7 @@ export const register: Register = on => {
             onPress={() => update($, view, now => ({ ...now, folded: now.folded.includes(title) ? now.folded.filter(other => other !== title) : [...now.folded, title] }))}
           />
           {isOpen && (
-            <Box flexDirection="column" gap="sm">
+            <Box flexDirection="column" gap={rowGap}>
               {shown.map(line)}
               {(shown.length < members.length || isAllIdle && title === 'Idle' && members.length > IDLE_MAX + 1) && (
                 <Box justifyContent="center">
@@ -2029,11 +2034,11 @@ export const register: Register = on => {
         )}
         {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
         {waiting.length > 0 && (
-          <Box flexDirection="column" gap="xs">
+          <Box flexDirection="column" gap={titleGap}>
             <Box paddingX={EDGE} paddingY="xs">
               <Text bold>{`Needs you · ${waiting.length}`}</Text>
             </Box>
-            <Box flexDirection="column" gap="sm">
+            <Box flexDirection="column" gap={rowGap}>
               {waiting.map(line)}
             </Box>
           </Box>
