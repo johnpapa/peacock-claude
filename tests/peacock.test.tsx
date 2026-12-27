@@ -4200,7 +4200,7 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
     expect(named(seen)).toEqual(['A small cat', 'psst!'])
     expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).toContain('class="nb"')
     const said = seen.texts.find(text => text.includes('need you'))
-    expect(said).toBe(columns >= 37 ? '4 sessions need you' : columns >= 29 ? '4 need you' : undefined)
+    expect(said).toBe(columns >= 40 ? '4 sessions need you' : columns >= 32 ? '4 need you' : undefined)
   }
   // The terminal has no pictures: the word is text there.
   expect((await look('terminal')).texts).toContain('psst!')
@@ -4208,7 +4208,7 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   for (let columns = 28; columns <= 60; columns++) {
     seen = await look('desktop', columns)
     expect(named(seen)).toEqual(['A small cat'])
-    expect(seen.texts.find(text => text.includes('need you'))).toBe(columns >= 30 ? '4 sessions need you' : '4 need you')
+    expect(seen.texts.find(text => text.includes('need you'))).toBe(columns >= 33 ? '4 sessions need you' : '4 need you')
   }
   // A nudge that is alone says it between its pet and its title.
   await press('peacock-nudge-hide-all')

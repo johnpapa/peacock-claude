@@ -291,7 +291,7 @@ const CALL_MS = (CALL_WAIT_S + CALL_STAY_S) * 1_000
 // The color the word is said in for a session with no color: quiet, and readable in light and dark.
 const PLAIN_WORD = '#8f8f8a'
 // The room the line for them all needs besides its words, and the room the word a pet says takes, in cells.
-const COUNT_ROOM = 13
+const COUNT_ROOM = 16
 // The room a session's second line needs besides its words, how wide a letter of the app's font is, and the least room
 // worth giving a project's name: the dot and five letters or so. All in cells.
 const ROW_ROOM = 9
