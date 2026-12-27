@@ -492,11 +492,12 @@ export function petNudgeSvg(pet: Pet, strength: Strength, color: string, isCalli
   const scale = Math.min(100 / wide, 75 / tall)
   const width = Math.round(wide * scale)
   const height = Math.round(tall * scale)
-  // What is left above the head once the stretch and the tip have taken theirs.
-  const lift = Math.max(8, Math.round(105 - height * 1.08 - width * 0.053 - 1))
+  // All the room above the head. The pet is its own shape at the top, so none of that room goes to the stretch or
+  // the tip of the head: it stretches on the way up and tips on the way down, lower, where there is room for both.
+  const lift = Math.max(8, 105 - height - 1)
   const css =
-    '.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.62s ease-in-out 3}' +
-    `@keyframes nb{0%,100%{transform:translateY(0) scale(1,1) rotate(0deg)}14%{transform:translateY(0) scale(1.08,0.82) rotate(0deg)}48%{transform:translateY(-${lift}px) scale(0.94,1.08) rotate(6deg)}84%{transform:translateY(0) scale(1.08,0.86) rotate(0deg)}}` +
+    '.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.66s ease-in-out 3}' +
+    `@keyframes nb{0%,100%{transform:translateY(0) scale(1,1) rotate(0deg)}14%{transform:translateY(0) scale(1.08,0.8) rotate(0deg)}32%{transform:translateY(-${Math.round(lift * 0.55)}px) scale(0.94,1.08) rotate(0deg)}48%{transform:translateY(-${lift}px) scale(1,1) rotate(3deg)}66%{transform:translateY(-${Math.round(lift * 0.55)}px) scale(1,1) rotate(8deg)}86%{transform:translateY(0) scale(1.08,0.86) rotate(0deg)}}` +
     '@media (prefers-reduced-motion: reduce){.nb{animation:none}}'
 
   return (

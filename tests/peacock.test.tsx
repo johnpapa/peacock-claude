@@ -4167,11 +4167,11 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   const word = seen.svgs.find(svg => svg.alt === 'psst!')
   // The movement starts as it is drawn, never after a wait inside the drawing: a redraw of the band would start such
   // a wait over, and the word would never come.
-  expect(cat?.source).toMatch(/\.nb\{[^}]*animation:nb 0\.62s ease-in-out 3\}/)
+  expect(cat?.source).toMatch(/\.nb\{[^}]*animation:nb 0\.66s ease-in-out 3\}/)
   expect(word?.source).toMatch(/\.pp\{[^}]*animation:pp 1\.4s ease-out 0\.2s 1 backwards\}/)
-  // A jump into all the room above the pet's head, since the line must not grow: four points for a cat, three times,
+  // A jump into all the room above the pet's head, since the line must not grow: about six points for a cat, three times,
   // with a crouch, a stretch and a tip of the head, so it reads as a jump. A plain hop of that size wasn't seen.
-  expect(cat?.source).toContain('translateY(-20px) scale(0.94,1.08) rotate(6deg)')
+  expect(cat?.source).toContain('48%{transform:translateY(-29px) scale(1,1) rotate(3deg)}')
   // The pet faces the words, so the word comes from its head, and stands with its feet on the words' baseline, 21 points down its place.
   expect(cat?.source).toContain('scale(-1 1)')
   expect(cat?.source).toContain('y="30"')
