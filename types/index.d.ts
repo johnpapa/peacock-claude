@@ -41,11 +41,24 @@ export type Doing = {
  */
 export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing }
 
+/** What came of the last press of a row's open button. In memory only: never saved. */
+export type Opened = {
+  /** The row's session. */
+  id: string
+  /** Counts the presses, so a slow answer can't replace a later one's. */
+  press: number
+  at: number
+  /** `done` is an `opened` whose words have had their time. */
+  state: 'opening' | 'opened' | 'failed' | 'done'
+  text: string
+}
+
 declare module 'claude-code' {
   interface PluginState {
     peacock: {
       look: Shaped<Look | null>
       status: Shaped<Status>
+      opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>

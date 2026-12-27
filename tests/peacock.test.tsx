@@ -3537,3 +3537,194 @@ test('with icons hidden, a project with only an icon looks like one with nothing
   await $.command.run(typed('clear all'))
   expect(store.has('places')).toBe(false)
 })
+
+// A board with this session and others, their session files, and the desktop app's own tool for opening one.
+const openable = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], on: TestOn, count = 1, status = 'idle') => {
+  const store = engine(on)
+  const ids = [...Array(count).keys()].map(n => `s-${n + 2}`)
+  for (const id of ids) store.set(`session:${id}`, { id, name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status, at: 999_000 })
+  const files: Record<string, Record<string, unknown>> = { '1.json': { sessionId: 's-1', startedAt: 1_000, hostSessionId: 'local_me' } }
+  ids.forEach((id, n) => {
+    files[`${n + 2}.json`] = { sessionId: id, name: `Title ${id}`, nameSource: 'user', startedAt: 1_000, hostSessionId: `local_${id}` }
+  })
+  const app = { version: '2.1.358', hasTool: true, calls: [] as Record<string, unknown>[], answer: (): unknown => said('Opened session local_s-2 in a split pane (pane 1) beside this one.') }
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', (_, e) => {
+    if ((e as { path: string }).path !== '/home/ada/.claude/sessions') {
+      throw new Error('ENOENT')
+    }
+
+    return { value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) } as never
+  })
+  disk = path => {
+    const file = files[path.slice('/home/ada/.claude/sessions/'.length)]
+
+    return file && JSON.stringify(file)
+  }
+  waits.length = 0
+  on('session.version', () => ({ value: { version: app.version, base: app.version } }) as never)
+  on('clock.after', () => new Promise(resolve => { waits.push(() => resolve({ value: undefined } as never)) }))
+  on('tool.list', () => ({ value: app.hasTool ? [{ name: 'mcp__ccd_window__open_session_in', description: '', mcp: true }] : [] }) as never)
+  on('tool.call', { tool: 'mcp__ccd_window__open_session_in' }, (_, e) => {
+    app.calls.push(e as never)
+
+    return app.answer() as never
+  })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('board'))
+  const draw = async (surface: 'desktop' | 'terminal' = 'desktop') => {
+    const board = await $.ui.mount({ ...PANE, surface })
+    const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    const buttons = (await board.findAll({ type: 'Button' })).map(node => String(node.props.key ?? node.key)).filter(key => key.startsWith('open-'))
+    await board.unmount()
+
+    return { texts, buttons }
+  }
+  const press = async (id = 's-2') => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    await board.press({ key: `open-${id}` })
+    await board.unmount()
+  }
+
+  return { store, files, app, draw, press }
+}
+// Ends each wait the mod started.
+const waits: (() => void)[] = []
+const OPEN_HINT = 'Click a session to open it on the right'
+const said = (text: string, more: object = {}) => ({ result: text, text, ...more })
+
+test('a press anywhere on a board row opens that session beside this one, and says where in a few words', async ($, on) => {
+  const { store, app, draw, press } = await openable($, on)
+  const before = await draw()
+  expect(before.buttons).toEqual(['open-s-2'])
+  // Said before the press too, once and above the rows.
+  expect(before.texts.filter(text => text === OPEN_HINT)).toHaveLength(1)
+  expect(before.texts.indexOf(OPEN_HINT)).toBeLessThan(before.texts.indexOf('Title s-2'))
+  await press()
+  expect(app.calls).toHaveLength(1)
+  expect(app.calls[0]).toMatchObject({ session_id: 'local_s-2', target: 'split' })
+  const { texts } = await draw()
+  expect(texts).toContain('Opened on the right.')
+  expect(texts.join()).not.toContain('local_')
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/local_|Opened/)
+  // It stands in for the project's name, below the title, and adds no line.
+  expect(texts).toHaveLength(before.texts.length)
+  expect(texts).toContain('Title s-2')
+  expect(texts).not.toContain('payments-api')
+  // Its time is up, and the name comes back with no other change to draw the board again.
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  waits.splice(0).forEach(end => end())
+  await tick()
+  expect((await board.findAll({ type: 'Text' })).map(node => node.text)).toEqual(before.texts)
+  // The whole row is the button: its title, name and time are all inside it, with an arrow and words for who can't see it.
+  const card = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')
+  expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api' })
+  for (const part of ['Title s-2', 'payments-api', '→']) expect(JSON.stringify(card)).toContain(part)
+  // The app draws a box around it under the pointer: every row keeps the same room inside, so none is out of line.
+  const boxes = await board.findAll({ type: 'Box' })
+  for (const key of ['board-s-1', 'board-s-2']) expect(boxes.find(node => node.key === key)?.props).toMatchObject({ paddingX: 1, paddingY: 'xs' })
+  // The times end on one line, whatever the title's length: on each row's first line the title takes the width that is
+  // left, and the time and the arrow's place are one part of a set width. A third part there would let the time float.
+  for (const title of ['notes-web', 'Title s-2']) {
+    const first = boxes.filter(node => !node.key && JSON.stringify(node).includes(title)).map(node => node.children ?? []).filter(parts => parts.length > 1 && JSON.stringify(parts.at(-1)).includes('"width":2')).pop()
+    expect([title, first?.length]).toEqual([title, 2])
+    expect((first?.[0] as { props: object }).props).toMatchObject({ flexGrow: 1, flexShrink: 1, minWidth: 0 })
+    expect((first?.[1] as { props: object }).props).toMatchObject({ flexShrink: 0 })
+  }
+  // The row of this session isn't one, and has no arrow.
+  expect(before.texts.filter(text => text === '→')).toHaveLength(1)
+  await board.unmount()
+})
+
+test('a board row cannot be pressed when its session cannot be opened', async ($, on) => {
+  const { files, app, draw } = await openable($, on, 3)
+  // One in a terminal has no app id, and one of another shape is none.
+  delete files['3.json']?.hostSessionId
+  files['4.json'] = { ...files['4.json'], hostSessionId: 'local_../../x' }
+  expect((await draw()).buttons).toEqual(['open-s-2'])
+  // With no button anywhere, no line about one.
+  expect(await draw('terminal').then(({ texts }) => texts)).not.toContain(OPEN_HINT)
+  expect((await draw('terminal')).buttons).toEqual([])
+  app.hasTool = false
+  expect(await draw().then(({ texts }) => texts)).not.toContain(OPEN_HINT)
+  const { texts, buttons } = await draw()
+  expect(buttons).toEqual([])
+  expect(texts).toContain('Title s-2')
+  expect(texts).not.toContain('→')
+  // An older Claude Code can't draw a row as a card, so the rows stay plain and nothing says they open.
+  app.hasTool = true
+  app.version = '2.1.357'
+  const older = await draw()
+  expect(older.buttons).toEqual([])
+  expect(older.texts.map(text => text.replace(' ⌄', ''))).toEqual(texts)
+})
+
+test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {
+  // Waiting, so the thin line from its icon is inside the card too.
+  const { files, app, draw, press } = await openable($, on, 1, 'waiting')
+  delete files['2.json']?.name
+  const before = await draw()
+  expect(before.texts).toContain('Needs your input')
+  expect(before.texts).toContain('payments-api')
+  await press()
+  const { texts } = await draw()
+  expect(app.calls).toHaveLength(1)
+  expect(texts).toContain('Opened on the right.')
+  expect(texts).not.toContain('payments-api')
+  expect(texts).toHaveLength(before.texts.length)
+  // A failure is long, so it gets a line of its own and the name stays.
+  app.answer = () => ({ deny: 'No.' })
+  await press()
+  const failed = (await draw()).texts
+  expect(failed).toContain('payments-api')
+  expect(failed).toContain("It didn't open. No.")
+})
+
+test('when the app does not open the session, the row says so without the long id', async ($, on) => {
+  const { app, draw, press } = await openable($, on)
+  for (const [answer, shown] of [
+    [() => ({ deny: 'The user said no to local_s-2.' }), "It didn't open. The user said no to the session."],
+    [() => said('This session is not on screen.', { isError: true }), "It didn't open. This session is not on screen."],
+    [() => said('Session local_s-2 is already visible.'), 'The session is already visible.'],
+    [() => said(''), 'The app gave no answer. Look for the session in the sidebar.'],
+  ] as const) {
+    app.answer = answer
+    await press()
+    expect((await draw()).texts).toContain(shown)
+  }
+  app.answer = () => said('x'.repeat(5_000), { isError: true })
+  await press()
+  expect((await draw()).texts.find(text => text.startsWith("It didn't open."))?.length).toBeLessThan(200)
+  app.answer = () => {
+    throw new Error('gone')
+  }
+  await press()
+  expect((await draw()).texts.some(text => text.startsWith("It didn't open."))).toBe(true)
+  // A failure stays until the next press.
+  clock += 31_000
+  expect((await draw()).texts.some(text => text.startsWith("It didn't open."))).toBe(true)
+})
+
+test('while the app waits on one session, a second press on it does nothing and another row still opens', async ($, on) => {
+  const { app } = await openable($, on, 2)
+  let answerFirst: (answer: unknown) => void = () => undefined
+  app.answer = () => new Promise(resolve => { answerFirst = resolve })
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = async () => (await board.findAll({ type: 'Text' })).map(node => node.text)
+  const first = board.press({ key: 'open-s-2' })
+  // `tick` also gives what a press started the time to reach the app.
+  await tick()
+  expect(app.calls).toHaveLength(1)
+  expect(await texts()).toContain('Opening. The app may ask first.')
+  await board.press({ key: 'open-s-2' })
+  expect(app.calls).toHaveLength(1)
+  app.answer = () => said('Opened session local_s-3 in a split pane.')
+  await board.press({ key: 'open-s-3' })
+  expect(app.calls).toHaveLength(2)
+  // The first one's late answer doesn't take the place of the second's.
+  answerFirst({ deny: 'too late' })
+  await first
+  expect(await texts()).toContain('Opened on the right.')
+  expect((await texts()).join()).not.toContain('too late')
+  await board.unmount()
+})
