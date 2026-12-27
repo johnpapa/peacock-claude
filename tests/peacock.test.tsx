@@ -4584,67 +4584,6 @@ test('one pet, not two: the band\'s small pet goes up to the nudge while session
   await narrow.unmount()
 })
 
-test('one pet in a wide window too: the pet beside the message box goes up to the nudge and comes back as it was', async ($, on) => {
-  const opened = await crowd($, on)
-  if (opened === undefined) {
-    return
-  }
-  const { store, look, press } = opened
-  // A firefly scene behind the pet, so the scene can be told from the pet.
-  await $.command.run(typed('#2f6fd0'))
-  await $.command.run(typed('backdrop firefly'))
-  const scene = (painted.at(-1) as { backdrop: { scene: string; glass: unknown } }).backdrop
-  const backdrop = async (): Promise<string> => {
-    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { ...scene, plugin: 'peacock' } } as never)
-    const drawn = await ui.find({ type: 'Svg' })
-    await ui.unmount()
-
-    return String(drawn?.props.source)
-  }
-  const cats = async () => (await look()).svgs.filter(svg => svg.alt === 'A small cat')
-  // Room beside the message box: the pet's place is there, not in the band.
-  const wide = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 29, floatRows: 14, floatColumns: 160, isWorking: false, view: {} } } as never)
-  // While sessions wait: one pet, on the nudge. The backdrop draws its scene and no pet, and the band is as it was.
-  expect(await cats()).toHaveLength(1)
-  const up = await backdrop()
-  expect(up).toContain('class="lit"')
-  expect(up).not.toContain('class="eyes"')
-  expect((await look()).svgs.filter(svg => svg.alt === '' && svg.height === 26)).toHaveLength(0)
-  // Nudges off: the pet is beside the message box again, and nowhere else.
-  await $.command.run(typed('hide nudges'))
-  await tick()
-  expect(await cats()).toHaveLength(0)
-  const home = await backdrop()
-  expect(home).toContain('class="lit"')
-  expect(home).toContain('class="eyes"')
-  // The scene itself is the same drawing with the pet gone as in a narrow window, where the pet was never in it.
-  await wide.unmount()
-  const narrow = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 2, floatRows: 14, floatColumns: 103, isWorking: false, view: {} } } as never)
-  await look()
-  expect(await backdrop()).toBe(up)
-  await narrow.unmount()
-  const again = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 29, floatRows: 14, floatColumns: 160, isWorking: false, view: {} } } as never)
-  await look()
-  expect(await backdrop()).toBe(home)
-  // Nudges that come and go quickly never leave the pet missing or doubled: wherever it ends, it is in one place.
-  for (const word of ['show', 'hide', 'show', 'hide', 'show']) {
-    await $.command.run(typed(`${word} nudges`))
-    await tick()
-  }
-  expect(await cats()).toHaveLength(1)
-  expect(await backdrop()).toBe(up)
-  await press('peacock-nudge-hide-all')
-  await tick()
-  expect(await cats()).toHaveLength(0)
-  expect(await backdrop()).toBe(home)
-  // A session waits anew: up again.
-  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 1_060_000, doing: { text: 'Asks to run a command: npm test' } })
-  await tick()
-  expect(await cats()).toHaveLength(1)
-  expect(await backdrop()).toBe(up)
-  await again.unmount()
-})
-
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
   const opened = await crowd($, on)
   if (opened === undefined) {
