@@ -305,7 +305,8 @@ const PSST_ROOM = 7
 // The room the arrow of the line for them all has, in cells.
 const NUDGE_ARROW_ROOM = 3
 // How large a pet is beside its "psst!", in points: as tall as a line of words.
-const PET_HEIGHT = 20
+const PET_HEIGHT = 26
+const PET_WIDE = 20
 // Whether the line that stands for several waiting sessions is open, showing each of them. Closed at first, so
 // however many wait, the nudges are one line until the person asks for more.
 let isStackOpen = false
@@ -373,13 +374,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const petOf = (ask: Ask | undefined, isCalling = ask !== undefined && calling.includes(ask)) => {
     const pet = ask?.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
 
-    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.color ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={PET_HEIGHT} width={PET_HEIGHT} />
+    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.color ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={PET_HEIGHT} width={PET_WIDE} />
   }
   const psst = (ask: Ask) => {
     const color = (ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)) ?? PLAIN_WORD
 
     return Svg !== undefined ? (
-      <Svg source={psstSvg(color)} alt="psst!" height={PET_HEIGHT} width={PSST_WIDTH} />
+      <Svg source={psstSvg(color)} alt="psst!" height={PET_WIDE} width={PSST_WIDTH} />
     ) : (
       <Text bold color={ask.color === undefined ? undefined : color}>
         psst!
