@@ -474,36 +474,15 @@ export function petSvg(pet: Pet, strength: Strength, color: string): string {
   return alone.replace('>', `><style>${css}</style>`)
 }
 
-// How wide the calling pet is drawn for each point of height, so a row can keep its height and give it room.
-const CALL_ROOM = 150
-
-// A pet as it calls out for a nudge: it bobs twice, softly, and a small bubble beside it says "psst!" and fades. The
-// movement is the drawing's own, so it plays once where it is drawn and rests where the viewer asked for less motion:
-// there the bubble shows without moving. Returns how many times wider than tall it is. `room` is how wide the
-// resting pet's place is, in heights.
-export function petCallSvg(pet: Pet, strength: Strength, color: string, room = 0): { source: string; ratio: number } {
+// A nudge's pet. As it calls out it bobs twice, softly, then rests. The movement is the drawing's own, so it plays once
+// where it is drawn, and not at all where the viewer asked for less motion. The pet has room above it to rise into, and
+// rests in the same place, so it doesn't jump when the call is over.
+export function petNudgeSvg(pet: Pet, strength: Strength, color: string, isCalling: boolean): string {
   const small = petSvg(pet, strength, color)
-  const [, x, y, w, h] = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(small)?.map(Number) ?? []
-
-  if (x === undefined || y === undefined || !w || !h) {
-    return { source: small, ratio: 1 }
-  }
-  const petWidth = Math.round((100 * w) / h)
-  // The pet stands in the middle of the place a resting pet has, so it doesn't jump when it settles.
-  const stand = Math.max(petWidth, Math.round(room * 100))
-  const width = stand + CALL_ROOM
-  const at = stand + 8
   const css =
     '.nb{transform-box:fill-box;transform-origin:50% 100%;animation:nb 0.8s ease-in-out 0.15s 2}' +
-    '.ns{transform-box:fill-box;transform-origin:0% 100%;animation:ns 3.6s ease-out forwards}' +
     '@keyframes nb{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-9px) rotate(-4deg)}}' +
-    '@keyframes ns{0%{opacity:0;transform:scale(0.6)}9%{opacity:1;transform:scale(1)}82%{opacity:1}100%{opacity:0}}' +
-    '@media (prefers-reduced-motion: reduce){.nb,.ns{animation:none}}'
-  const inner = small.replace('<svg ', `<svg x="${(stand - petWidth) / 2}" y="0" width="${petWidth}" height="100" `)
-  const bubble =
-    `<g class="ns"><path d="M${at + 14} 62 L${at} 78 L${at + 30} 62 Z" fill="${color}"/>` +
-    `<rect x="${at + 4}" y="6" width="${CALL_ROOM - 16}" height="58" rx="22" fill="none" stroke="${color}" stroke-width="5"/>` +
-    `<text x="${at + 4 + (CALL_ROOM - 16) / 2}" y="49" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" font-size="38" font-weight="600" fill="${color}">psst!</text></g>`
+    '@media (prefers-reduced-motion: reduce){.nb{animation:none}}'
 
-  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 100"><style>${css}</style><g class="nb">${inner}</g>${bubble}</svg>`, ratio: width / 100 }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${isCalling ? `<style>${css}</style>` : ''}<g${isCalling ? ' class="nb"' : ''}>${small.replace('<svg ', '<svg x="0" y="12" width="100" height="88" ')}</g></svg>`
 }

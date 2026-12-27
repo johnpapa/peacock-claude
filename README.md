@@ -268,27 +268,29 @@ The board asks only once: after you press **Show details**, the button is gone f
 
 ### Nudges
 
-A nudge is one line above the message box that tells you another session needs you, so you don't have to go and look. It stays one line however many sessions wait. The asking project's pet sits in it, and a bar down its left edge is that project's color, so it doesn't read as the band below it. Nudges are on to begin with, and quiet until the board's [details](#what-each-session-is-doing) are on, because a card is made from what the other session saves about its question. So nothing more is saved until you ask. Either of these brings the cards: the board's **Show details** button, or
+A nudge sits above the message box and tells you another session needs you, so you don't have to go and look. It tells, and never answers for you: you open that session or hide the nudge. Nudges are on to begin with, and quiet until the board's [details](#what-each-session-is-doing) are on, because a nudge is made from what the other session saves about what it is doing. So nothing more is saved until you ask. Either of these brings them: the board's **Show details** button, or
 
 ```
 /peacock show nudges
 ```
 
-That command turns the board's details on too and says so. `/peacock hide details` turns them off again and deletes what was saved. `/peacock hide nudges` turns the cards off, and they stay off.
+That command turns the board's details on too and says so. `/peacock hide details` turns them off again and deletes what was saved. `/peacock hide nudges` turns nudges off, and they stay off.
 
-When a nudge first shows and it's the only one waiting, its pet bobs twice and a small bubble says "psst!" for a few seconds. Then it rests. If you asked your computer for less motion, nothing moves.
+One waiting session is two lines, laid out like a row of the board: its icon, its title and how long it has waited, and under that the board's thin pointer line to what it needs, then its project.
 
-| The other session | The card says | What you can do |
-| --- | --- | --- |
-| asks a question with choices | `asks` | Press the arrow at its left to see the question and its possible answers, then open the session to answer there |
-| waits for permission | `needs your permission` | Press the arrow to see what for, then open it. Permission is never given from another session |
-| finished and waits for your reply | `is ready for your reply`, for half an hour | Press its line to open it |
+| The other session | The nudge says |
+| --- | --- |
+| asks a question | `Asks: Which database should the app use?` |
+| waits for permission | `Needs your permission to run a command: npm install` |
+| finished and waits for your reply | `Ready for your reply`, for half an hour |
 
-A nudge is laid out like a row of the board: the session's title and how long it has waited, and under that, quietly, its project and what it needs. In the desktop app, press the line to show that session in a pane on the right. The **✕** at its right hides the nudge here; the session keeps waiting, and the nudge comes back only when it waits for something new.
+In the desktop app, press the nudge to show that session in a pane on the right, and answer there, where you can see what led to it. The **✕** at its right hides the nudge here; the session keeps waiting, and the nudge comes back only when it waits for something new. Permission is never given from another session.
 
-Several waiting sessions are still one line, and it says only how many need you, with an **✕** that hides them all, so long names can't crowd it. The arrow at its left opens it: the same card grows, with two short lines inside it for each session, a thin line between them, a bar in that project's color and its own **✕**. A session's own arrow shows its question or puts it away, one at a time. Past five sessions, the rest are a count. Nothing wraps in a narrow window: a long title is cut, and the arrow and the **✕** keep their places.
+Several waiting sessions are one line that says how many, such as `2 sessions need you · 1 ready`, where "ready" counts the ones that only finished. Its **✕** hides them all. The arrow at its left opens it into two lines for each session, each with its own **✕**. Past five sessions, the rest are a count. Nothing wraps in a narrow window: a long title is cut, and the **✕** keeps its place.
 
-A nudge tells you what a session needs; it never answers for you. A question's possible answers are plain text, and you answer in that session, where you can see what led to it. A session you haven't sent a message in yet shows no card.
+A project's pet sits beside the words. When a nudge first shows, the pet bobs twice and says "psst!" for a few seconds, in words as large as the rest. Then the word goes and the pet stays. If you asked your computer for less motion, nothing moves. With `/peacock hide icon`, the board's status marks stand where the icons were.
+
+A session you haven't sent a message in yet shows no nudge.
 
 ### Ask Claude
 

@@ -54,6 +54,8 @@ export type Ask = {
   color?: string
   /** Its project's pet, where it has one and pets are on. */
   pet?: string
+  /** Its project's icon, where it has one to show. */
+  glyph?: string
   /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
   kind: 'question' | 'waiting' | 'finished'
   /** The session's own line, such as "Asks to run a command". */

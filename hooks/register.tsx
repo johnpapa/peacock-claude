@@ -7,7 +7,7 @@ import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petCallSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petNudgeSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -201,6 +201,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
         ...(label === undefined ? {} : { title: label }),
         ...(hasColor ? { color: row.color } : {}),
         ...(pet === undefined ? {} : { pet }),
+        ...(typeof row.glyph === 'string' && !(row.isPlain === true && row.hasIcon !== true) ? { glyph: row.glyph } : {}),
         kind: question !== undefined ? 'question' : isFinished ? 'finished' : 'waiting',
         text: doing.text,
         ...(question === undefined ? {} : { question }),
@@ -215,9 +216,6 @@ async function watchAsks($: EngineInterface): Promise<void> {
 
   if (found.length < 2) {
     isStackOpen = false
-  }
-  if (!found.some(ask => ask.key === openedNudge)) {
-    openedNudge = undefined
   }
   // A hide is kept only while what it hid still waits, so the list can't grow without end.
   const waitingNow = new Set(seenKeys)
@@ -246,7 +244,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
 }
 
 // A press on the card. It acts only on what is still on show: anything else does nothing.
-async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide' | 'more' | 'stack' | 'hide-all'): Promise<void> {
+async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide' | 'stack' | 'hide-all'): Promise<void> {
   if (press === 'stack') {
     isStackOpen = !isStackOpen
     await $.ui.invalidate('ui.render')
@@ -272,13 +270,6 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
   if (ask === undefined) {
     return
   }
-  if (press === 'more') {
-    // The arrow on the one that is open closes it, and on another opens that one in its place.
-    openedNudge = openedNudge === ask.key ? undefined : ask.key
-    await $.ui.invalidate('ui.render')
-
-    return
-  }
   if (press === 'open') {
     if (ask.appId !== undefined) {
       await openBeside($, ask.from, ask.appId, ask.name)
@@ -298,36 +289,29 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
 const called = new Map<string, number | 'settled'>()
 // How long a pet calls out for. Its movement ends a little sooner, so the change to the resting pet isn't seen.
 const CALL_MS = 4_000
-const call = (pet: Parameters<typeof petCallSvg>[0], color: string) => petCallSvg(pet, 'bold', color, ICON_WIDTH / ICON_HEIGHT)
 
-// The room kept at a card's left edge for its arrow, in cells.
+// The room the arrow of the line for them all has, in cells.
 const NUDGE_ARROW_ROOM = 3
-// How wide the bar in a project's color is, in cells: a slim edge, not a block.
-const BAR_WIDTH = 0.5
-// The place every card's pet or dot is drawn in, in points, so the names after it line up whatever the pet.
-const ICON_WIDTH = 26
-const ICON_HEIGHT = 20
-const dotSvg = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}"><circle cx="${ICON_WIDTH / 2}" cy="${ICON_HEIGHT / 2}" r="4.5" fill="${color}"/></svg>`
-// Which card the person opened, by its key. None is open until they press its arrow: at rest a nudge is one line.
-let openedNudge: string | undefined
-// Whether the one line that stands for several waiting sessions is opened into a line for each.
+// How large a pet is beside its "psst!", in points: as tall as a line of words.
+const PET_HEIGHT = 20
+// Whether the line that stands for several waiting sessions is open, showing each of them. Closed at first, so
+// however many wait, the nudges are one line until the person asks for more.
 let isStackOpen = false
-// How many are listed once that line is opened. The rest are a count.
+// The look, kept easy to change while it is being chosen. Two lines a session puts the project after what it needs;
+// three gives the project a line of its own, as on the board. Without an X on each, only the line for them all hides.
+const NUDGE_LINES: 2 | 3 = 2
+const HAS_OWN_HIDE: boolean = true
+// How many sessions an opened line shows. The rest are a count.
 const MAX_NUDGES = 5
-// How tall the line between the lines of one card is, in rows: about two pixels in the app.
-const DIVIDER_HEIGHT = 0.1
-
-// The one that is open among those on show, if any.
-const openNudge = (shown: readonly Ask[]): Ask | undefined => shown.find(ask => ask.key === openedNudge)
 
 // What a waiting session is said to do, in the same few words wherever it is said.
 export const nudgeSays = (ask: Pick<Ask, 'kind' | 'text'>): string =>
   ask.kind === 'question' ? 'asks' : ask.kind === 'finished' ? 'is ready for your reply' : ask.kind === 'waiting' && ask.text.startsWith('Asks to ') ? 'needs your permission' : 'is waiting on you'
 
-// The nudges, in the app's own font with real buttons. At rest they are one line, however many sessions wait: one
-// session is its own line, and several are a line that says how many and opens into a line for each. A session's arrow
-// then shows its question. Each session's line has a bar in its project's color, so a color always means one project.
-// Three things can be done, always in the same places: answer under the question, and Open and Hide at the right.
+// The nudges, in the app's own font. They tell, and never answer: a session can be opened or hidden, nothing more. At
+// rest they are one line, however many sessions wait: one session is its own two lines, and several are a line that
+// says how many and opens into two lines for each, laid out as a row of the board with the board's pointer line down to
+// what the session needs. No fill, bar or frame of their own: the app's panel around the band is the card.
 async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number) {
   const table = $.ui.resolve(e)
   const { Box, Button, Text } = table
@@ -350,122 +334,130 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     </Button>
   )
   const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
-  const says = nudgeSays
-  // The question has its own line. Anything else is said by the session's line, unless that only repeats the heading.
-  const lineOf = (ask: Ask): string =>
-    ask.kind === 'question' && ask.question !== undefined ? ask.question.text : isPermission(ask) ? `To ${ask.text.slice('Asks to '.length)}` : ask.kind === 'finished' ? (ask.text.startsWith('Finished:') ? ask.text : '') : ask.text === 'Waiting for your answer' ? '' : ask.text
-  const hasMore = (ask: Ask): boolean => lineOf(ask) !== '' || (ask.kind === 'question' && ask.question !== undefined && ask.question.options.length > 0)
+  // What the session needs, in the board's words where it has them.
+  const needs = (ask: Ask): string =>
+    ask.kind === 'question' ? ask.text : isPermission(ask) ? `Needs your permission ${ask.text.slice('Asks '.length)}` : ask.kind === 'finished' ? 'Ready for your reply' : ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
   const isStack = list.length > 1
   const shown = isStack ? list.slice(0, MAX_NUDGES) : list
-  const open = openNudge(shown)
   const left = list.length - shown.length
-  // A pet calls out when it is first drawn here, and never again for the same wait.
-  const callsNow = (ask: Ask): boolean => {
+  // A nudge calls out when it is first drawn here, and never again for the same wait. Every one is asked, so each is noted.
+  const calling = list.filter(ask => {
     if (!called.has(ask.key)) {
       called.set(ask.key, now)
     }
     const since = called.get(ask.key)
 
     return typeof since === 'number' && now - since >= 0 && now - since < CALL_MS
-  }
-  // A session's pet in its color, or a dot for a project without one. With icons hidden nothing stands in.
-  const icon = (ask: Ask, calls: boolean) => {
-    const pet = ask.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
+  })
+  // A session's pet stays beside the words, and for the first few seconds it bobs softly and "psst!" is said after it, at
+  // the size of the words around it. Only the word comes and goes. A session with no pet has the word alone.
+  const petOf = (ask: Ask | undefined, isCalling = ask !== undefined && calling.includes(ask)) => {
+    const pet = ask?.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
 
-    if (pet !== undefined && Svg !== undefined) {
-      const made = calls ? call(pet, ask.color ?? PLAIN_PET) : undefined
-
-      return made !== undefined ? (
-        <Svg source={made.source} alt={`A small ${petLabel(pet)} that says psst`} height={ICON_HEIGHT} width={Math.round(ICON_HEIGHT * made.ratio)} />
-      ) : (
-        <Svg source={petSvg(pet, 'bold', ask.color ?? PLAIN_PET)} alt={`A small ${petLabel(pet)}`} height={ICON_HEIGHT} width={ICON_WIDTH} />
-      )
-    }
-    if (ask.color === undefined || !icons) {
+    if (ask === undefined || (pet === undefined && !isCalling)) {
       return null
     }
 
-    return Svg !== undefined ? <Svg source={dotSvg(ask.color)} alt="A dot in the project's color" height={ICON_HEIGHT} width={ICON_WIDTH} /> : <Text color={ask.color}>●</Text>
-  }
-
-  // One session's line, laid out as a row of the board: what it is about and how long it has waited, and under that,
-  // quietly, its project and what it needs. Nothing on it wraps: a long title is cut, and the arrow at its left and the
-  // X at its right keep their places at every width. Only an opened question takes more lines.
-  const card = (ask: Ask, at: number) => {
-    const waited = elapsedText(ask.since, now)
-    const isOpen = ask === open
-    // A pet calls out where it stands alone. In a list it would push its line out of step with the others.
-    const calls = !isStack && callsNow(ask)
-    const question = ask.kind === 'question' ? ask.question : undefined
-    const line = lineOf(ask)
-    const canOpenIt = canOpenAny && ask.appId !== undefined
-    const where = canOpenIt ? 'open it to answer' : 'answer it in its own session'
-    const more = hasMore(ask)
-    const words = (
-      <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
-        <Box gap="sm">
-          <Box flexGrow={1} flexShrink={1} minWidth={0}>
-            <Text bold wrap="truncate-end">
-              {ask.title ?? ask.name}
-            </Text>
-          </Box>
-          <Box gap="sm" flexShrink={0}>
-            {waited === undefined || waited === 'just now' ? null : (
-              <Text dimColor tabular>
-                {waited}
-              </Text>
-            )}
-            {canOpenIt && isCard && <Text dimColor>→</Text>}
-          </Box>
-        </Box>
-        <Text dimColor wrap="truncate-end">
-          {ask.title === undefined ? says(ask) : `${ask.name} · ${says(ask)}`}
-        </Text>
+    return (
+      <Box gap="xs" alignItems="center" flexShrink={0}>
+        {pet !== undefined && Svg !== undefined && <Svg source={petNudgeSvg(pet, 'bold', ask.color ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={PET_HEIGHT} width={PET_HEIGHT} />}
+        {isCalling && (
+          <Text bold color={ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)}>
+            psst!
+          </Text>
+        )}
       </Box>
     )
+  }
+  // The session's icon as the board shows it, so the same session looks the same in both. With icons hidden, a mark in
+  // no color, so the pointer line has somewhere to start.
+  const icon = (ask: Ask) => (!icons ? <Text>{MARKS[ask.kind === 'finished' ? 2 : 0]}</Text> : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
+  const Hook = ({ rowsAbove }: { rowsAbove: number }) =>
+    Svg !== undefined ? (
+      <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
+    ) : (
+      <Box flexDirection="column" flexShrink={0} width={ICON_ROOM}>
+        {rowsAbove > 0 && <Text dimColor>│</Text>}
+        <Text dimColor>╰─</Text>
+      </Box>
+    )
+  // How many need an answer and how many are only finished, so the count agrees with the board's "Needs you".
+  const ready = list.filter(ask => ask.kind === 'finished').length
+  const waiting = list.length - ready
+  const count = (isShort: boolean): string => {
+    const need = waiting === 0 ? '' : isShort ? `${waiting} need${waiting === 1 ? 's' : ''} you` : `${waiting} session${waiting === 1 ? ' needs' : 's need'} you`
+
+    return need === '' ? `${ready} session${ready === 1 ? '' : 's'} ready` : ready === 0 ? need : `${need} · ${ready} ready`
+  }
+
+  // One session, as a row of the board: its icon, what it is about and how long it has waited, and the pointer line down
+  // to what it needs, with its project after that. Nothing wraps: a long title or need is cut, and the X keeps its place.
+  // A press anywhere on it but the X shows that session on the right.
+  const card = (ask: Ask, at: number) => {
+    const waited = elapsedText(ask.since, now)
+    const canOpenIt = canOpenAny && ask.appId !== undefined
+    const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
     const body = (
-      <Box gap="sm" alignItems="center" width="100%">
-        {icon(ask, calls)}
-        {words}
+      <Box gap="sm" paddingX={EDGE} paddingY="xs" width="100%">
+        {/* Icons differ in width, so each has the same room and the titles line up. */}
+        <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM}>
+          <Box justifyContent="center" minWidth={ICON_ROOM}>
+            {icon(ask)}
+          </Box>
+          <Hook rowsAbove={hasNameLine ? 1 : 0} />
+        </Box>
+        <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+          <Box gap="sm">
+            {!isStack && petOf(ask)}
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+              <Text bold wrap="truncate-end">
+                {ask.title ?? ask.name}
+              </Text>
+            </Box>
+            <Box gap="sm" flexShrink={0}>
+              {waited === undefined || waited === 'just now' ? null : (
+                <Text dimColor tabular>
+                  {waited}
+                </Text>
+              )}
+              {canOpenIt && isCard && <Text dimColor>→</Text>}
+            </Box>
+          </Box>
+          {hasNameLine && (
+            <Text dimColor wrap="truncate-end">
+              {ask.name}
+            </Text>
+          )}
+          <Box gap={0}>
+            <Box flexShrink={1} minWidth={0}>
+              <Text wrap="truncate-end">{needs(ask)}</Text>
+            </Box>
+            {ask.title !== undefined && !hasNameLine && (
+              <Box flexShrink={0}>
+                {/* The app would drop a plain space here. */}
+                <Text dimColor>{`\u00a0· ${ask.name}`}</Text>
+              </Box>
+            )}
+          </Box>
+        </Box>
       </Box>
     )
 
     return (
-      <Box flexDirection="row" backgroundColor="userMessageBackground">
-        <Box width={BAR_WIDTH} flexShrink={0} {...(ask.color === undefined ? { backgroundColor: 'promptBorder' } : { backgroundColor: ask.color })} />
-        <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0} paddingX={EDGE} paddingY="xs">
-          <Box gap="xs" alignItems="center">
-            {/* The arrow that opens and closes it is at the far left, where lists have it. Every line in a stack keeps its
-                place, also one with nothing to open, so the pets and names line up. */}
-            {(isStack || more) && (
-              <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
-                {more && mark(`peacock-nudge-more-${at}`, isOpen ? 'Less' : 'More', isOpen ? '▼' : '▶\uFE0E', () => pressNudge($, ask.key, 'more'), isOpen)}
-              </Box>
-            )}
-            {/* A press on the line itself shows that session on the right, as a row of the board does. Where the app can't
-                draw a button that holds a Box, a small button says so. */}
-            <Box flexGrow={1} flexShrink={1} minWidth={0}>
-              {canOpenIt && isCard ? (
-                <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.title === undefined ? '' : `${ask.title}, `}${ask.name}`} onPress={() => pressNudge($, ask.key, 'open')}>
-                  {body}
-                </Button>
-              ) : (
-                body
-              )}
-            </Box>
-            <Box gap="xs" flexShrink={0} alignItems="center">
-              {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
-              {mark(`peacock-nudge-hide-${at}`, 'Hide', '✕', () => pressNudge($, ask.key, 'hide'))}
-            </Box>
-          </Box>
-          {isOpen && (
-            <Box flexDirection="column" gap="xs" paddingLeft={isStack || more ? NUDGE_ARROW_ROOM + 1 : 0} paddingTop="xs">
-              {line !== '' && <Text>{line}</Text>}
-              {/* A nudge never answers for you: the answers are said plainly, so nothing looks like a button. */}
-              {question !== undefined && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
-              {question !== undefined && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
-            </Box>
+      <Box gap={0} alignItems="flex-start">
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          {canOpenIt && isCard ? (
+            <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.title === undefined ? '' : `${ask.title}, `}${ask.name}`} onPress={() => pressNudge($, ask.key, 'open')}>
+              {body}
+            </Button>
+          ) : (
+            body
           )}
+        </Box>
+        <Box gap="xs" flexShrink={0} alignItems="center" paddingY="xs">
+          {/* Where the app can't draw a button that holds a Box, a small arrow opens it. */}
+          {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.name}`} dimColor onPress={() => pressNudge($, ask.key, 'open')}>→</Button>}
+          {(HAS_OWN_HIDE || !isStack) && mark(`peacock-nudge-hide-${at}`, 'Hide', '✕', () => pressNudge($, ask.key, 'hide'))}
         </Box>
       </Box>
     )
@@ -475,31 +467,25 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     return card(list[0]!, 0)
   }
 
-  // A thin line between the lines of the one card. The terminal has nothing thinner than a row, so there the lines touch.
-  const divider = (key: string) => (Svg !== undefined ? <Box key={key} height={DIVIDER_HEIGHT} flexShrink={0} backgroundColor="promptBorder" /> : null)
-
-  // Several are one card that grows: its first line says how many, and opened, each session is a line inside it. No
-  // line has an outline of its own, so it reads as one thing, and each session keeps its bar in its project's color.
   return (
-    <Box flexDirection="column" gap={0} backgroundColor="userMessageBackground">
-      {/* The line that stands for them all: only how many, so long names can't crowd it. It has no project's color, and it
-          is one line at every width. */}
-      <Box flexDirection="row" backgroundColor="userMessageBackground">
-        <Box width={BAR_WIDTH} flexShrink={0} backgroundColor="promptBorder" />
-        <Box gap="xs" alignItems="center" flexGrow={1} flexShrink={1} minWidth={0} paddingX={EDGE} paddingY="xs">
-          <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
-            {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
-          </Box>
-          <Box flexGrow={1} flexShrink={1} minWidth={0}>
-            <Text bold wrap="truncate-end">{`${list.length} sessions need you`}</Text>
-          </Box>
-          <Box flexShrink={0}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
+    <Box flexDirection="column" gap={0}>
+      {/* The line that stands for them all: only how many, so long names can't crowd it, and one line at every width. For
+          its first few seconds a pet says "psst!" on it. */}
+      <Box gap="xs" alignItems="center" paddingY="xs">
+        <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
+          {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
         </Box>
+        {/* One pet speaks for them all: the first session that has one, so it doesn't change when the call is over. */}
+        {petOf(list.find(ask => ask.pet !== undefined) ?? calling[0], calling.length > 0)}
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          {/* While a pet calls out, the count is said in fewer words, so both fit a narrow window. */}
+          <Text bold wrap="truncate-end">{count(calling.length > 0)}</Text>
+        </Box>
+        <Box flexShrink={0}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
       </Box>
-      {isStackOpen && shown.flatMap((ask, at) => [divider(`peacock-nudge-line-${at}`), card(ask, at)])}
-      {isStackOpen && left > 0 && divider('peacock-nudge-line-rest')}
+      {isStackOpen && shown.map((ask, at) => card(ask, at))}
       {isStackOpen && left > 0 && (
-        <Box paddingX={NUDGE_ARROW_ROOM + 2}>
+        <Box paddingX={EDGE + ICON_ROOM + 1}>
           <Text dimColor wrap="truncate-end">{left === 1 ? '1 more session is waiting. Hide one to see it.' : `${left} more sessions are waiting. Hide one to see the next.`}</Text>
         </Box>
       )}
