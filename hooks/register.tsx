@@ -1824,6 +1824,8 @@ export const register: Register = on => {
     const rowRoom = canOpenRows ? 'xs' : 0
     const rowGap = canOpenRows ? 0 : 'sm'
     const titleGap = canOpenRows ? 0 : 'xs'
+    // A step less, for the room the last row of a group has below it.
+    const groupGap = canOpenRows ? 'md' : 'lg'
     const lastOpened = canOpenRows ? await readOpened($) : null
     // The title a row leads with. One that only says the project's name again is none.
     const titleOf = (row: Row): string | undefined => {
@@ -1902,8 +1904,9 @@ export const register: Register = on => {
           {/* No wider than the row, so a long title is cut inside it and not past it. */}
           <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
             {/* What the session is about, or the project's name when it has no title, and the time at the right edge. */}
-            <Box gap="sm" justifyContent="space-between">
-              <Box flexShrink={1} minWidth={0}>
+            <Box gap="sm">
+              {/* It takes the width that is left, so the times end on one line whatever its length. */}
+              <Box flexGrow={1} flexShrink={1} minWidth={0}>
                 {answer && !hasSecond ? (
                   answer
                 ) : title === undefined ? (
@@ -1914,19 +1917,19 @@ export const register: Register = on => {
                   </Text>
                 )}
               </Box>
-              {lasted !== undefined && (
-                <Box flexShrink={0}>
+              <Box gap="sm" flexShrink={0}>
+                {lasted !== undefined && (
                   <Text dimColor tabular>
                     {lasted === 'just now' ? 'now' : lasted}
                   </Text>
-                </Box>
-              )}
-              {/* Every row keeps the arrow's place, so the times line up. */}
-              {canOpenRows && (
-                <Box flexShrink={0} minWidth={ARROW_ROOM} justifyContent="flex-end">
-                  {appId !== undefined && <Text>→</Text>}
-                </Box>
-              )}
+                )}
+                {/* Every row keeps the arrow's place, also the board's own, which has none. */}
+                {canOpenRows && (
+                  <Box flexShrink={0} width={ARROW_ROOM} justifyContent="flex-end">
+                    {appId !== undefined && <Text dimColor>→</Text>}
+                  </Box>
+                )}
+              </Box>
             </Box>
             {/* The project, below a title. Two sessions of one project with no title have the time each started. */}
             {second}
@@ -2017,7 +2020,7 @@ export const register: Register = on => {
     const shownIdle = isCut ? idle.filter((_, at) => at === ownAt || at < (ownAt < IDLE_MAX ? IDLE_MAX : IDLE_MAX - 1)) : idle
 
     return (
-      <Box flexDirection="column" gap="lg">
+      <Box flexDirection="column" gap={groupGap}>
         <Box flexDirection="column" gap={0} paddingX={EDGE}>
           {/* The button is at the top, so a long board can't hide it, with what it adds right below it. */}
           <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
