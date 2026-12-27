@@ -784,6 +784,8 @@ const NO_ICON = 'no-icon'
 // Nudges are on to begin with too, and came after people had saved their lists: the same kind of mark says they are hidden.
 // On, they still draw nothing until the board's details are on, so nothing more is saved until the person asks for that.
 const NO_NUDGES = 'no-nudges'
+// Nothing, as tall as the band's small pet: it holds the pet's place while the pet is up on a nudge.
+const PET_GONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 26"/>'
 
 function placesIn(saved: unknown): Place[] {
   if (!Array.isArray(saved)) {
@@ -2109,12 +2111,15 @@ export const register: Register = on => {
     )
   })
 
+  // Whether nudges draw above the band's row. A session the person hasn't written in yet stays as the app drew it.
+  const showsNudges = (list: readonly Ask[], props: { hasSurvey?: unknown; isCollapsed?: unknown }, hasSpoken: boolean): boolean =>
+    list.length > 0 && !props.hasSurvey && !props.isCollapsed && hasSpoken
+
   // The card above the band's row. A hook of its own around the band's, so it shows with the band off or no color set.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const list = await read($, asks)
 
-    // A session the person hasn't written in yet stays as the app drew it.
-    if (list.length === 0 || e.props.hasSurvey || e.props.isCollapsed || !(await read($, spoken))) {
+    if (!showsNudges(list, e.props, await read($, spoken))) {
       return next(e)
     }
     const { Box } = $.ui.resolve(e)
@@ -2142,11 +2147,20 @@ export const register: Register = on => {
     // With no room beside the message box for the pet, it sits here, small, at the end of the row.
     const pet = e.surface === 'desktop' && places.includes('pet') ? (await readPet($, current.root))?.pet : undefined
     const guest = pet !== undefined && petSpot(pet).isAway ? pet : undefined
-    const small = guest !== undefined && Svg !== undefined ? <Svg source={petSvg(guest, 'bold', current.isPlain ? PLAIN_PET : current.color)} alt={`A small ${petLabel(guest)}`} height={26} /> : undefined
+    // One pet, not two: while a nudge shows, the pet stands on the nudge's line, and comes back here when nothing
+    // needs the person, or the nudge is hidden. The row keeps the pet's height meanwhile, so the band doesn't move.
+    const waiting = await read($, asks)
+    const isUp = guest !== undefined && showsNudges(waiting, e.props, await read($, spoken)) && waiting.some(ask => ask.pet !== undefined)
+    const small =
+      guest === undefined || Svg === undefined ? undefined : isUp ? (
+        <Svg source={PET_GONE} alt="" height={26} width={1} />
+      ) : (
+        <Svg source={petSvg(guest, 'bold', current.isPlain ? PLAIN_PET : current.color)} alt={`A small ${petLabel(guest)}`} height={26} />
+      )
 
     // With the band off, the small one sits by itself on top of the message box, at its right end.
     if (!places.includes('band')) {
-      return small === undefined ? (
+      return small === undefined || isUp ? (
         next(e)
       ) : (
         // One row tall, so the box the app draws around it is as short as it can be. The pet is a little taller than

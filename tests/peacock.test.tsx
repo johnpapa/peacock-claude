@@ -4280,6 +4280,44 @@ test('the pet on a nudge is this project\'s own, in its color, and with no pet h
   expect((await look('terminal')).texts).not.toContain('psst!')
 })
 
+test('one pet, not two: the band\'s small pet goes up to the nudge while sessions wait, and comes back', async ($, on) => {
+  const { store, look, press } = await crowd($, on)
+  const cats = async () => (await look()).svgs.filter(svg => svg.alt === 'A small cat')
+  // No room beside the message box, so the small pet is the band's: a project with a color, so it has a band.
+  await $.command.run(typed('#2f6fd0'))
+  const spot = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 2, floatRows: 14, floatColumns: 103, isWorking: false, view: {} } } as never)
+  await tick()
+  // While sessions wait the pet stands on the nudge's line only. The band keeps a place as tall as its pet was, so
+  // it doesn't change height.
+  let seen = await cats()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.source).toContain('scale(-1 1)')
+  expect((await look()).svgs.filter(svg => svg.alt === '' && svg.height === 26)).toHaveLength(1)
+  // With the band off the pet had a row of its own on the message box: that row is gone while the nudge has the pet.
+  await $.command.run(typed('hide band'))
+  expect(await cats()).toHaveLength(1)
+  expect((await look()).svgs.filter(svg => svg.alt === '' && svg.height === 26)).toHaveLength(0)
+  await $.command.run(typed('show band'))
+  // Hidden with the X, the nudge is gone and the pet is back in the band, facing as it did.
+  await press('peacock-nudge-hide-all')
+  await tick()
+  seen = await cats()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.source).not.toContain('scale(-1 1)')
+  // A session waits anew: up it goes again. Nudges turned off: back to the band.
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 1_050_000, doing: { text: 'Asks to run a command: npm test' } })
+  await tick()
+  seen = await cats()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.source).toContain('scale(-1 1)')
+  await $.command.run(typed('hide nudges'))
+  await tick()
+  seen = await cats()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.source).not.toContain('scale(-1 1)')
+  await spot.unmount()
+})
+
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
   const { look } = await crowd($, on)
   const named = async (columns: number) => (await look('desktop', columns)).svgs.map(svg => svg.alt).filter(alt => alt !== '')
