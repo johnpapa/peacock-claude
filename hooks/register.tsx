@@ -23,7 +23,8 @@ const HEADING_BAR = 4.6
 // A bright orange-red (#ff3d00) on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
 const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
 // Over a backdrop the app draws a heading or a tool row in its own text color, and says nothing, unless a solid color is
-// under the words. No padding keeps the words in place.
+// under the words. The app insets such rows by about 4 points of its own; padding 0 takes that away, so they start that much
+// further left (seen in the desktop app, 2026-12-27).
 const SOLID = { backgroundColor: 'bg-assistant-message', padding: 0 } as const
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
