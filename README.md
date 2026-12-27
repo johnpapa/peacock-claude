@@ -51,7 +51,7 @@ The desktop app shows everything. Other places show less:
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 | Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
-![Claude Code in the terminal with a purple Peacock for Claude color: the status title, a purple bar beside your message, the band with its purple outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
+![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, the band with its green outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
 
 See also [what it can't do](docs/troubleshooting.md#what-it-cant-do).
 
