@@ -1,0 +1,41 @@
+# Privacy, and what it runs
+
+Peacock for Claude sends nothing anywhere. What it saves stays in a file on your computer.
+
+## What it saves
+
+The files are under `~/.claude/plugins/store`, one file for each installed copy:
+
+- **Your choices:**
+  - Each project's folder path, with its color, icon, backdrop, and pet
+  - Your places and favorites
+  - Whether details are on, whether Peacock for Claude is paused, and whether Claude can run it
+  - A list of choices already copied from another copy's file, only while that file can't be read. It can include the folder path of a project you cleared
+- **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show details.
+- **What each session is doing:** only with the board's details on. The same line then also holds one of these:
+  - Claude's question and its possible answers
+  - The name of the step, file, or tool in use, or the site being read
+  - Claude's short description of a command or an agent
+
+  It never holds the command itself, a file's folder or contents, or your messages. It is removed when the session ends or you turn details off.
+- **Nudges** save nothing of their own. They read the lines above.
+
+`/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
+
+To report a security problem, see [SECURITY.md](../SECURITY.md).
+
+## What it runs
+
+Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing, and sends nothing anywhere. It does these things, and nothing else:
+
+- **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
+- **A tool for Claude.** It lists a tool named `peacock` that runs the same code as the `/peacock` command, except `clear all` and `ask`. After `/peacock ask off`, the tool stays listed with a one-line description, and does nothing until you say yes to turning it back on.
+- **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
+- **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
+- **Session events.** When a session starts, changes state, or ends, it updates that session's line on the board.
+- **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices another copy saved. It brings those over. It reads only files whose names start with `peacock_`, and never changes them.
+- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question, or asks for permission. Only with the board's details on, it saves one line made from that. It only watches: it never answers, changes, or blocks a call.
+- **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
+- **Session titles.** While the board is open, it shows each session's title and start time. It reads them from the small files Claude Code keeps in `~/.claude/sessions`. It never changes those files and saves none of what it reads.
+- **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
+- **Opening a session.** Only when you press a row on the board or a nudge, it asks the desktop app to show that session. It uses the app's own tool for that. The app's id for the session comes from the same small files as its title.

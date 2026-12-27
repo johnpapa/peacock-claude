@@ -11,6 +11,7 @@ Peacock for Claude is a Claude Code mod (plugin name `peacock`). It gives each p
 - `hooks/make-colors.js`: Anthropic's kit. Don't edit it.
 - `types/index.d.ts`: the `$.state` contract.
 - `tests/peacock.test.tsx`: the tests.
+- `docs/`: the guides, one page for each feature.
 
 ## Naming
 
@@ -70,7 +71,12 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 
 ## Docs and art
 
-- Keep README tables plain markdown.
+- The README is the front door: what it is, where it works, install and first steps. How each feature works goes in its page in `docs/`, and `docs/README.md` lists the pages. Say a thing in one place and link to it.
+- Use the `writing-guidelines` skill in `.claude/skills/` when you write or change docs.
+- Keep pages short, and give a feature only the words it needs: a line for one that explains itself, a page for one that doesn't. Lead with the command to type. Leave out how it is built and rare cases.
+- A change to a feature updates its page in the same pull request. Check each sentence against the code, and every link.
+- Keep tables plain markdown.
+- When a picture shows dark and light mode, label each one **Dark** or **Light**: in the table heading above it, or in the picture itself.
 - Mockups and scenes are original art. Never recreate an existing character, mascot or game.
 - Keep `.vscode/settings.json`.
 - Issues that were tried and parked get the `not planned` label, a status line and their findings.
