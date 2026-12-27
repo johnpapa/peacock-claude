@@ -4003,13 +4003,13 @@ test('several waiting sessions are one line that counts those that need you and 
   expect(seen.buttons.map(button => button.label)).toEqual(['Less', 'Hide all', 'Open Title s-3, shop', 'Hide', 'Open Title s-2, web', 'Hide', 'Open Title s-4, api', 'Hide'])
   expect(seen.buttons.every(button => button.plain)).toBe(true)
   const from = seen.texts.indexOf('Title s-3')
-  expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '1m', '→', 'Needs your permission to edit cart.ts', '\u00a0·\u00a0shop'])
+  expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '→', '1m', 'Needs your permission to edit cart.ts', '\u00a0·\u00a0shop'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts).toContain('Ready for your reply')
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual(['◆', '○', '🧪'])
   expect(seen.rooms).toBe(3)
-  // The row's button fills the row, and the time and arrow are pushed to its end, so the times of all rows end at one
-  // place in a window of any width. Seen in the app: in a wide window each time sat right after its own title.
+  // The row's button fills the row, and the time is pushed to its end, so the times of all rows end at one place in a
+  // window of any width. The arrow comes before it, right after the title: at the end it read as pointing at the X. Seen in the app: in a wide window each time sat right after its own title.
   expect(seen.holder).toBe('column')
   expect(seen.ends).toBe(3)
   // In a narrow window the project's name gives way long before what the session needs.
@@ -4040,7 +4040,10 @@ test('several waiting sessions are one line that counts those that need you and 
   expect((await look()).texts).not.toContain('Title s-3')
   store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 995_000, doing: { text: 'Asks to run a command: npm test' } })
   await tick()
-  // It calls out again, with the pet that speaks for them all, and the count in fewer words beside it.
+  // It calls out again after its quiet moment, with the pet that speaks for them all.
+  await look()
+  clock += 2_100
+  await tick()
   seen = await look()
   expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
   expect(seen.texts).toContain('2 sessions need you · 1 ready')
@@ -4102,83 +4105,121 @@ test('a press on a nudge\'s line opens that session on the right, and the X besi
   expect((await look()).texts).not.toContain('Title s-2')
 })
 
-test('psst arrives after a quiet moment with soft movement, stays a few seconds and goes, and the pet stays', async ($, on) => {
+test('psst comes out of the pet after a quiet moment, with a hop that can be seen, stays a few seconds and goes', async ($, on) => {
   const { store, look, press } = await crowd($, on)
-  // Closed and just shown: the pet, the count in full, and after it the word, so nothing that was there moves.
+  const named = (seen: Awaited<ReturnType<typeof look>>) => seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')
+  const step = async (ms: number) => {
+    clock += ms
+    await tick()
+  }
+  // Just shown: quiet. The pet rests beside the count, and no word yet.
   let seen = await look()
-  const word = seen.svgs.find(svg => svg.alt === 'psst!')
-  const cat = () => seen.svgs.filter(svg => svg.alt === 'A small cat')
+  expect(named(seen)).toEqual(['A small cat'])
+  expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).not.toContain('class="nb"')
   expect(seen.texts).toContain('2 sessions need you · 1 ready')
-  expect(seen.texts).not.toContain('psst!')
-  expect(cat()).toHaveLength(1)
-  expect(cat()[0]?.height).toBe(20)
-  // The word is drawn at the size of the words beside it: 12.5 points in a picture 20 high, drawn 20 high.
+  // Two seconds on the pet hops and the word comes out of it: the bubble is right after the pet, before the count.
+  await step(2_100)
+  seen = await look()
+  expect(named(seen)).toEqual(['A small cat', 'psst!'])
+  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  const cat = seen.svgs.find(svg => svg.alt === 'A small cat')
+  const word = seen.svgs.find(svg => svg.alt === 'psst!')
+  // The movement starts as it is drawn, never after a wait inside the drawing: a redraw of the band would start such
+  // a wait over, and the word would never come.
+  expect(cat?.source).toMatch(/\.nb\{[^}]*animation:nb 0\.5s ease-in-out 3\}/)
+  expect(word?.source).toMatch(/\.pp\{[^}]*animation:pp 1\.4s ease-out 0\.2s 1 backwards\}/)
+  // A hop of a fifth of the pet's place, four points, three times, with a tip of the head: the first hop was two
+  // points, twice, and wasn't seen.
+  expect(cat?.source).toContain('translateY(-20px) rotate(9deg)')
+  // The pet faces the words, so the word comes from its head, and stands lower, with room above to hop into.
+  expect(cat?.source).toContain('scale(-1 1)')
+  expect(cat?.source).toContain('y="20"')
+  // The word is at the size of the words beside it, with its tail toward the pet.
   expect(word?.height).toBe(20)
   expect(word?.source).toContain('viewBox="0 0 46 20"')
   expect(word?.source).toContain('font-size="12.5"')
-  // It is not there at first: it waits two seconds, pops in and swells, and fades by itself.
-  expect(word?.source).toContain('.pw{opacity:0;')
-  expect(word?.source).toMatch(/\.pp\{[^}]*animation:pp 1\.5s ease-out 2s 1 backwards/)
-  expect(cat()[0]?.source).toMatch(/\.nb\{[^}]*animation:nb 0\.7s ease-in-out 2s 2/)
-  // Someone who asked for less motion still sees the word come and go, and the pet doesn't hop.
+  expect(word?.source).toContain('M0 12l6-3.5v7z')
+  // Someone who asked for less motion sees the word with no movement, and the pet doesn't hop.
   expect(word?.source).toContain('@media (prefers-reduced-motion: reduce){.pp{animation:none}}')
-  expect(cat()[0]?.source).toContain('@media (prefers-reduced-motion: reduce){.nb{animation:none}}')
-  // While it calls, the drawing is the same at every look, so the movement plays once and isn't started over.
-  clock += 3_000
-  await tick()
+  expect(cat?.source).toContain('@media (prefers-reduced-motion: reduce){.nb{animation:none}}')
+  // While it calls, the drawing is the same at every look, so the movement isn't started over by a redraw.
+  await step(2_000)
   expect((await look()).svgs.find(svg => svg.alt === 'psst!')?.source).toBe(word?.source)
-  // Then the word is gone, and the pet stays where it was, at rest, closed and opened.
-  clock += 8_000
-  await tick()
+  // Then the word is gone, and the pet stays, at rest, closed and opened.
+  await step(3_000)
   seen = await look()
-  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(0)
-  expect(cat()).toHaveLength(1)
-  expect(cat()[0]?.source).not.toContain('class="nb"')
+  expect(named(seen)).toEqual(['A small cat'])
+  expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).not.toContain('class="nb"')
   await press('peacock-nudge-stack')
-  seen = await look()
-  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(0)
-  expect(cat()).toHaveLength(1)
+  expect(named(await look()).filter(alt => alt !== '')).toEqual(['A small cat'])
   await press('peacock-nudge-stack')
   // A session that starts to wait later calls again, though the line was already there.
   store.set('session:s-9', { ...asking, id: 's-9', name: 'late', root: '/late', since: 1_005_000, doing: { text: 'Asks to edit b.ts' } })
   await tick()
-  seen = await look()
-  expect(seen.texts).toContain('3 sessions need you · 1 ready')
-  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
-  expect(cat()[0]?.source).toContain('class="nb"')
-  // In a narrow window the count is said in fewer words, so "ready" is never cut, and the word gives way to them.
-  expect((await look('desktop', 38)).texts).toContain('3 sessions need you · 1 ready')
-  seen = await look('desktop', 37)
-  expect(seen.texts).toContain('3 need you · 1 ready')
-  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
-  seen = await look('desktop', 31)
-  expect(seen.texts).toContain('3 need you · 1 ready')
-  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(0)
-  expect(cat()[0]?.source).toContain('class="nb"')
+  expect(named(await look())).toEqual(['A small cat'])
+  await step(2_100)
+  // The word is out at every width, with the pet's hop. The count is said in full where both fit, short where that fits,
+  // and gives its place up in the narrowest. At rest the count is always there.
+  for (let columns = 28; columns <= 60; columns++) {
+    seen = await look('desktop', columns)
+    expect(named(seen)).toEqual(['A small cat', 'psst!'])
+    expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).toContain('class="nb"')
+    const said = seen.texts.find(text => text.includes('need you'))
+    expect(said).toBe(columns >= 45 ? '3 sessions need you · 1 ready' : columns >= 37 ? '3 need you · 1 ready' : undefined)
+  }
   // The terminal has no pictures: the word is text there.
   expect((await look('terminal')).texts).toContain('psst!')
-  // A nudge that is alone says it after its title.
-  clock += 8_000
-  await tick()
+  await step(5_000)
+  for (let columns = 28; columns <= 60; columns++) {
+    seen = await look('desktop', columns)
+    expect(named(seen)).toEqual(['A small cat'])
+    expect(seen.texts.find(text => text.includes('need you'))).toBe(columns >= 38 ? '3 sessions need you · 1 ready' : '3 need you · 1 ready')
+  }
+  // A nudge that is alone says it between its pet and its title.
   await press('peacock-nudge-hide-all')
   store.set('session:s-2', { ...asking, since: 1_020_000, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_12' } } })
   await tick()
+  await look()
+  await step(2_100)
   seen = await look()
   expect(seen.keys).toEqual(['peacock-nudge-open-0', 'peacock-nudge-hide-0'])
-  expect(seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual(['A small cat', 'psst!'])
-  clock += 8_000
-  await tick()
-  seen = await look()
-  expect(seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual(['A small cat'])
+  expect(named(seen)).toEqual(['A small cat', 'psst!'])
+  await step(5_000)
+  expect(named(await look())).toEqual(['A small cat'])
   // With pets off, the word alone, and then nothing in its place.
   await $.command.run(typed('pet off'))
   store.set('session:s-2', { ...asking, since: 1_030_000, doing: { text: 'Asks: Once more?', question: { ...simulator, id: 'toolu_13' } } })
   await tick()
-  seen = await look()
-  expect(seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual(['psst!'])
+  await look()
+  await step(2_100)
+  expect(named(await look())).toEqual(['psst!'])
+  await step(5_000)
+  expect(named(await look())).toEqual([])
+})
+
+test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
+  const { look } = await crowd($, on)
+  const named = async (columns: number) => (await look('desktop', columns)).svgs.map(svg => svg.alt).filter(alt => alt !== '')
+  await look()
+  clock += 2_100
+  await tick()
+  expect(await named(120)).toEqual(['A small cat', 'psst!'])
   clock += 8_000
   await tick()
-  expect((await look()).svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual([])
+  expect(await named(120)).toEqual(['A small cat'])
+  // A new session, as when the person closes one and opens another in the same folder: the same questions wait, and it
+  // has not called for them yet.
+  await $.session.start({ ...start, session_id: 's-new' } as never)
+  await $.prompt.submit({ text: 'hello' } as never)
+  await tick()
+  for (const columns of [120, 38, 30]) {
+    expect(await named(columns)).toEqual(['A small cat'])
+  }
+  clock += 2_100
+  await tick()
+  for (const columns of [120, 38, 30]) {
+    expect(await named(columns)).toEqual(['A small cat', 'psst!'])
+  }
 })
 
 test('with icons hidden a nudge still has a mark for the pointer line to start from, in no color, and the titles line up', async ($, on) => {

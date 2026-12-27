@@ -287,8 +287,10 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
 
 // When each card on show was first drawn here, or 'settled' once its pet has called out and rests.
 const called = new Map<string, number | 'settled'>()
-// How long a nudge calls out for: the quiet wait, the word's stay, and a moment more so its end isn't cut.
-const CALL_MS = (CALL_WAIT_S + CALL_STAY_S) * 1_000 + 300
+// How long a nudge calls out for: the quiet wait, then the word's stay. The mod draws each part when it begins, so the
+// movement never waits inside a drawing, where a redraw of the band would start the wait over.
+const CALL_WAIT_MS = CALL_WAIT_S * 1_000
+const CALL_MS = (CALL_WAIT_S + CALL_STAY_S) * 1_000
 // The color the word is said in for a session with no color: quiet, and readable in light and dark.
 const PLAIN_WORD = '#8f8f8a'
 // The room the line for them all needs besides its words, and the room the word a pet says takes, in cells.
@@ -358,10 +360,14 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const calling = list.filter(ask => {
     if (!called.has(ask.key)) {
       called.set(ask.key, now)
+      // Drawn again when the quiet wait is over and when the call is, whatever else redraws the band or doesn't.
+      for (const wait of [CALL_WAIT_MS, CALL_MS]) {
+        $.clock.after(wait + 20, () => void Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined))
+      }
     }
     const since = called.get(ask.key)
 
-    return typeof since === 'number' && now - since >= 0 && now - since < CALL_MS
+    return typeof since === 'number' && now - since >= CALL_WAIT_MS && now - since < CALL_MS
   })
   // A session's pet stays beside the words. When a nudge calls out the pet waits a moment, hops, and "psst!" pops in
   // after the words, so nothing that was there moves. Only the word comes and goes.
@@ -423,20 +429,25 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
           <Box gap="sm">
             {!isStack && petOf(ask)}
+            {!isStack && calling.includes(ask) && psst(ask)}
             <Box flexShrink={1} minWidth={0}>
               <Text bold wrap="truncate-end" {...(ask.title === undefined && named !== undefined ? { color: named } : {})}>
                 {ask.title ?? ask.name}
               </Text>
             </Box>
-            {!isStack && calling.includes(ask) && psst(ask)}
-            {/* The time and the arrow end every row at the same place, whatever the title's length. */}
-            <Box gap="sm" flexGrow={1} flexShrink={0} justifyContent="flex-end">
+            {/* The arrow follows the words a press acts on. At the row's end it read as pointing at the X. */}
+            {canOpenIt && isCard && (
+              <Box flexShrink={0}>
+                <Text dimColor>→</Text>
+              </Box>
+            )}
+            {/* The time ends every row at the same place, whatever the title's length. */}
+            <Box flexGrow={1} flexShrink={0} justifyContent="flex-end">
               {waited === undefined || waited === 'just now' ? null : (
                 <Text dimColor tabular>
                   {waited}
                 </Text>
               )}
-              {canOpenIt && isCard && <Text dimColor>→</Text>}
             </Box>
           </Box>
           {hasNameLine && (
@@ -475,7 +486,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
             body
           )}
         </Box>
-        <Box gap="xs" flexShrink={0} alignItems="center" paddingY="xs">
+        <Box gap="xs" flexShrink={0} alignItems="center" paddingY="xs" paddingLeft="xs">
           {/* Where the app can't draw a button that holds a Box, a small arrow opens it. */}
           {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.name}`} dimColor onPress={() => pressNudge($, ask.key, 'open')}>→</Button>}
           {(HAS_OWN_HIDE || !isStack) && mark(`peacock-nudge-hide-${at}`, 'Hide', '✕', () => pressNudge($, ask.key, 'hide'))}
@@ -489,8 +500,11 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   }
   const speaker = list.find(ask => ask.pet !== undefined)
   const room = (words: string): number => COUNT_ROOM + words.length * LETTER
-  const isShort = room(count(false)) > columns
-  const hasWordRoom = room(count(isShort)) + PSST_ROOM <= columns
+  const isCalling = calling.length > 0
+  // While the word is out it needs room too: the count is said short sooner, and gives its place up where even that
+  // doesn't fit, so the word is seen at every width.
+  const fits = (words: string): boolean => room(words) + (isCalling ? PSST_ROOM : 0) <= columns
+  const said = fits(count(false)) ? count(false) : fits(count(true)) || !isCalling ? count(true) : undefined
 
   return (
     <Box flexDirection="column" gap={0}>
@@ -501,12 +515,16 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
         </Box>
         {/* One pet speaks for them all: the first session that has one, so it doesn't change when the call is over. */}
-        {petOf(speaker, calling.length > 0)}
-        {/* The count is said in fewer words where the window is too narrow for all of them, so "ready" is never cut. */}
-        <Box flexShrink={1} minWidth={0}>
-          <Text bold wrap="truncate-end">{count(isShort)}</Text>
-        </Box>
-        {calling.length > 0 && hasWordRoom && psst(speaker ?? calling[0]!)}
+        {petOf(speaker, isCalling)}
+        {/* The word comes out of the pet, and the count moves over for it. */}
+        {isCalling && psst(speaker ?? calling[0]!)}
+        {/* The count is said in fewer words where the window is too narrow for all of them, so "ready" is never cut. In
+            the narrowest, the word takes its place for those few seconds. */}
+        {said !== undefined && (
+          <Box flexShrink={1} minWidth={0}>
+            <Text bold wrap="truncate-end">{said}</Text>
+          </Box>
+        )}
         <Box flexGrow={1} />
         <Box flexShrink={0}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
       </Box>
@@ -1755,6 +1773,9 @@ async function settle($: EngineInterface, tries: number): Promise<void> {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    // A session that starts here has seen no nudge yet: each calls out when it first shows in it.
+    called.clear()
+    hidden.clear()
     sessionId = await $.session.id()
     activity = new Activity()
     hasPressed = false
