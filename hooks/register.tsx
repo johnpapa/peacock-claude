@@ -585,10 +585,6 @@ const NAME_KEEPS = 6
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
-// What a waiting session needs, in the words a nudge uses. With no line of its own, its status says it.
-const needOf = (row: Row): string =>
-  row.doing === undefined ? capital(statusText(row)) : row.doing.text.startsWith('Asks to ') ? `Needs your permission ${row.doing.text.slice('Asks '.length)}` : row.doing.text
-
 type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
 
 // What the person set for a project, in words, so that clear asks about all it will delete. Each saved field has its
@@ -2450,7 +2446,7 @@ export const register: Register = on => {
         )
       // The group's name says working or idle. What a waiting session needs is said at full strength, and the rest is quiet.
       const isWaiting = row.status === 'waiting'
-      const said = isWaiting ? needOf(row) : rank(row) === 2 ? undefined : row.doing?.text ?? (isDetailed && isAwaited(row) ? 'Checking…' : undefined)
+      const said = rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isDetailed && isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const under = [place, started].filter(part => part !== undefined).join(' · ')
       const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined

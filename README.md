@@ -258,7 +258,7 @@ Press **Show details** at the top of the board. In a terminal, click it, or pres
 | The session is | Its row says, for example |
 | --- | --- |
 | waiting for an answer | `Asks: Which database should the app use?` |
-| waiting for your permission | `Needs your permission to run a command: publish the package to npm` |
+| waiting for your permission | `Asks to run a command: publish the package to npm` |
 | working through a list of steps | `Step 4 of 7: Fixing the login tests` |
 | working without a list | `Editing notes.md`, `Running a command: build the app` or `Thinking` |
 | waiting for its agents | `Waiting on 3 agents` |
@@ -284,7 +284,7 @@ One waiting session is two lines, laid out like a row of the board: its icon, it
 | The other session | The nudge says |
 | --- | --- |
 | asks a question | `Asks: Which database should the app use?` |
-| waits for permission | `Needs your permission to run a command: npm install` |
+| waits for permission | `Asks to run a command: npm install` |
 | finished and waits for your reply | `Ready for your reply`, for half an hour |
 
 In the desktop app, press the nudge to show that session in a pane on the right, and answer there, where you can see what led to it. The **✕** at its right hides the nudge here; the session keeps waiting, and the nudge comes back only when it waits for something new. Permission is never given from another session.

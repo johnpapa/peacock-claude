@@ -3536,7 +3536,7 @@ test('a waiting session shows its question without the possible answers, and not
   }
 })
 
-test('a waiting row says what the session needs in the words a nudge uses, in plain text', async ($, on) => {
+test('a waiting row says what the session needs in plain text', async ($, on) => {
   const store = engine(on)
   store.set('details', true)
   const other = (id: string, more: object) => store.set(`session:${id}`, { id, name: id, root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'waiting', since: 990_000, at: 999_000, ...more })
@@ -3550,7 +3550,7 @@ test('a waiting row says what the session needs in the words a nudge uses, in pl
   for (const surface of ['desktop', 'terminal'] as const) {
     const { board, texts, buttons } = await readBoard($, surface)
     const after = (name: string) => texts.slice(texts.indexOf(name) + 1).find(text => /^(Asks|Needs)/.test(text))
-    expect(['asks', 'command', 'bare', 'input', 'newer'].map(after)).toEqual(['Asks: Which one?', 'Needs your permission to run a command: build the app', 'Needs your permission', 'Needs your input', 'Needs you: a new thing'])
+    expect(['asks', 'command', 'bare', 'input', 'newer'].map(after)).toEqual(['Asks: Which one?', 'Asks to run a command: build the app', 'Needs your permission', 'Needs your input', 'Needs you: a new thing'])
     // No mark and nothing in bold, and nothing that looks like something to press.
     expect((await board.findAll({ type: 'Text' })).filter(node => /^(Asks|Needs your|Needs you:)/.test(node.text) && node.props.bold === true)).toEqual([])
     expect(buttons.join()).not.toMatch(/Asks|Needs/)
