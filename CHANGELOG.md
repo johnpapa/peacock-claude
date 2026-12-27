@@ -28,6 +28,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
+- In a narrow window the band stays on one line, inside its border. The color's value ran past the border and was cut off, and in the terminal a long name wrapped a few letters at a time. Now the color's value goes first, then the time, and then a long name is cut. ([#164](https://github.com/johnpapa/peacock-claude/pull/164))
 - A new desktop app session uses your project from its first moment. For up to 15 seconds it could use a temporary folder the app starts sessions in, so a color, icon or other choice was saved there ("spare-jusJK2 is now blue"), nothing changed on screen, and the board listed the session under "off". ([#153](https://github.com/johnpapa/peacock-claude/pull/153))
 - A favorite saved in another session is no longer lost when this one has a "Delete the favorite?" or "Replace the favorite?" question open. The answer used to save the list as it was before the question. ([#129](https://github.com/johnpapa/peacock-claude/issues/129))
 - `/peacock favorites save <name>` saves the color. With the plural, `save`, `remove` and a favorite's name were ignored and you got the list. `favorite` and `favorites` now do the same. ([#139](https://github.com/johnpapa/peacock-claude/issues/139))
