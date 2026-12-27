@@ -61,11 +61,11 @@ The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `ou
 
 To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
 
-Here is a session with every place on except `page`:
+Here is a session with every place on except `page`, with a [nudge](nudges.md) from another session:
 
 | Dark | Light |
 | --- | --- |
-| ![A Claude session in dark mode with a cyan Peacock for Claude color](screenshots/dark-hyrox-predictor.png) | ![The same session in light mode](screenshots/light-hyrox-predictor.png) |
+| ![A Claude session in dark mode in purple: the message, the Read row, the Plan heading, the outlined band, and the name beside the message box. Fireflies drift at the sides, a red panda sleeps beside the message box, and a nudge above the band says psst!](screenshots/dark-node-hello.png) | ![The same session in light mode, with the nudge after its psst! is gone](screenshots/light-node-hello.png) |
 
 ## Why a word can look different from your color
 
