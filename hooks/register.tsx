@@ -200,6 +200,11 @@ const hook = (rowsAbove: number): { source: string; height: number } => {
   }
 }
 
+// How the band's name gives way in a narrow window: so much sooner than the status that the status isn't cut at all until
+// the name is down to this many columns. 10,000 is the most Claude Code takes.
+const NAME_FIRST = 10_000
+const NAME_KEEPS = 6
+
 // How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
@@ -1682,33 +1687,51 @@ export const register: Register = on => {
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
     const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
 
+    // One line that never crosses its border. What doesn't fit wraps to a line below, which is out of sight: the color's
+    // value first, then the time. After that the name is cut, and what the session needs only once the name is short.
     return (
-      <Box gap="sm" backgroundColor="transparent" {...outline}>
-        {icons && color !== undefined && !takesColor(current.glyph) && <Text color={color}>●</Text>}
-        {icons && <Text color={color}>{current.glyph}</Text>}
-        {/* With icons hidden nothing stands before the name, so the name takes the color. */}
-        <Text bold color={icons || color === undefined ? undefined : readableBoth(color, NAME_BAR)}>
-          {current.name}
-        </Text>
-        <Box flexShrink={now.status === 'waiting' ? 1 : 0}>
-          <Text {...statusLook(now)}>{statusText(now)}</Text>
-        </Box>
-        {/* In a narrow window the name and what it needs wrap; one word and the time stay whole. */}
-        {lasted !== undefined && (
-          <Box flexShrink={0}>
-            <Text {...statusLook(now)} tabular>
-              {lasted}
-            </Text>
+      <Box gap="sm" alignItems="center" backgroundColor="transparent" {...outline}>
+        <Box flexGrow={1} flexShrink={1} minWidth={0} height={1} overflow="hidden" flexWrap="wrap" alignItems="center" columnGap="sm" rowGap={1}>
+          <Box flexShrink={1} minWidth={0} alignItems="center" gap="sm">
+            {icons && color !== undefined && !takesColor(current.glyph) && (
+              <Box flexShrink={0}>
+                <Text color={color}>●</Text>
+              </Box>
+            )}
+            {icons && (
+              <Box flexShrink={0}>
+                <Text color={color}>{current.glyph}</Text>
+              </Box>
+            )}
+            {/* With icons hidden nothing stands before the name, so the name takes the color. */}
+            <Box flexShrink={NAME_FIRST} minWidth={Math.min(current.name.length, NAME_KEEPS)}>
+              <Text bold color={icons || color === undefined ? undefined : readableBoth(color, NAME_BAR)} wrap="truncate-end">
+                {current.name}
+              </Text>
+            </Box>
+            <Box flexShrink={1} minWidth={0}>
+              <Text {...statusLook(now)} wrap="truncate-end">
+                {statusText(now)}
+              </Text>
+            </Box>
           </Box>
-        )}
-        {/* The color's value, always in view and out of the way: the smallest text size, dimmed. */}
-        {color !== undefined && (
-          <Text dimColor size="caption">
-            {color}
-          </Text>
-        )}
-        {small !== undefined && <Box flexGrow={1} />}
-        {small}
+          {lasted !== undefined && (
+            <Box flexShrink={0}>
+              <Text {...statusLook(now)} tabular>
+                {lasted}
+              </Text>
+            </Box>
+          )}
+          {/* The color's value, out of the way: the smallest text size, dimmed. /peacock status shows it too. */}
+          {color !== undefined && (
+            <Box flexShrink={0}>
+              <Text dimColor size="caption">
+                {color}
+              </Text>
+            </Box>
+          )}
+        </Box>
+        {small !== undefined && <Box flexShrink={0}>{small}</Box>}
       </Box>
     )
   })
