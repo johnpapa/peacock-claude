@@ -4584,6 +4584,39 @@ test('the pet on a nudge is this project\'s own, in its color, and with no pet h
   expect((await look('terminal')).texts).not.toContain('psst!')
 })
 
+test('with a nudge there are two pets at every width: the small one on the nudge, and one in its own place', async ($, on) => {
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { look } = opened
+  await $.command.run(typed('#2f6fd0'))
+  const scene = (painted.at(-1) as { backdrop: { scene: string; glass: unknown } }).backdrop
+  const large = async (): Promise<number> => {
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { ...scene, plugin: 'peacock' } } as never)
+    const drawn = String((await ui.find({ type: 'Svg' }))?.props.source)
+    await ui.unmount()
+
+    return drawn.includes('class="eyes"') ? 1 : 0
+  }
+  // The chat's width and the room beside the message box, in columns, from a narrow window to a full one, and whether
+  // a side panel is docked.
+  for (const [floatColumns, maxColumns, hasPanel] of [[60, 0, false], [103, 2, false], [121, 10, false], [124, 11, true], [128, 13, true], [130, 14, true], [153, 26, true], [160, 29, false], [192, 47, false]] as const) {
+    const beside = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+    const panel = hasPanel ? await $.ui.mount({ ...PANE, surface: 'desktop' }) : undefined
+    const cats = (await look()).svgs.filter(svg => svg.alt === 'A small cat')
+    const onNudge = cats.filter(svg => svg.source.includes('scale(-1 1)')).length
+    const inBand = cats.length - onNudge
+    // One on the nudge, always. And exactly one in the pet's own place: large beside the message box, or small in the band.
+    expect([floatColumns, onNudge]).toEqual([floatColumns, 1])
+    expect([floatColumns, inBand + (await large())]).toEqual([floatColumns, 1])
+    // With room for the cat, which needs 120 points, it is the large one.
+    expect([floatColumns, await large()]).toEqual([floatColumns, Math.round(maxColumns * 7.86) + 16 >= 120 ? 1 : 0])
+    await panel?.unmount()
+    await beside.unmount()
+  }
+})
+
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
   const opened = await crowd($, on)
   if (opened === undefined) {
