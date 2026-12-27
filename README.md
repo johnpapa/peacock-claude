@@ -286,9 +286,9 @@ One waiting session is two lines, laid out like a row of the board: its icon, it
 
 In the desktop app, press the nudge to show that session in a pane on the right, and answer there, where you can see what led to it. The **✕** at its right hides the nudge here; the session keeps waiting, and the nudge comes back only when it waits for something new. Permission is never given from another session.
 
-Several waiting sessions are one line that says how many, such as `2 sessions need you · 1 ready`, where "ready" counts the ones that only finished. Its **✕** hides them all. The arrow at its left opens it into two lines for each session, each with its own **✕**. Past five sessions, the rest are a count. Nothing wraps in a narrow window: a long title is cut, and the **✕** keeps its place.
+Several waiting sessions are one line that says how many, such as `2 sessions need you · 1 ready`, where "ready" counts the ones that only finished. Its **✕** hides them all. The arrow at its left opens it into two lines for each session, each with its own **✕**. Past five sessions, the rest are a count. Nothing wraps in a narrow window: a long title is cut, the count is said in fewer words (`2 need you · 1 ready`), the project's name gives way before what the session needs, and the **✕** keeps its place. In a wide one, the times end at the same place on every row.
 
-A project's pet sits beside the words. When a nudge first shows, the pet bobs twice and says "psst!" for a few seconds, in words as large as the rest. Then the word goes and the pet stays. If you asked your computer for less motion, nothing moves. With `/peacock hide icon`, the board's status marks stand where the icons were.
+A project's pet sits beside the words. When a session starts to wait, the nudge is quiet for two seconds; then the pet hops and "psst!" pops in after the words, stays a few seconds and goes. The pet stays. If you asked your computer for less motion, the word still comes and goes, and nothing hops. With `/peacock hide icon`, the board's status marks stand where the icons were, and each project's name takes its color.
 
 A session you haven't sent a message in yet shows no nudge.
 

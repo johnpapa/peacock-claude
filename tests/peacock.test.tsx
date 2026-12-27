@@ -3960,16 +3960,17 @@ const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof op
   store.set('session:s-4', { ...asking, id: 's-4', name: 'api', color: '#2f9e8f', glyph: '🧪', root: '/api', status: 'idle', since: 990_000, doing: { text: 'Finished, ready for your next message' } })
   await $.prompt.submit({ text: 'hello' } as never)
   await tick()
-  const look = async (surface: 'desktop' | 'terminal' = 'desktop') => {
-    const band = await $.ui.mount({ ...BAND, surface })
+  const look = async (surface: 'desktop' | 'terminal' = 'desktop', bodyColumns = 80) => {
+    const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface })
     const all = await band.findAll({ type: 'Button' })
     const buttons = all.filter(node => String(node.props.key).startsWith('peacock-nudge')).map(node => ({ key: String(node.props.key), label: String(node.props.label), plain: node.props.plain === true }))
     const texts = await nudgeTexts(band)
     const boxes = await band.findAll({ type: 'Box' })
     const svgs = (await band.findAll({ type: 'Svg' })).map(node => ({ alt: String(node.props.alt), source: String(node.props.source), height: Number(node.props.height) }))
     await band.unmount()
+    const holder = boxes.find(node => (node as unknown as { children?: { props?: { key?: unknown } }[] }).children?.some(child => child?.props?.key === 'peacock-nudge-open-0'))
 
-    return { buttons, keys: buttons.map(button => button.key), texts, svgs, wraps: boxes.filter(node => node.props.flexWrap === 'wrap').length, fills: boxes.filter(node => node.props.backgroundColor !== undefined && node.props.backgroundColor !== 'transparent').length, rooms: boxes.filter(node => node.props.minWidth === 2 && node.props.justifyContent === 'center').length }
+    return { buttons, keys: buttons.map(button => button.key), texts, svgs, holder: holder?.props.flexDirection, ends: boxes.filter(node => node.props.justifyContent === 'flex-end' && node.props.flexGrow === 1).length, gives: boxes.filter(node => Number(node.props.flexShrink) > 1).length, wraps: boxes.filter(node => node.props.flexWrap === 'wrap').length, fills: boxes.filter(node => node.props.backgroundColor !== undefined && node.props.backgroundColor !== 'transparent').length, rooms: boxes.filter(node => node.props.minWidth === 2 && node.props.justifyContent === 'center').length }
   }
   const press = async (key: string) => {
     const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -3984,7 +3985,7 @@ test('several waiting sessions are one line that counts those that need you and 
   const { store, look, press } = await crowd($, on)
   // Closed, once the pet has called out: one line with an arrow and an X, whatever the count.
   await look()
-  clock += 5_000
+  clock += 8_000
   await tick()
   let seen = await look()
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all'])
@@ -4002,11 +4003,17 @@ test('several waiting sessions are one line that counts those that need you and 
   expect(seen.buttons.map(button => button.label)).toEqual(['Less', 'Hide all', 'Open Title s-3, shop', 'Hide', 'Open Title s-2, web', 'Hide', 'Open Title s-4, api', 'Hide'])
   expect(seen.buttons.every(button => button.plain)).toBe(true)
   const from = seen.texts.indexOf('Title s-3')
-  expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '1m', '→', 'Needs your permission to edit cart.ts', '\u00a0· shop'])
+  expect(seen.texts.slice(from, from + 6)).toEqual(['Title s-3', '1m', '→', 'Needs your permission to edit cart.ts', '\u00a0·\u00a0', 'shop'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts).toContain('Ready for your reply')
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual(['◆', '○', '🧪'])
   expect(seen.rooms).toBe(3)
+  // The row's button fills the row, and the time and arrow are pushed to its end, so the times of all rows end at one
+  // place in a window of any width. Seen in the app: in a wide window each time sat right after its own title.
+  expect(seen.holder).toBe('column')
+  expect(seen.ends).toBe(3)
+  // In a narrow window the project's name gives way long before what the session needs.
+  expect(seen.gives).toBe(3)
   // The pointer line of the board leads down to what each needs.
   expect(seen.svgs.filter(svg => svg.source.includes('q0 6 6 6'))).toHaveLength(3)
   expect(seen.fills).toBe(0)
@@ -4029,9 +4036,9 @@ test('several waiting sessions are one line that counts those that need you and 
   await tick()
   // It calls out again, with the pet that speaks for them all, and the count in fewer words beside it.
   seen = await look()
-  expect(seen.texts).toContain('psst!')
-  expect(seen.texts).toContain('2 need you · 1 ready')
-  clock += 5_000
+  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
+  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  clock += 8_000
   await tick()
   expect((await look()).texts).toContain('2 sessions need you · 1 ready')
   // Only finished ones, or only ones that need you, are counted in their own words.
@@ -4046,7 +4053,7 @@ test('several waiting sessions are one line that counts those that need you and 
   store.delete('session:s-5')
   await tick()
   await look()
-  clock += 5_000
+  clock += 8_000
   await tick()
   expect((await look()).texts).toContain('2 sessions need you')
   // Nothing was ever saved for an answer.
@@ -4061,7 +4068,7 @@ test('past five waiting sessions the rest are a count, and a nudge that is alone
   await tick()
   await press('peacock-nudge-stack')
   let seen = await look()
-  expect(seen.texts).toContain('6 need you · 1 ready')
+  expect(seen.texts).toContain('6 sessions need you · 1 ready')
   expect(seen.keys.filter(key => key.startsWith('peacock-nudge-hide-'))).toEqual(['peacock-nudge-hide-all', 'peacock-nudge-hide-0', 'peacock-nudge-hide-1', 'peacock-nudge-hide-2', 'peacock-nudge-hide-3', 'peacock-nudge-hide-4'])
   expect(seen.texts).toContain('2 more sessions are waiting. Hide one to see the next.')
   // The X on the top line hides them all at once, and says they still wait. Nothing is opened.
@@ -4089,57 +4096,83 @@ test('a press on a nudge\'s line opens that session on the right, and the X besi
   expect((await look()).texts).not.toContain('Title s-2')
 })
 
-test('psst is said in words as large as the rest, once, for a few seconds, with a pet that bobs and then stays', async ($, on) => {
+test('psst arrives after a quiet moment with soft movement, stays a few seconds and goes, and the pet stays', async ($, on) => {
   const { store, look, press } = await crowd($, on)
-  // Closed and just shown: the pet of a session that calls, "psst!" as text, and the count in fewer words so both fit.
+  // Closed and just shown: the pet, the count in full, and after it the word, so nothing that was there moves.
   let seen = await look()
-  expect(seen.texts).toContain('psst!')
-  expect(seen.texts).toContain('2 need you · 1 ready')
-  expect(seen.svgs.filter(svg => svg.alt === 'A small cat')).toHaveLength(1)
-  expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.height).toBe(20)
-  // The word is never part of a picture, where it was too small to read.
-  expect(seen.svgs.some(svg => svg.source.includes('psst'))).toBe(false)
-  // The pet's movement is its own, and rests for someone who asked for less motion.
-  expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).toContain('prefers-reduced-motion: reduce')
-  // After a few seconds the word is gone and the count is said in full. The pet stays where it was, at rest, closed
-  // and opened. It doesn't call again for the same wait.
-  clock += 5_000
+  const word = seen.svgs.find(svg => svg.alt === 'psst!')
+  const cat = () => seen.svgs.filter(svg => svg.alt === 'A small cat')
+  expect(seen.texts).toContain('2 sessions need you · 1 ready')
+  expect(seen.texts).not.toContain('psst!')
+  expect(cat()).toHaveLength(1)
+  expect(cat()[0]?.height).toBe(20)
+  // The word is drawn at the size of the words beside it: 12.5 points in a picture 20 high, drawn 20 high.
+  expect(word?.height).toBe(20)
+  expect(word?.source).toContain('viewBox="0 0 46 20"')
+  expect(word?.source).toContain('font-size="12.5"')
+  // It is not there at first: it waits two seconds, pops in and swells, and fades by itself.
+  expect(word?.source).toContain('.pw{opacity:0;')
+  expect(word?.source).toMatch(/\.pp\{[^}]*animation:pp 1\.5s ease-out 2s 1 backwards/)
+  expect(cat()[0]?.source).toMatch(/\.nb\{[^}]*animation:nb 0\.7s ease-in-out 2s 2/)
+  // Someone who asked for less motion still sees the word come and go, and the pet doesn't hop.
+  expect(word?.source).toContain('@media (prefers-reduced-motion: reduce){.pp{animation:none}}')
+  expect(cat()[0]?.source).toContain('@media (prefers-reduced-motion: reduce){.nb{animation:none}}')
+  // While it calls, the drawing is the same at every look, so the movement plays once and isn't started over.
+  clock += 3_000
+  await tick()
+  expect((await look()).svgs.find(svg => svg.alt === 'psst!')?.source).toBe(word?.source)
+  // Then the word is gone, and the pet stays where it was, at rest, closed and opened.
+  clock += 8_000
   await tick()
   seen = await look()
-  expect(seen.texts).not.toContain('psst!')
-  expect(seen.texts).toContain('2 sessions need you · 1 ready')
-  expect(seen.svgs.filter(svg => svg.alt === 'A small cat')).toHaveLength(1)
-  expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.source).not.toContain('class="nb"')
-  expect(seen.svgs.find(svg => svg.alt === 'A small cat')?.height).toBe(20)
+  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(0)
+  expect(cat()).toHaveLength(1)
+  expect(cat()[0]?.source).not.toContain('class="nb"')
   await press('peacock-nudge-stack')
   seen = await look()
-  expect(seen.texts).not.toContain('psst!')
-  // Opened, the one pet is on the top line only: the sessions below have their icons.
-  expect(seen.svgs.filter(svg => svg.alt === 'A small cat')).toHaveLength(1)
+  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(0)
+  expect(cat()).toHaveLength(1)
   await press('peacock-nudge-stack')
-  // A session that waits anew calls again, and a nudge that is alone says it on its own line.
+  // A session that starts to wait later calls again, though the line was already there.
+  store.set('session:s-9', { ...asking, id: 's-9', name: 'late', root: '/late', since: 1_005_000, doing: { text: 'Asks to edit b.ts' } })
+  await tick()
+  seen = await look()
+  expect(seen.texts).toContain('3 sessions need you · 1 ready')
+  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
+  expect(cat()[0]?.source).toContain('class="nb"')
+  // In a narrow window the count is said in fewer words, so "ready" is never cut, and the word gives way to them.
+  expect((await look('desktop', 38)).texts).toContain('3 sessions need you · 1 ready')
+  seen = await look('desktop', 37)
+  expect(seen.texts).toContain('3 need you · 1 ready')
+  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(1)
+  seen = await look('desktop', 31)
+  expect(seen.texts).toContain('3 need you · 1 ready')
+  expect(seen.svgs.filter(svg => svg.alt === 'psst!')).toHaveLength(0)
+  expect(cat()[0]?.source).toContain('class="nb"')
+  // The terminal has no pictures: the word is text there.
+  expect((await look('terminal')).texts).toContain('psst!')
+  // A nudge that is alone says it after its title.
+  clock += 8_000
+  await tick()
   await press('peacock-nudge-hide-all')
-  store.set('session:s-2', { ...asking, since: 999_000, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_12' } } })
+  store.set('session:s-2', { ...asking, since: 1_020_000, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_12' } } })
   await tick()
   seen = await look()
   expect(seen.keys).toEqual(['peacock-nudge-open-0', 'peacock-nudge-hide-0'])
-  expect(seen.texts.slice(seen.texts.indexOf('psst!'), seen.texts.indexOf('psst!') + 2)).toEqual(['psst!', 'Title s-2'])
-  expect(seen.svgs.filter(svg => svg.alt === 'A small cat')).toHaveLength(1)
-  clock += 5_000
+  expect(seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual(['A small cat', 'psst!'])
+  clock += 8_000
   await tick()
   seen = await look()
-  expect(seen.texts).not.toContain('psst!')
-  expect(seen.svgs.filter(svg => svg.alt === 'A small cat')).toHaveLength(1)
+  expect(seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual(['A small cat'])
   // With pets off, the word alone, and then nothing in its place.
   await $.command.run(typed('pet off'))
-  store.set('session:s-2', { ...asking, since: 999_500, doing: { text: 'Asks: Once more?', question: { ...simulator, id: 'toolu_13' } } })
+  store.set('session:s-2', { ...asking, since: 1_030_000, doing: { text: 'Asks: Once more?', question: { ...simulator, id: 'toolu_13' } } })
   await tick()
   seen = await look()
-  expect(seen.texts).toContain('psst!')
-  expect(seen.svgs.filter(svg => svg.alt.startsWith('A small'))).toHaveLength(0)
-  clock += 5_000
+  expect(seen.svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual(['psst!'])
+  clock += 8_000
   await tick()
-  expect((await look()).texts).not.toContain('psst!')
+  expect((await look()).svgs.map(svg => svg.alt).filter(alt => alt !== '')).toEqual([])
 })
 
 test('with icons hidden a nudge still has a mark for the pointer line to start from, in no color, and the titles line up', async ($, on) => {
@@ -4155,6 +4188,11 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   expect(seen.svgs.filter(svg => svg.source.includes('q0 6 6 6'))).toHaveLength(3)
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all', 'peacock-nudge-open-0', 'peacock-nudge-hide-0', 'peacock-nudge-open-1', 'peacock-nudge-hide-1', 'peacock-nudge-open-2', 'peacock-nudge-hide-2'])
   expect(seen.wraps).toBe(0)
+  // Each project's name takes its color, as on the board, since no icon carries it.
+  const names = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const colored = (await names.findAll({ type: 'Text' })).filter(node => ['shop', 'web', 'api'].includes(node.text)).map(node => [node.text, typeof node.props.color, node.props.dimColor === true])
+  await names.unmount()
+  expect(colored).toEqual([['shop', 'string', false], ['web', 'string', false], ['api', 'string', false]])
   const terminal = await look('terminal')
   expect(terminal.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◌'])
   expect(terminal.texts.filter(text => text === '╰─')).toHaveLength(3)
