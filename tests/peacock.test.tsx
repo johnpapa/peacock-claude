@@ -4310,12 +4310,25 @@ test('one pet, not two: the band\'s small pet goes up to the nudge while session
   seen = await cats()
   expect(seen).toHaveLength(1)
   expect(seen[0]?.source).toContain('scale(-1 1)')
+  // The window is made wide while the nudge shows: the pet beside the message box is the backdrop's and stays as it
+  // was, the band has none, and the nudge keeps its small one. Made narrow again, still one here, on the nudge.
+  await spot.unmount()
+  const wide = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 29, floatRows: 14, floatColumns: 160, isWorking: false, view: {} } } as never)
+  seen = await cats()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.source).toContain('scale(-1 1)')
+  expect((await look()).svgs.filter(svg => svg.alt === '' && svg.height === 26)).toHaveLength(0)
+  await wide.unmount()
+  const narrow = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 2, floatRows: 14, floatColumns: 103, isWorking: false, view: {} } } as never)
+  seen = await cats()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]?.source).toContain('scale(-1 1)')
   await $.command.run(typed('hide nudges'))
   await tick()
   seen = await cats()
   expect(seen).toHaveLength(1)
   expect(seen[0]?.source).not.toContain('scale(-1 1)')
-  await spot.unmount()
+  await narrow.unmount()
 })
 
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
