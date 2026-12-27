@@ -293,6 +293,11 @@ const CALL_MS = (CALL_WAIT_S + CALL_STAY_S) * 1_000 + 300
 const PLAIN_WORD = '#8f8f8a'
 // The room the line for them all needs besides its words, and the room the word a pet says takes, in cells.
 const COUNT_ROOM = 13
+// The room a session's second line needs besides its words, how wide a letter of the app's font is, and the least room
+// worth giving a project's name: the dot and five letters or so. All in cells.
+const ROW_ROOM = 9
+const LETTER = 0.85
+const NAME_LEAST = 7
 const PSST_ROOM = 7
 
 // The room the arrow of the line for them all has, in cells.
@@ -345,6 +350,8 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const needs = (ask: Ask): string =>
     ask.kind === 'question' ? ask.text : isPermission(ask) ? `Needs your permission ${ask.text.slice('Asks '.length)}` : ask.kind === 'finished' ? 'Ready for your reply' : ask.text === 'Waiting for your answer' ? 'Waiting on you' : ask.text
   const isStack = list.length > 1
+  // How many cells a line has. Where the app doesn't say, it is taken to be wide.
+  const columns = typeof bodyColumns === 'number' && bodyColumns > 0 ? bodyColumns : Infinity
   const shown = isStack ? list.slice(0, MAX_NUDGES) : list
   const left = list.length - shown.length
   // A nudge calls out when it is first drawn here, and never again for the same wait. Every one is asked, so each is noted.
@@ -442,13 +449,12 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
               <Text wrap="truncate-end">{needs(ask)}</Text>
             </Box>
             {/* What it needs keeps its room: in a narrow window the project's name is cut first. */}
-            {ask.title !== undefined && !hasNameLine && (
+            {/* The dot is part of the name, so they are cut together and no dot is left alone. Where only a letter or two
+                of the name would fit, it is left out. */}
+            {ask.title !== undefined && !hasNameLine && columns - ROW_ROOM - needs(ask).length * LETTER >= NAME_LEAST && (
               <Box flexShrink={NAME_GIVES} minWidth={0}>
                 {/* The app would drop a plain space here. */}
-                <Text dimColor>{'\u00a0·\u00a0'}</Text>
-                <Text dimColor={named === undefined} color={named} wrap="truncate-end">
-                  {ask.name}
-                </Text>
+                <Text dimColor={named === undefined} color={named} wrap="truncate-end">{`\u00a0·\u00a0${ask.name}`}</Text>
               </Box>
             )}
           </Box>
@@ -482,10 +488,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     return card(list[0]!, 0)
   }
   const speaker = list.find(ask => ask.pet !== undefined)
-  // How many cells the line has. Where the app doesn't say, it is taken to be wide.
-  const columns = typeof bodyColumns === 'number' && bodyColumns > 0 ? bodyColumns : Infinity
-  // A letter of the app's font is a little narrower than a cell.
-  const room = (words: string): number => COUNT_ROOM + words.length * 0.85
+  const room = (words: string): number => COUNT_ROOM + words.length * LETTER
   const isShort = room(count(false)) > columns
   const hasWordRoom = room(count(isShort)) + PSST_ROOM <= columns
 

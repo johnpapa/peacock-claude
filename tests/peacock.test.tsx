@@ -4003,7 +4003,7 @@ test('several waiting sessions are one line that counts those that need you and 
   expect(seen.buttons.map(button => button.label)).toEqual(['Less', 'Hide all', 'Open Title s-3, shop', 'Hide', 'Open Title s-2, web', 'Hide', 'Open Title s-4, api', 'Hide'])
   expect(seen.buttons.every(button => button.plain)).toBe(true)
   const from = seen.texts.indexOf('Title s-3')
-  expect(seen.texts.slice(from, from + 6)).toEqual(['Title s-3', '1m', '→', 'Needs your permission to edit cart.ts', '\u00a0·\u00a0', 'shop'])
+  expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '1m', '→', 'Needs your permission to edit cart.ts', '\u00a0·\u00a0shop'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts).toContain('Ready for your reply')
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual(['◆', '○', '🧪'])
@@ -4014,6 +4014,12 @@ test('several waiting sessions are one line that counts those that need you and 
   expect(seen.ends).toBe(3)
   // In a narrow window the project's name gives way long before what the session needs.
   expect(seen.gives).toBe(3)
+  // The dot goes with the name, so none is left alone when the name is cut. In a window too narrow for more than a
+  // letter or two of it, the name is left out, and what the session needs keeps the line.
+  const narrow = await look('desktop', 37)
+  expect(narrow.texts).toContain('Needs your permission to edit cart.ts')
+  expect(narrow.texts.filter(text => text.includes('·') && !text.includes('ready'))).toEqual(['\u00a0·\u00a0api'])
+  expect(narrow.texts).not.toContain('\u00a0·\u00a0')
   // The pointer line of the board leads down to what each needs.
   expect(seen.svgs.filter(svg => svg.source.includes('q0 6 6 6'))).toHaveLength(3)
   expect(seen.fills).toBe(0)
@@ -4190,7 +4196,7 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   expect(seen.wraps).toBe(0)
   // Each project's name takes its color, as on the board, since no icon carries it.
   const names = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const colored = (await names.findAll({ type: 'Text' })).filter(node => ['shop', 'web', 'api'].includes(node.text)).map(node => [node.text, typeof node.props.color, node.props.dimColor === true])
+  const colored = (await names.findAll({ type: 'Text' })).filter(node => node.text.startsWith('\u00a0·\u00a0')).map(node => [node.text.slice(3), typeof node.props.color, node.props.dimColor === true])
   await names.unmount()
   expect(colored).toEqual([['shop', 'string', false], ['web', 'string', false], ['api', 'string', false]])
   const terminal = await look('terminal')
