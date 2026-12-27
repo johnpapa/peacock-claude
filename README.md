@@ -234,17 +234,21 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top. The session you are in has a thin bar in its color at the left of its row, its name and title in bold, and the words **(this session)**. A project with no color is listed too, with a small dot in place of its icon.
+`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**, each with a count.
 
-Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
+- **A row** leads with the session's title, the one Claude Code gives it or the one you set with `/rename`. The project's icon is at its left and the project's name below it. A session with no title yet, or one that only repeats the project's name, leads with the project's name. Two of those in one project also show when they started.
+- **The session you are in** has its title in bold and the words **(this session)** beside its project's name.
+- **A project with no color** is listed too, with a small dot in place of its icon. With icons hidden, a mark for the session's status is there instead, and the project's name takes the color.
+- **The order:** under **Needs you**, the session that has waited longest is at the top. Under **Idle**, the last to finish is. Five idle sessions show, always with the one you are in, and **Show more** shows the rest.
+- **Folding:** click **Working** or **Idle** to fold that group, and again to open it. **Needs you** doesn't fold, so a new question is never out of sight. Each session's board remembers its own until the session ends.
 
-At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. In a narrow panel, what a waiting session needs and its time move below the name. They have no colors of their own, so the only colors on the board are your projects'.
+At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `now` for under a minute (`just now` on the band), then `2m`, `1h` or `3d`. The status words and times have no colors of their own, so the only colors on the board are your projects'.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
 
 #### What each session is doing
 
-Press **Show details** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. The row of each session that is working or waiting on you then says what is happening in it right now:
+Press **Show details** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. The row of each session that is working or waiting on you then says what is happening in it right now, at the end of a thin line down from its icon:
 
 | The session is | Its row says, for example |
 | --- | --- |
@@ -254,7 +258,7 @@ Press **Show details** at the top of the board. In a terminal, click it, or pres
 | working without a list | `Editing notes.md`, `Running a command: build the app` or `Thinking` |
 | waiting for its agents | `Waiting on 3 agents` |
 
-An idle session has nothing to add, so its row stays as it is. A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. A note below the sessions says so while there is one. Steps show when Claude keeps a task list, which it doesn't do in every session. A question's possible answers are not on the board, because they can be long: answer in the session itself.
+An idle session has nothing to add, so its row stays as it is. A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. A note below the sessions names them while there are any. Steps show when Claude keeps a task list, which it doesn't do in every session. A question's possible answers are not on the board, because they can be long: answer in the session itself.
 
 It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and their lines come in within a few seconds.
 
@@ -332,7 +336,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | --- | --- | --- |
 | `accent` | Links, slash commands, switches and buttons | On |
 | `band` | The row above the message box: icon, project name, status and the color's hex value | On |
-| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, nothing takes its place: the project's name moves over and takes the color. The icon you chose is kept | On |
+| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, the project's name moves over and takes the color. On the board, a mark for the session's status takes its place. The icon you chose is kept | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
 | `messages` | Your own message bubbles in the chat. In the terminal, a bar in the color down the left of each message you send | Off |
 | `border` | A border around your own message bubbles | Off |

@@ -49,6 +49,8 @@ declare module 'claude-code' {
       rows: Shaped<Row[]>
       /** What the board and the band count from: the last check-in that changed a time on show. */
       now: Shaped<number>
+      /** What the person folded on this session's board, and whether every idle row shows. In memory only: never saved. */
+      view: Shaped<{ folded: string[]; isAllIdle: boolean }>
     }
   }
 }
