@@ -345,6 +345,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const canOpenAny = e.surface === 'desktop' && list.some(ask => ask.appId !== undefined) && (await canOpen($))
   const icons = await isIcons($)
   const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
+  // A button that is one mark: the mark is drawn with a space each side that can't be trimmed, so the app's own box
+  // around it has room and there is more to press. Its label says what it does, where only a label is drawn or read out.
+  const glyph = (mark: string) => <Text>{`\u00A0${mark}\u00A0`}</Text>
   const says = nudgeSays
   // The question has its own line. Anything else is said by the session's line, unless that only repeats the heading.
   const lineOf = (ask: Ask): string =>
@@ -404,7 +407,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           {/* Every card in a stack keeps the arrow's place, also one with nothing to open, so the pets and names line up. */}
           {(isStack || hasMore(ask)) && (
             <Box width={ARROW_ROOM} flexShrink={0} justifyContent="center">
-              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? '▼' : '▶\uFE0E'} plain onPress={() => pressNudge($, ask.key, 'more')} />}
+              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? 'Less' : 'More'} plain onPress={() => pressNudge($, ask.key, 'more')}>{glyph(isOpen ? '▼' : '▶\uFE0E')}</Button>}
             </Box>
           )}
           {icon(ask, calls)}
@@ -416,7 +419,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           </Box>
           <Box gap="sm" flexShrink={0}>
             {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
-            <Button key={`peacock-nudge-hide-${at}`} label="Hide" dimColor onPress={() => pressNudge($, ask.key, 'hide')} />
+            <Button key={`peacock-nudge-hide-${at}`} label="Hide" onPress={() => pressNudge($, ask.key, 'hide')}>{glyph('✕')}</Button>
           </Box>
         </Box>
         {isOpen && line !== '' && <Text>{line}</Text>}
@@ -451,13 +454,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         <Box width={1} flexShrink={0} backgroundColor="promptBorder" />
         <Box gap="sm" alignItems="flex-start" flexWrap="wrap" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
           <Box width={ARROW_ROOM} flexShrink={0} justifyContent="center">
-            <Button key="peacock-nudge-stack" label={isStackOpen ? '▼' : '▶\uFE0E'} plain onPress={() => pressNudge($, '', 'stack')} />
+            <Button key="peacock-nudge-stack" label={isStackOpen ? 'Less' : 'More'} plain onPress={() => pressNudge($, '', 'stack')}>{glyph(isStackOpen ? '▼' : '▶\uFE0E')}</Button>
           </Box>
           <Box gap="sm" flexGrow={1} flexShrink={1} minWidth={18} flexWrap="wrap" alignItems="flex-start">
             <Text bold>{`${list.length} sessions need you`}</Text>
           </Box>
           <Box gap="sm" flexShrink={0}>
-            <Button key="peacock-nudge-hide-all" label="Hide all" dimColor onPress={() => pressNudge($, '', 'hide-all')} />
+            <Button key="peacock-nudge-hide-all" label="Hide all" onPress={() => pressNudge($, '', 'hide-all')}>{glyph('✕')}</Button>
           </Box>
         </Box>
       </Box>
