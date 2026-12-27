@@ -284,7 +284,7 @@ When a card first shows, its pet bobs twice and a small bubble says "psst!" for 
 
 Every nudge has the same two controls at its right. **Open →** shows that session in a pane on the right, in the desktop app. **Hide** puts the card away here; the session keeps waiting, and the card comes back only when it waits for something new.
 
-Several waiting sessions are still one line: how many need you, the first three by name with their pets, and **Hide all**. The arrow at its left opens it into a line for each session, with a bar in that project's color and its own **Open →** and **Hide**. A session's own arrow shows its question (**▶**) or puts it away (**▼**), one at a time. Past five sessions, the rest are a count. In a narrow window, **Open →** and **Hide** drop to a line of their own.
+Several waiting sessions are still one line, and it says only how many need you, with **Hide all**, so long names can't crowd it. The arrow at its left opens it into a line for each session, with a bar in that project's color and its own **Open →** and **Hide**. A session's own arrow shows its question (**▶**) or puts it away (**▼**), one at a time. Past five sessions, the rest are a count. In a narrow window, **Open →** and **Hide** drop to a line of their own.
 
 A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
 
