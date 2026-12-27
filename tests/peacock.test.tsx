@@ -374,14 +374,14 @@ test('the board marks the session you are in with bold and with words, and fills
     for (const surface of ['desktop', 'terminal'] as const) {
       const board = await $.ui.mount({ ...PANE, surface })
       const names = await board.findAll({ type: 'Text', text: 'notes-web' })
-      const words = await board.findAll({ type: 'Text', text: '(this session)' })
+      const words = await board.findAll({ type: 'Text', text: '\u00a0(this session)' })
       const boxes = await board.findAll({ type: 'Box' })
       await board.unmount()
       expect(names.map(name => name.props.bold === true).sort()).toEqual([false, true])
       expect(words).toHaveLength(1)
       // Never cut, never dim, and in the app's own color.
       expect([words[0]?.props.wrap, words[0]?.props.dimColor, words[0]?.props.color]).toEqual([undefined, undefined, undefined])
-      expect(boxes.some(box => box.text === '(this session)' && box.props.flexShrink === 0)).toBe(true)
+      expect(boxes.some(box => box.text === '\u00a0(this session)' && box.props.flexShrink === 0)).toBe(true)
       expect(boxes.filter(box => box.props.backgroundColor !== undefined)).toEqual([])
       // Each icon or mark has the same room, however wide it is, so the names line up.
       expect(boxes.filter(box => /^\S$/u.test(box.text) && box.props.minWidth === 2 && box.props.justifyContent === 'center')).toHaveLength(2)
@@ -479,14 +479,14 @@ test('when a session file is missing, damaged or changed, the board loses only t
     await board.unmount()
     // Whatever happens to the titles, both rows and their statuses are there.
     expect(found).toContain('notes-web')
-    expect(found).toContain('(this session)')
+    expect(found).toContain('\u00a0(this session)')
     expect(found).toContain('payments-api')
     expect(found).toContain('Needs your input')
 
     return found
   }
   const top = ['Sessions', 'Shows what each session is doing or asking. Saved in a file on this computer while the session is open.', 'Needs you · 1', '○', 'payments-api', 'Needs your input', 'Idle · 1 ⌄', '★']
-  const name = ['notes-web', '(this session)']
+  const name = ['notes-web', '\u00a0(this session)']
   const bare = [...top, ...name, 'now']
   // A title leads its row, with the project's name below it.
   const titled = [...top, 'Fix the login page', 'now', ...name]
@@ -1621,19 +1621,18 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const boxes = await board.findAll({ type: 'Box' })
   // What leads the row gives way, and the time beside it doesn't.
-  const lead = boxes.find(box => box.props.justifyContent === 'space-between' && box.text === 'notes-web(this session)now')
+  const lead = boxes.find(box => box.props.justifyContent === 'space-between' && box.text === 'notes-web\u00a0(this session)now')
   expect(lead?.props.flexWrap).toBeUndefined()
   expect(boxes.some(box => box.text === 'notes-web' && box.props.flexShrink === 1 && box.props.minWidth === 0)).toBe(true)
   expect(boxes.some(box => box.text === 'now' && box.props.flexShrink === 0)).toBe(true)
   expect((await board.find({ type: 'Text', text: 'notes-web' }))?.props.wrap).toBe('truncate-end')
   // The words beside the name stay whole: the name is what gives way.
-  expect(boxes.some(box => box.text === '(this session)' && box.props.flexShrink === 0)).toBe(true)
+  expect(boxes.some(box => box.text === '\u00a0(this session)' && box.props.flexShrink === 0)).toBe(true)
   // The line below the icon is a picture with nothing to say, short here because no name is between.
   const hooks = await board.findAll({ type: 'Svg' })
   expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 11, '']])
   // Space between the rows shows where each starts and ends.
-  const group = boxes.find(box => box.text.startsWith('Needs you') && box.props.flexDirection === 'column')
-  expect(group?.props.gap).toBe('sm')
+  expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Needs your permission') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
   await board.unmount()
 
   // A terminal draws no picture, so there the line is in characters. An idle session has nothing under it, and no line.
@@ -1675,6 +1674,43 @@ test('a title of a group is a card only where Claude Code can draw one', async (
   }
 })
 
+test('where Claude Code can draw a card, a group title has room around it and an arrow level with it', async ($, on) => {
+  engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  // An older Claude Code, such as 2.1.333, refuses any button that holds a Box, so there is nothing to test there.
+  on('ui.render', { component: 'Pane', requestId: 'can-card' }, ($$, e) => {
+    const { Box, Button, Text } = $$.ui.resolve(e)
+
+    return <Button key="card" onPress={() => undefined}><Box><Text>card</Text></Box></Button>
+  })
+  const probe = await $.ui.mount({ ...PANE, requestId: 'can-card', surface: 'desktop' })
+  const canCard = (await probe.find({ type: 'Text', text: 'card' })) !== undefined
+  await probe.unmount()
+  if (!canCard) {
+    return
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const { board, texts } = await readBoard($)
+  // The app's own arrow is a picture with nothing to say.
+  expect(texts).toContain('Idle · 1')
+  // The app's box around it keeps off the words, and the room is the same as at the sides of every row.
+  const title = (await board.findAll({ type: 'Button' })).find(node => node.key === 'board-group-Idle')
+  expect(JSON.stringify(title)).toContain('"paddingX":1,"paddingY":"xs"')
+  expect((await board.findAll({ type: 'Box' })).some(node => String(node.key).startsWith('board-s-') && node.props.paddingX === 1)).toBe(true)
+  const arrow = async () => (await board.findAll({ type: 'Svg' })).map(node => [node.props.width, node.props.alt, node.props.source])
+  const open = await arrow()
+  expect(open).toHaveLength(1)
+  await board.press({ key: 'board-group-Idle' })
+  const shut = await arrow()
+  expect(shut).toHaveLength(1)
+  expect(shut).not.toEqual(open)
+  await board.unmount()
+  // A terminal draws no picture.
+  const { board: plain, texts: words } = await readBoard($, 'terminal')
+  expect(words).toContain('Idle · 1 ›')
+  await plain.unmount()
+})
+
 test('a group folds and opens again, never the one that needs you, and a long Idle group shows its newest', async ($, on) => {
   const store = engine(on)
   clock = 100_000_000
@@ -1695,9 +1731,11 @@ test('a group folds and opens again, never the one that needs you, and a long Id
   await $.command.run(typed('board'))
   const names = async (surface: 'desktop' | 'terminal' = 'desktop') => {
     const { board, texts } = await readBoard($, surface)
+    // An ordinary button, so it looks like one before the pointer is on it.
+    const more = (await board.findAll({ type: 'Button' })).filter(node => node.key === 'board-more' && node.props.plain === undefined).map(node => String(node.props.label))
     await board.unmount()
 
-    return texts.filter(text => /^(asks|works|idle-\d|notes-web|(Working|Idle) ·.*|Show .*)$/.test(text) && text !== 'Show details')
+    return [...texts.filter(text => /^(asks|works|idle-\d|notes-web|(Working|Idle) ·.*)$/.test(text)), ...more]
   }
   const press = async (key: string) => {
     const { board } = await readBoard($)
@@ -4159,6 +4197,9 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   const card = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')
   expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api' })
   for (const part of ['Title s-2', 'payments-api', '→']) expect(JSON.stringify(card)).toContain(part)
+  // The app draws a box around it under the pointer: every row keeps the same room inside, so none is out of line.
+  const boxes = await board.findAll({ type: 'Box' })
+  for (const key of ['board-s-1', 'board-s-2']) expect(boxes.find(node => node.key === key)?.props).toMatchObject({ paddingX: 1, paddingY: 'xs' })
   // The row of this session isn't one, and has no arrow.
   expect(before.texts.filter(text => text === '→')).toHaveLength(1)
   await board.unmount()
@@ -4184,7 +4225,7 @@ test('a board row cannot be pressed when its session cannot be opened', async ($
   app.version = '2.1.357'
   const older = await draw()
   expect(older.buttons).toEqual([])
-  expect(older.texts).toEqual(texts)
+  expect(older.texts.map(text => text.replace(' ⌄', ''))).toEqual(texts)
 })
 
 test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {
