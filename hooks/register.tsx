@@ -1357,6 +1357,11 @@ const PET_GAP = 12
 // the pet sits there, next to the box. Without, it is `away`: the backdrop draws none, and a small one sits in the
 // band, or by itself on top of the message box when the band is off. It reads only what the app last said, so
 // anything that shows a pet can ask it.
+// One pet, not two: while a nudge shows with the pet on its line, the pet has left its place beside the message box
+// too, as it leaves the band in a narrow window. It is back when the nudge goes. Set as the nudge is drawn.
+let petIsUp = false
+const petPlace = (scene: Pet): Spot => (petIsUp ? { isAway: true } : petSpot(scene))
+
 function petSpot(scene: Pet): Spot {
   if (chat.now === 0) {
     return {}
@@ -1898,7 +1903,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 // While a panel is dragged the widths change faster than the app redraws, and the backdrop can be asked before the
 // new width is in. So a little later this checks that the pet is where it belongs, and asks again if not, a few times.
 async function settle($: EngineInterface, tries: number): Promise<void> {
-  if (shown.pet === undefined || JSON.stringify(petSpot(shown.pet)) === shown.spot) {
+  if (shown.pet === undefined || JSON.stringify(petPlace(shown.pet)) === shown.spot) {
     return
   }
   await $.ui.invalidate('ui.render')
@@ -1912,6 +1917,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // A session that starts here has seen no nudge yet: each calls out when it first shows in it.
     called.clear()
+    petIsUp = false
     hidden.clear()
     sessionId = await $.session.id()
     activity = new Activity()
@@ -2123,7 +2129,7 @@ export const register: Register = on => {
     const isThread = (await $.env.get('CLAUDE_CODE_PROJECTS_SESSION').catch(() => undefined)) === '1'
     const { scenery, guest, color } = wanted
     // Only a pet moves, and only in an ordinary session: a scene fills the window, and a thread has its own place.
-    const spot = !isThread && guest !== undefined ? petSpot(guest.pet) : {}
+    const spot = !isThread && guest !== undefined ? petPlace(guest.pet) : {}
     shown.pet = isThread ? undefined : guest?.pet
     shown.spot = JSON.stringify(spot)
     const source = scenery !== undefined ? sceneSvg(scenery.scene, scenery.strength, color, isThread, spot, guest) : guest !== undefined ? sceneSvg(guest.pet, guest.strength, color, isThread, spot) : undefined
@@ -2226,7 +2232,18 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const list = await read($, asks)
 
-    if (!showsNudges(list, e.props, await read($, spoken))) {
+    const draws = showsNudges(list, e.props, await read($, spoken))
+    // The pet beside the message box goes up to the nudge with it, and comes back: its backdrop is drawn again only
+    // when that changes.
+    const isUp = draws && e.surface === 'desktop' && list.some(ask => ask.pet !== undefined)
+
+    if (isUp !== petIsUp) {
+      petIsUp = isUp
+      if (shown.pet !== undefined) {
+        void Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined)
+      }
+    }
+    if (!draws) {
       return next(e)
     }
     const { Box } = $.ui.resolve(e)
