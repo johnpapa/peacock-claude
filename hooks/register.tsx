@@ -154,6 +154,10 @@ const hasCards = async ($: EngineInterface): Promise<boolean> => {
   return isVersionFrom(base, CARDS_SINCE)
 }
 
+// The room at each side of every line on the board, in cells. The app draws a box around a title under the pointer, and
+// this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
+const EDGE = 1
+
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
 const IDLE_MAX = 5
 
@@ -178,7 +182,7 @@ const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true &
 const ICON_ROOM = 2
 // The arrow beside a group's title: down while it is open, right while it is folded.
 const foldArrow = (isOpen: boolean): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><path d="${isOpen ? 'M1.5 3.5 5 7l3.5-3.5' : 'M3.5 1.5 7 5 3.5 8.5'}" fill="none" stroke="#8a8a86" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 // What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
 const MARKS = ['◉', '◐', '◌']
 // The line from a row's icon down to what its session is doing, in pixels of the app: a text line is 20 tall, and the line
@@ -1819,8 +1823,6 @@ export const register: Register = on => {
     // An emoji takes no color, so a dot in the color is at its left. One such row makes room for the dot on every row.
     const needsDot = (row: Row): boolean => icons && !row.isPlain && !takesColor(row.glyph)
     const room = list.some(needsDot) ? ICON_ROOM + 2 : ICON_ROOM
-    // The terminal keeps a column at the left of a title that can be pressed, so everything else starts there too.
-    const edge = e.surface === 'terminal' ? 1 : 0
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
@@ -1854,7 +1856,7 @@ export const register: Register = on => {
       const hasSecond = title !== undefined || started !== undefined
 
       return (
-        <Box key={`board-${row.id}`} gap="sm" paddingLeft={edge} paddingRight={1}>
+        <Box key={`board-${row.id}`} gap="sm" paddingX={EDGE}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
               hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
               in width, so each has the same room and the titles line up. */}
@@ -1916,25 +1918,25 @@ export const register: Register = on => {
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
     // only a label can be drawn, it says the same.
     const isCard = await hasCards($)
-    // Under the pointer the words go from dim to full strength.
-    const Pressable = ({ id, label, text, isOpen, onPress }: { id: string; label: string; text: string; isOpen?: boolean; onPress: () => unknown }) => {
+    const Title = ({ id, text, isOpen, onPress }: { id: string; text: string; isOpen: boolean; onPress: () => unknown }) => {
       // In the app the arrow is a small picture: as a character it sits below the words. It says nothing the label doesn't.
-      const Svg = isCard && e.surface === 'desktop' && isOpen !== undefined ? $.ui.resolve(e).Svg : undefined
-      const words = isOpen === undefined || Svg !== undefined ? text : `${text} ${isOpen ? '⌄' : '›'}`
+      const Svg = isCard && e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
+      const words = <Text dimColor>{Svg !== undefined ? text : `${text} ${isOpen ? '⌄' : '›'}`}</Text>
 
       return (
-        <Button key={id} plain label={label} onPress={async () => void (await onPress())}>
-          {isCard ? (
-            <Box key={`${id}-words`} gap="xs" alignItems="center">
-              <Text dimColor hover={{ dimColor: false }}>
+        // In a row of its own, so only the title can be pressed and not the whole width.
+        <Box paddingLeft={isCard ? 0 : EDGE}>
+          <Button key={id} plain label={`${text}, ${isOpen ? 'open' : 'folded'}`} onPress={async () => void (await onPress())}>
+            {isCard ? (
+              <Box gap="xs" alignItems="center" paddingX={e.surface === 'terminal' ? 0 : EDGE} paddingY="xs">
                 {words}
-              </Text>
-              {Svg !== undefined && <Svg source={foldArrow(isOpen === true)} width={10} height={10} alt="" />}
-            </Box>
-          ) : (
-            <Text dimColor>{words}</Text>
-          )}
-        </Button>
+                {Svg !== undefined && <Svg source={foldArrow(isOpen)} width={12} height={12} alt="" />}
+              </Box>
+            ) : (
+              words
+            )}
+          </Button>
+        </Box>
       )
     }
     // More space between the groups than between the rows, so it's clear where each starts and ends. A folded group still says
@@ -1945,21 +1947,21 @@ export const register: Register = on => {
       const more = isAllIdle ? 'Show less' : `Show more · ${members.length - shown.length}`
 
       return members.length > 0 && (
-        <Box flexDirection="column" gap="sm">
-          {/* In a row of its own, so only the words can be pressed and not the whole width. */}
-          <Box>
-            <Pressable
-              id={`board-group-${title}`}
-              label={`${head}, ${isOpen ? 'open' : 'folded'}`}
-              text={head}
-              isOpen={isOpen}
-              onPress={() => update($, view, now => ({ ...now, folded: now.folded.includes(title) ? now.folded.filter(other => other !== title) : [...now.folded, title] }))}
-            />
-          </Box>
-          {isOpen && shown.map(line)}
-          {isOpen && (shown.length < members.length || isAllIdle && title === 'Idle' && members.length > IDLE_MAX + 1) && (
-            <Box justifyContent="center">
-              <Pressable id="board-more" label={more} text={more} onPress={() => update($, view, now => ({ ...now, isAllIdle: !now.isAllIdle }))} />
+        <Box flexDirection="column" gap="xs">
+          <Title
+            id={`board-group-${title}`}
+            text={head}
+            isOpen={isOpen}
+            onPress={() => update($, view, now => ({ ...now, folded: now.folded.includes(title) ? now.folded.filter(other => other !== title) : [...now.folded, title] }))}
+          />
+          {isOpen && (
+            <Box flexDirection="column" gap="sm">
+              {shown.map(line)}
+              {(shown.length < members.length || isAllIdle && title === 'Idle' && members.length > IDLE_MAX + 1) && (
+                <Box justifyContent="center">
+                  <Button key="board-more" label={more} onPress={async () => void (await update($, view, now => ({ ...now, isAllIdle: !now.isAllIdle })))} />
+                </Box>
+              )}
             </Box>
           )}
         </Box>
@@ -1974,7 +1976,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="lg">
-        <Box flexDirection="column" gap={0}>
+        <Box flexDirection="column" gap={0} paddingX={EDGE}>
           {/* The button is at the top, so a long board can't hide it, with what it adds right below it. */}
           <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
             <Text bold>Sessions</Text>
@@ -1982,20 +1984,26 @@ export const register: Register = on => {
           </Box>
           {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
         </Box>
-        {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
+        {list.length === 0 && (
+          <Box paddingX={EDGE}>
+            <Text dimColor>No sessions have checked in yet.</Text>
+          </Box>
+        )}
         {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
         {waiting.length > 0 && (
-          <Box flexDirection="column" gap="sm">
-            <Box paddingLeft={edge}>
+          <Box flexDirection="column" gap="xs">
+            <Box paddingX={EDGE} paddingY="xs">
               <Text bold>{`Needs you · ${waiting.length}`}</Text>
             </Box>
-            {waiting.map(line)}
+            <Box flexDirection="column" gap="sm">
+              {waiting.map(line)}
+            </Box>
           </Box>
         )}
         {group('Working', list.filter(row => rank(row) === 1))}
         {group('Idle', idle, shownIdle)}
         {notes.length > 0 && (
-          <Box flexDirection="column">
+          <Box flexDirection="column" paddingX={EDGE}>
             {notes.map(note => (
               <Text dimColor>{note}</Text>
             ))}

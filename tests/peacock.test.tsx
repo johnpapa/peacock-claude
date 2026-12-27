@@ -1619,8 +1619,7 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   const hooks = await board.findAll({ type: 'Svg' })
   expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 11, '']])
   // Space between the rows shows where each starts and ends.
-  const group = boxes.find(box => box.text.startsWith('Needs you') && box.props.flexDirection === 'column')
-  expect(group?.props.gap).toBe('sm')
+  expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Needs your permission') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
   await board.unmount()
 
   // A terminal draws no picture, so there the line is in characters. An idle session has nothing under it, and no line.
@@ -1662,16 +1661,29 @@ test('a title of a group is a card only where Claude Code can draw one', async (
   }
 })
 
-// Claude Code 2.1.333, the oldest supported, draws no such card, so this test passes only on 2.1.358 and later.
-test('where Claude Code can draw a card, a group title brightens under the pointer and has an arrow level with it', async ($, on) => {
+test('where Claude Code can draw a card, a group title has room around it and an arrow level with it', async ($, on) => {
   engine(on)
   on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  // An older Claude Code, such as 2.1.333, refuses any button that holds a Box, so there is nothing to test there.
+  on('ui.render', { component: 'Pane', requestId: 'can-card' }, ($$, e) => {
+    const { Box, Button, Text } = $$.ui.resolve(e)
+
+    return <Button key="card" onPress={() => undefined}><Box><Text>card</Text></Box></Button>
+  })
+  const probe = await $.ui.mount({ ...PANE, requestId: 'can-card', surface: 'desktop' })
+  const canCard = (await probe.find({ type: 'Text', text: 'card' })) !== undefined
+  await probe.unmount()
+  if (!canCard) {
+    return
+  }
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const { board, texts } = await readBoard($)
-  // The app's own arrow is a picture with nothing to say. The words beside it are the ones that change.
+  // The app's own arrow is a picture with nothing to say.
   expect(texts).toContain('Idle · 1')
+  // The app's box around it keeps off the words, and the room is the same as at the sides of every row.
   const title = (await board.findAll({ type: 'Button' })).find(node => node.key === 'board-group-Idle')
-  expect(JSON.stringify(title)).toContain('"props":{"dimColor":true},"hover":{"dimColor":false},"children":["Idle · 1"]')
+  expect(JSON.stringify(title)).toContain('"paddingX":1,"paddingY":"xs"')
+  expect((await board.findAll({ type: 'Box' })).some(node => String(node.key).startsWith('board-s-') && node.props.paddingX === 1)).toBe(true)
   const arrow = async () => (await board.findAll({ type: 'Svg' })).map(node => [node.props.width, node.props.alt, node.props.source])
   const open = await arrow()
   expect(open).toHaveLength(1)
@@ -1706,9 +1718,11 @@ test('a group folds and opens again, never the one that needs you, and a long Id
   await $.command.run(typed('board'))
   const names = async (surface: 'desktop' | 'terminal' = 'desktop') => {
     const { board, texts } = await readBoard($, surface)
+    // An ordinary button, so it looks like one before the pointer is on it.
+    const more = (await board.findAll({ type: 'Button' })).filter(node => node.key === 'board-more' && node.props.plain === undefined).map(node => String(node.props.label))
     await board.unmount()
 
-    return texts.filter(text => /^(asks|works|idle-\d|notes-web|(Working|Idle) ·.*|Show .*)$/.test(text) && text !== 'Show details')
+    return [...texts.filter(text => /^(asks|works|idle-\d|notes-web|(Working|Idle) ·.*)$/.test(text)), ...more]
   }
   const press = async (key: string) => {
     const { board } = await readBoard($)
