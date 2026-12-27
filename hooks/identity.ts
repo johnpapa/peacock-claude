@@ -97,6 +97,18 @@ export const statusText = (s: { status: string; waitingFor?: string }): string =
   return s.status === 'busy' ? 'working' : 'idle'
 }
 
+/** Whether a version such as "2.1.358" is this one or later. False for anything that isn't a version. */
+export const isVersionFrom = (version: string, first: string): boolean => {
+  const [have, want] = [version, first].map(text => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number))
+
+  if (have === undefined || want === undefined) {
+    return false
+  }
+  const at = have.findIndex((part, index) => part !== want[index])
+
+  return at === -1 || have[at]! > want[at]!
+}
+
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS

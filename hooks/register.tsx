@@ -2,8 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
+import { Activity, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
@@ -13,6 +14,8 @@ const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'clear']
 const BEAT_MS = 15_000
+// How often a session looks whether the board's details were turned on or off in another one. It reads one saved value.
+const PEEK_MS = 3_000
 // The app draws a heading in a chosen color only when it stands out about this much from the page.
 // Worked out by trying colors: the app does not publish the number.
 const HEADING_BAR = 4.6
@@ -58,7 +61,7 @@ const NEXT: Record<string, string> = {
   pet: 'a pet beside the message box',
   favorites: 'list your saved colors',
   favorite: 'use, save or remove a saved color',
-  board: 'every open session',
+  board: 'every open session, and what each one is doing',
   ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
@@ -110,6 +113,8 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
+    ['/peacock show details', 'on the board, say what each working session is doing and what each waiting one asks. Off to begin with'],
+    ['/peacock hide details', 'stop that, and delete what was saved for it'],
     ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
     ['/peacock help', 'this list'],
@@ -139,6 +144,59 @@ const rows = atom({ plugin: 'peacock', key: 'rows' } as const, [], { shape: 'row
 // Written at a check-in when a time on show has changed, so whatever shows it draws again.
 const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: 'now-1' })
 
+// What was pressed on this session's board. Every group starts open, and a long Idle group starts cut.
+const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false }, { shape: 'view-1' })
+// The oldest Claude Code seen to draw a button that holds a Box. 2.1.333, the oldest supported, refuses it.
+const CARDS_SINCE = '2.1.358'
+const hasCards = async ($: EngineInterface): Promise<boolean> => {
+  const base = await $.session.version().then(found => found.base ?? found.version, () => '')
+
+  return isVersionFrom(base, CARDS_SINCE)
+}
+
+// The room at each side of every line on the board, in cells. The app draws a box around a title under the pointer, and
+// this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
+const EDGE = 1
+
+// How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
+const IDLE_MAX = 5
+
+// "Deal desk", "deal-desk" and "DEAL_DESK" say the same.
+const plainWord = (text: string): string => text.toLowerCase().replace(/[\s_-]+/g, '')
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+// When an idle session became idle, or 0 when that isn't known.
+const finished = (row: Row): number => (typeof row.since === 'number' && Number.isFinite(row.since) ? row.since : 0)
+
+// "shop", "shop and api", or "shop, api, notes and 2 more": short enough for one note.
+const nameList = (names: string[]): string => {
+  const said = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names
+
+  return said.length === 1 ? said[0]! : `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`
+}
+
+// A session whose line is on its way: it can say what it is doing, and hasn't yet. An idle one has nothing to say.
+const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
+// The room each icon on the board has, in cells.
+const ICON_ROOM = 2
+// The arrow beside a group's title: down while it is open, right while it is folded.
+const foldArrow = (isOpen: boolean): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+// What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
+const MARKS = ['◉', '◐', '◌']
+// The line from a row's icon down to what its session is doing, in pixels of the app: a text line is 20 tall, and the line
+// ends halfway down the one it points at. The gray shows on light and dark.
+const HOOK_WIDTH = 18
+const hook = (rowsAbove: number): { source: string; height: number } => {
+  const end = rowsAbove * 20 + 10
+
+  return {
+    height: end + 1,
+    source: `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${end + 1}" viewBox="0 0 ${HOOK_WIDTH} ${end + 1}"><path d="M9.5 1V${end - 6}q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`,
+  }
+}
+
 // How a status and its time are drawn, the same on the board and in the band. No colors: next to the projects' own colors
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
@@ -167,6 +225,8 @@ const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof
 const rank = (row: Row): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
 
 let sessionId = ''
+// What this session is doing, from its own events.
+let activity = new Activity()
 
 // The version of the copy that is running, or '' if it can't be read. Read once at start, not each time it is shown:
 // an update can change the file on disk while the old code is still running.
@@ -217,7 +277,7 @@ const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): P
   })
 
 // The choices that cover every project, next to each project's own under look:<folder>.
-const SHARED = ['places', 'favorites', 'auto', 'off', 'ask']
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details']
 const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
 // Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
 const isSound = (key: string, value: unknown): boolean =>
@@ -320,7 +380,6 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   }
 }
 
-
 // Where Claude Code keeps each plugin's saved values: a JSON file per installed copy, peacock_<where it came from>.json.
 // The docs don't name the files, so anything unexpected here means there is nothing to bring over.
 async function storeFolder($: EngineInterface): Promise<string | undefined> {
@@ -343,11 +402,11 @@ async function configFolder($: EngineInterface): Promise<string | undefined> {
 
 const TITLE_MAX = 80
 
-// What tells two sessions in one project apart: each one's title, or when it started if it has none yet. Claude Code
+// What tells two sessions in one project apart: each one's title, or '' if it has none yet, and when it started. Claude Code
 // keeps a small file for each open session. The docs don't describe it, so anything unexpected means no label. The
 // board reads them as it draws, and nothing here is saved.
-async function readLabels($: EngineInterface): Promise<Map<string, string>> {
-  const labels = new Map<string, string>()
+async function readLabels($: EngineInterface): Promise<Map<string, { title: string; started: string }>> {
+  const labels = new Map<string, { title: string; started: string }>()
   const config = await configFolder($)
 
   if (config === undefined) {
@@ -372,7 +431,7 @@ async function readLabels($: EngineInterface): Promise<Map<string, string>> {
       const start = new Date(startedAt)
       const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
       newest.set(id, startedAt)
-      labels.set(id, title || `started ${started}`)
+      labels.set(id, { title, started: `started ${started}` })
     } catch {
       // A file cut short while it is being written. The next draw reads it whole.
     }
@@ -447,6 +506,83 @@ async function isOff($: EngineInterface): Promise<boolean> {
 // Whether Claude may run Peacock for Claude when asked in plain words. On unless the person turns it off. Saved under 'ask'.
 async function isAsk($: EngineInterface): Promise<boolean> {
   return (await $.store.get('ask')) !== false
+}
+
+// Whether each session saves what it is doing for the board to show. Off unless the person turns it on. Saved under 'details':
+// nothing until they first choose, and the board asks only until then.
+async function hasDetails($: EngineInterface): Promise<boolean> {
+  return (await $.store.get('details')) === true
+}
+
+// Save this session's line again when what it is doing changed after its status did. Nothing to do while details are off.
+async function retell($: EngineInterface): Promise<void> {
+  try {
+    if (await hasDetails($)) {
+      await beat($)
+    }
+  } catch (error) {
+    $.ui.log(`peacock: board line not saved: ${String(error)}`)
+  }
+}
+
+// Details aren't a place, but /peacock show and hide take them too, in the singular as well.
+const isDetails = (word: string): boolean => /^details?$/i.test(word)
+
+// Turn the board's details on or off, for every session. Off deletes what is saved at once.
+async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
+  await $.store.set('details', isOn)
+
+  if (!isOn) {
+    for (const key of await $.store.keys()) {
+      const row = key.startsWith('session:') ? await $.store.get(key) : undefined
+
+      if (isRow(row) && row.doing !== undefined) {
+        const { doing: _dropped, ...kept } = row
+        await $.store.set(key, kept)
+      }
+    }
+  }
+  await follow($, isOn)
+  await $.ui.invalidate('ui.render')
+}
+
+// Whether the board's button was pressed in this session.
+let hasPressed = false
+
+async function pressDetails($: EngineInterface): Promise<void> {
+  hasPressed = true
+  await setDetails($, true)
+}
+
+// Whether details were on when this session last saved its line.
+let wasDetailed: boolean | undefined
+// How often, and how many times at most, the board looks again for the lines of the other sessions once details are on.
+const CATCH_UP_MS = 1_000
+const CATCH_UP_TRIES = 20
+
+// Save this session's line for the new choice at once. With details on, look again each second until every session that
+// is working or waiting has its line, so the board doesn't wait for two check-ins, its own and theirs.
+async function follow($: EngineInterface, isOn: boolean, tries = CATCH_UP_TRIES): Promise<void> {
+  await beat($)
+
+  if (isOn && tries > 0 && (await read($, rows)).some(isAwaited)) {
+    $.clock.after(CATCH_UP_MS, () => void again($, tries - 1).catch(() => undefined))
+  }
+}
+
+async function again($: EngineInterface, tries: number): Promise<void> {
+  if (await hasDetails($)) {
+    await follow($, true, tries)
+  }
+}
+
+// Follows a choice made in another session.
+async function peek($: EngineInterface): Promise<void> {
+  const isOn = await hasDetails($)
+
+  if (isOn !== wasDetailed) {
+    await follow($, isOn)
+  }
 }
 
 // Whether the icon place is on. Asked of the saved places, so pausing changes nothing here.
@@ -618,7 +754,12 @@ async function beat($: EngineInterface): Promise<void> {
     return
   }
   const now = await $.clock.now()
-  const mine: Row = { ...current, ...(await read($, status)), id: sessionId, at: now }
+  const state = await read($, status)
+  const isDetailed = await hasDetails($)
+  wasDetailed = isDetailed
+  // The agents matter only once Claude's own turn is over and the session is still busy.
+  const doing = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
+  const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
   const seen: Row[] = []
@@ -635,7 +776,9 @@ async function beat($: EngineInterface): Promise<void> {
       continue
     }
     if (isWholeRow(row)) {
-      seen.push(row)
+      const { doing: saved, ...line } = row
+      const theirs = isDetailed ? readDoing(saved) : undefined
+      seen.push(theirs === undefined ? line : { ...line, doing: theirs })
     }
   }
   // Of the sessions that need the person, the longest wait comes first. One with no start time goes after those.
@@ -719,6 +862,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${icons ? `${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}` : ''}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
+    ...((await hasDetails($)) ? ['- Board details: on; /peacock hide details turns them off'] : []),
     // Said only when it is off: on is how it starts.
     ...((await isAsk($)) ? [] : ['- Ask Claude: off; /peacock ask on turns it on']),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
@@ -923,6 +1067,21 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, `${project} is now ${colorWord(value)}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
   }
 
+  if ((verb === 'show' || verb === 'hide') && rest.some(isDetails)) {
+    // Details are on or off for the board, not a place for the color, so they are not mixed.
+    if (!rest.every(isDetails)) {
+      return { text: `Details are part of the board, not a place for the color. Nothing changed: run /peacock ${verb} details by itself.` }
+    }
+    await setDetails($, verb === 'show')
+
+    return done(
+      $,
+      verb === 'show'
+        ? 'The board now shows details: what each working session is doing and what each waiting one asks. They are saved only on this computer, while a session is open. /peacock hide details turns them off.'
+        : 'The board no longer shows details, and what was saved for them is deleted, in every session. /peacock show details turns them on again.',
+    )
+  }
+
   if (verb === 'show' || verb === 'hide') {
     if (await isOff($)) {
       return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
@@ -938,7 +1097,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
     if (unknown.length > 0) {
-      const meant = unknown.map(word => nearest(word, Object.keys(PLACES))).filter(word => word !== undefined)
+      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'details'])).filter(word => word !== undefined)
 
       return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
@@ -1192,6 +1351,9 @@ async function settle($: EngineInterface, tries: number): Promise<void> {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     sessionId = await $.session.id()
+    activity = new Activity()
+    hasPressed = false
+    wasDetailed = undefined
     // One command with two names: /preen is the short one, so it shares the description and the hint.
     await $.command.register({
       name: 'peacock',
@@ -1211,6 +1373,7 @@ export const register: Register = on => {
     await update($, status, was => ({ ...was, since: was.since ?? startedAt }))
     await apply($)
     $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
+    $.clock.every(PEEK_MS, () => void peek($).catch(() => undefined))
 
     return next(e)
   })
@@ -1218,9 +1381,71 @@ export const register: Register = on => {
   on('session.state', async ($, e, next) => {
     const at = await $.clock.now()
     // The time starts over only when the status itself changes, not when the same one is reported again.
+    if (e.status !== 'waiting') {
+      activity.answered()
+    }
     await update($, status, was => ({ status: e.status, ...(e.waitingFor === undefined ? {} : { waitingFor: e.waitingFor }), since: was.status === e.status ? (was.since ?? at) : at }))
     // A full look, not only a check-in: the session may have moved to its project since the last one.
     await sync($).catch(error => $.ui.log(String(error)))
+
+    return next(e)
+  })
+
+  // What this session is doing, for its line on the board. Each of these only watches: the answer is always the one
+  // beneath. An agent's own calls are left out, because the session's line is about the session.
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) {
+      activity.start()
+      void retell($)
+    }
+
+    return next(e)
+  })
+
+  on('turn.complete', ($, e, next) => {
+    if (e.agentId === undefined) {
+      activity.end(e.reason)
+      // The session can say it is idle before this is heard, so its line is saved again.
+      void retell($)
+    }
+
+    return next(e)
+  })
+
+  on('tool.check', (_$, e, next) => {
+    // Claude's own calls: a mod's, such as this one's "are you sure?", are not what the session is doing.
+    if (e.agentId === undefined && e.tool_use_id !== undefined && e.op === undefined && next.origin.plugin === 'engine') {
+      activity.call(e.tool_use_id, e.tool, e.input)
+    }
+
+    return next(e)
+  })
+
+  on('classic.PermissionRequest', ($, e, next) => {
+    activity.ask(e.tool_name, e.tool_input)
+    // The session can say it is waiting before this is heard, so its line is saved again.
+    void retell($)
+
+    return next(e)
+  })
+
+  on('classic.PostToolUse', (_$, e, next) => {
+    activity.done(e.tool_use_id, e.tool_name, e.tool_input, e.tool_response)
+
+    return next(e)
+  })
+
+  on('classic.PostToolUseFailure', (_$, e, next) => {
+    activity.done(e.tool_use_id, e.tool_name, e.tool_input, { success: false })
+
+    return next(e)
+  })
+
+  // Every call Claude made together has ended. One that was refused is heard only here.
+  on('classic.PostToolBatch', (_$, e, next) => {
+    if (e.agent_id === undefined) {
+      activity.settled()
+    }
 
     return next(e)
   })
@@ -1261,7 +1486,7 @@ export const register: Register = on => {
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
-            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...(words.length === 2 ? starts(['all']).map(word => ({ text: word, description: 'every place' })) : [])]
+            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...(words.length === 2 ? starts(['all', 'details']).map(word => ({ text: word, description: word === 'all' ? 'every place' : 'on the board, what each session is doing or asking' })) : [])]
             : words[0] === 'backdrop' && words.length === 2
             ? [...starts(Object.keys(SCENES)).map(scene => ({ text: scene, description: SCENES[scene as Scene] })), ...starts(['strength', 'off']).map(word => ({ text: word, description: word === 'strength' ? 'soft, medium or bold' : 'no backdrop' }))]
             : words[0] === 'pet' && words.length === 2
@@ -1564,85 +1789,226 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const Hook = ({ rowsAbove }: { rowsAbove: number }) => {
+      if (e.surface === 'terminal') {
+        return (
+          <Box flexDirection="column" flexShrink={0} width={ICON_ROOM}>
+            {rowsAbove > 0 && <Text dimColor>│</Text>}
+            <Text dimColor>╰─</Text>
+          </Box>
+        )
+      }
+      const { Svg } = $.ui.resolve(e)
+
+      return <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
+    }
     const list = await read($, rows)
+    const isDetailed = await hasDetails($)
+    // Asked once. After that, /peacock show details and /peacock hide details change it, and the board stays clear of it.
+    const isAsking = list.length > 0 && (await $.store.get('details')) === undefined
     const now = await read($, checkedAt)
     const paused = await isOff($)
-    // Two groups: the sessions whose project has a look, then the ones with none set.
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
-    const lit = list.filter(row => !isBare(row))
-    const plain = list.filter(isBare)
     const labels = await readLabels($)
+    // The title a row leads with. One that only says the project's name again is none.
+    const titleOf = (row: Row): string | undefined => {
+      const title = labels.get(row.id)?.title ?? ''
+
+      return title !== '' && plainWord(title) !== plainWord(row.name) ? title : undefined
+    }
+    // What tells two sessions of one project apart when neither has a title: when each started.
+    const isTwin = (row: Row): boolean => titleOf(row) === undefined && list.some(other => other.id !== row.id && other.name === row.name && titleOf(other) === undefined)
+    // An emoji takes no color, so a dot in the color is at its left. One such row makes room for the dot on every row.
+    const needsDot = (row: Row): boolean => icons && !row.isPlain && !takesColor(row.glyph)
+    const room = list.some(needsDot) ? ICON_ROOM + 2 : ICON_ROOM
     const line = (row: Row) => {
-      // The session the board is open in is filled across, like the selected row of a list, and says so in words for when
-      // the color can't be seen. Black or white goes on top, whichever reads better. With no color set, the fill is the
-      // app's own text color.
+      // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
-      const ink = !isHere ? undefined : row.isPlain ? 'inverseText' : contrast(row.color, '#000000') > contrast(row.color, '#ffffff') ? '#000000' : '#ffffff'
-      const quiet = isHere ? { color: ink } : { dimColor: true }
-      // The status and its time: no color of their own, and on the fill the same ink as the rest.
-      const said = isHere ? quiet : statusLook(row)
       const lasted = elapsedText(row.since, now)
-      const label = labels.get(row.id)
+      const title = titleOf(row)
+      // With icons hidden, the name takes the color. Otherwise it is quiet below a title.
+      const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
+      const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
+        isHere ? (
+          // In a narrow panel the name is cut, and the words stay whole.
+          <Box>
+            <Box flexShrink={1} minWidth={0}>
+              <Text {...style} color={named} wrap="truncate-end">
+                {row.name}
+              </Text>
+            </Box>
+            <Box flexShrink={0}>
+              {/* The app would drop a plain space here, and draws any gap wider than one. */}
+              <Text>{'\u00a0(this session)'}</Text>
+            </Box>
+          </Box>
+        ) : (
+          <Text {...style} color={named} wrap="truncate-end">
+            {row.name}
+          </Text>
+        )
+      // The group's name says working or idle. What a waiting session needs is said at full strength, and the rest is quiet.
+      const isWaiting = row.status === 'waiting'
+      const said = rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isDetailed && isAwaited(row) ? 'Checking…' : undefined)
+      const started = isTwin(row) ? labels.get(row.id)?.started : undefined
+      const hasSecond = title !== undefined || started !== undefined
 
       return (
-        <Box key={`board-${row.id}`} gap="sm" alignItems="flex-start" paddingX={1} {...(isHere && { backgroundColor: row.isPlain ? 'text' : row.color })}>
-          {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be.
-              With icons hidden nothing stands here, and the name takes the color. */}
-          {icons && !row.isPlain && !isHere && !takesColor(row.glyph) && <Text color={row.color}>●</Text>}
-          {icons && (isBare(row) ? <Text {...quiet}>·</Text> : <Text color={ink ?? (row.isPlain ? undefined : row.color)}>{row.glyph}</Text>)}
-          {/* No wider than the row, so a long title is cut inside the fill and not past it. */}
-          <Box flexDirection="column" flexGrow={1} minWidth={0}>
-            <Box columnGap="sm" flexWrap="wrap">
-              {/* One run of text, so a long name wraps in a narrow panel and the words stay right after it. */}
-              {isHere ? (
-                <Text color={ink}>
-                  <Text bold>{row.name}</Text> (this session)
-                </Text>
-              ) : (
-                <Text color={icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)}>{row.name}</Text>
-              )}
-              {/* The status and its time stay together: beside the name, or on the line below it in a narrow panel. The
-                  times line up at the right edge. */}
-              <Box gap="sm" flexGrow={1} justifyContent="space-between">
-                <Box flexShrink={row.status === 'waiting' ? 1 : 0}>
-                  <Text {...said}>{statusText(row)}</Text>
-                </Box>
-                {lasted !== undefined && (
-                  <Box flexShrink={0}>
-                    <Text {...said} tabular>
-                      {lasted}
-                    </Text>
-                  </Box>
-                )}
+        <Box key={`board-${row.id}`} gap="sm" paddingX={EDGE}>
+          {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
+              hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
+              in width, so each has the same room and the titles line up. */}
+          <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={room}>
+            <Box gap="sm">
+              {needsDot(row) && <Text color={row.color}>●</Text>}
+              <Box justifyContent="center" minWidth={ICON_ROOM}>
+                {!icons ? <Text dimColor={!isWaiting}>{MARKS[rank(row)]}</Text> : isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
               </Box>
             </Box>
-            {label !== undefined && (
-              <Text {...quiet} wrap="truncate-end">
-                {label}
+            {/* A thin line down from there to what the session is doing. */}
+            {said !== undefined && <Hook rowsAbove={hasSecond ? 1 : 0} />}
+          </Box>
+          {/* No wider than the row, so a long title is cut inside it and not past it. */}
+          <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+            {/* What the session is about, or the project's name when it has no title, and the time at the right edge. */}
+            <Box gap="sm" justifyContent="space-between">
+              <Box flexShrink={1} minWidth={0}>
+                {title === undefined ? (
+                  nameLine({ bold: isHere })
+                ) : (
+                  <Text bold={isHere} wrap="truncate-end">
+                    {title}
+                  </Text>
+                )}
+              </Box>
+              {lasted !== undefined && (
+                <Box flexShrink={0}>
+                  <Text dimColor tabular>
+                    {lasted === 'just now' ? 'now' : lasted}
+                  </Text>
+                </Box>
+              )}
+            </Box>
+            {/* The project, below a title. Two sessions of one project with no title have the time each started. */}
+            {title !== undefined && nameLine({ dimColor: named === undefined })}
+            {started !== undefined && (
+              <Text dimColor wrap="truncate-end">
+                {started}
               </Text>
             )}
+            {/* What it is doing or asking. A question is shown whole, and its answers are left for the session itself. Anything
+                else stops at two lines. */}
+            {said !== undefined && <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>{said}</Text>}
           </Box>
         </Box>
       )
     }
-    const group = (title: string, members: Row[]) =>
-      members.length > 0 && (
-        // Space between the rows, so it's clear where each one, of two or three lines, starts and ends.
-        <Box flexDirection="column" gap="sm">
-          <Text dimColor>{title}</Text>
-          {members.map(line)}
+    // What the rows can't say goes below them, so the sessions come first: that nothing is colored while paused, that a
+    // session runs an older version with nothing to show, and that a press of the button worked when no row can show it.
+    const behind = isDetailed ? [...new Set(list.filter(row => rank(row) < 2 && row.doing === undefined && !row.canTell).map(row => row.name))] : []
+    const notes = [
+      ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
+      ...(behind.length > 0 ? [`To see details for ${nameList(behind)}, type /reload-plugins there.`] : []),
+      ...(isDetailed && hasPressed && list.every(row => rank(row) === 2) ? ['Details are on. They show when a session is working or needs you.'] : []),
+    ]
+    const { folded, isAllIdle } = await read($, view)
+    // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
+    // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
+    // only a label can be drawn, it says the same.
+    const isCard = await hasCards($)
+    const Title = ({ id, text, isOpen, onPress }: { id: string; text: string; isOpen: boolean; onPress: () => unknown }) => {
+      // In the app the arrow is a small picture: as a character it sits below the words. It says nothing the label doesn't.
+      const Svg = isCard && e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
+      const words = <Text dimColor>{Svg !== undefined ? text : `${text} ${isOpen ? '⌄' : '›'}`}</Text>
+
+      return (
+        // In a row of its own, so only the title can be pressed and not the whole width.
+        <Box paddingLeft={isCard ? 0 : EDGE}>
+          <Button key={id} plain label={`${text}, ${isOpen ? 'open' : 'folded'}`} onPress={async () => void (await onPress())}>
+            {isCard ? (
+              <Box gap="xs" alignItems="center" paddingX={e.surface === 'terminal' ? 0 : EDGE} paddingY="xs">
+                {words}
+                {Svg !== undefined && <Svg source={foldArrow(isOpen)} width={12} height={12} alt="" />}
+              </Box>
+            ) : (
+              words
+            )}
+          </Button>
         </Box>
       )
+    }
+    // More space between the groups than between the rows, so it's clear where each starts and ends. A folded group still says
+    // how many it holds.
+    const group = (title: string, members: Row[], shown = members) => {
+      const isOpen = !folded.includes(title)
+      const head = `${title} · ${members.length}`
+      const more = isAllIdle ? 'Show less' : `Show more · ${members.length - shown.length}`
+
+      return members.length > 0 && (
+        <Box flexDirection="column" gap="xs">
+          <Title
+            id={`board-group-${title}`}
+            text={head}
+            isOpen={isOpen}
+            onPress={() => update($, view, now => ({ ...now, folded: now.folded.includes(title) ? now.folded.filter(other => other !== title) : [...now.folded, title] }))}
+          />
+          {isOpen && (
+            <Box flexDirection="column" gap="sm">
+              {shown.map(line)}
+              {(shown.length < members.length || isAllIdle && title === 'Idle' && members.length > IDLE_MAX + 1) && (
+                <Box justifyContent="center">
+                  <Button key="board-more" label={more} onPress={async () => void (await update($, view, now => ({ ...now, isAllIdle: !now.isAllIdle })))} />
+                </Box>
+              )}
+            </Box>
+          )}
+        </Box>
+      )
+    }
+    const waiting = list.filter(row => rank(row) === 0)
+    // The last to finish is first, so what "Show more" holds back is the oldest. The board's own session always shows.
+    const idle = list.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a))
+    const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
+    const ownAt = idle.findIndex(row => row.id === sessionId)
+    const shownIdle = isCut ? idle.filter((_, at) => at === ownAt || at < (ownAt < IDLE_MAX ? IDLE_MAX : IDLE_MAX - 1)) : idle
 
     return (
       <Box flexDirection="column" gap="lg">
-        {list.length === 0 && <Text dimColor>No sessions have checked in yet.</Text>}
-        {/* While Peacock is paused nothing is colored anywhere, so the first group says so. */}
-        {group(paused ? 'Peacock paused' : 'Peacock on', lit)}
-        {group('Peacock off', plain)}
-        <Text dimColor>Sessions check in every 15 seconds.</Text>
+        <Box flexDirection="column" gap={0} paddingX={EDGE}>
+          {/* The button is at the top, so a long board can't hide it, with what it adds right below it. */}
+          <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
+            <Text bold>Sessions</Text>
+            {isAsking && <Button key="board-details" label="Show details" onPress={() => pressDetails($)} />}
+          </Box>
+          {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
+        </Box>
+        {list.length === 0 && (
+          <Box paddingX={EDGE}>
+            <Text dimColor>No sessions have checked in yet.</Text>
+          </Box>
+        )}
+        {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
+        {waiting.length > 0 && (
+          <Box flexDirection="column" gap="xs">
+            <Box paddingX={EDGE} paddingY="xs">
+              <Text bold>{`Needs you · ${waiting.length}`}</Text>
+            </Box>
+            <Box flexDirection="column" gap="sm">
+              {waiting.map(line)}
+            </Box>
+          </Box>
+        )}
+        {group('Working', list.filter(row => rank(row) === 1))}
+        {group('Idle', idle, shownIdle)}
+        {notes.length > 0 && (
+          <Box flexDirection="column" paddingX={EDGE}>
+            {notes.map(note => (
+              <Text dimColor>{note}</Text>
+            ))}
+          </Box>
+        )}
       </Box>
     )
   })

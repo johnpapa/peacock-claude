@@ -38,7 +38,7 @@ The idea is proven. Peacock for VS Code does this for editor windows and has mor
 - **A band above the prompt** with the project's icon, its name, whether the session is working, idle, or needs you (and what for), and for how long.
 - **An accent color per project**, once you set one, so every session in the same project matches. A project you haven't set looks as Claude always does. Surfaces and text stay the app's own.
 - **Automatic colors, if you want them** (`/peacock auto on`): every project gets a color and icon worked out from its folder path, with nothing to set up. Off to begin with.
-- **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in two groups: **Peacock on** for projects with a color, then **Peacock off** for the rest. In each group, the sessions waiting on you come first, longest wait at the top.
+- **A board** (`/peacock board`) listing every open session that runs Peacock for Claude, in three groups: **Needs you**, **Working** and **Idle**. The session that has waited on you longest is at the top.
 - **Ask in plain words**: say "make Peacock teal with a rocket icon" and Claude runs the `/peacock` commands for you. On to begin with; `/peacock ask off` turns it off. [See how](#ask-claude)
 - **Your own choices**, remembered per project across sessions.
 
@@ -213,7 +213,9 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock icon <character>` | Sets the icon to one character, such as `/peacock icon ★`. A shape takes the project's color; an emoji keeps its own, so a dot in the color sits beside it. In a project with no color, the icon shows in the app's own text color and no color is turned on |
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
-| `/peacock board` | Opens the board of sessions, grouped under Peacock on and Peacock off. [See it](#the-board) |
+| `/peacock board` | Opens the board of sessions, grouped by which need you, which are working and which are idle. [See it](#the-board) |
+| `/peacock show details` | On the board, says what each working session is doing and what each waiting one asks. Off to begin with. `detail` works too. [See how](#what-each-session-is-doing) |
+| `/peacock hide details` | Turns that off, and deletes what was saved for it |
 | **Ask Claude** | |
 | `/peacock ask on` | Lets Claude run Peacock for Claude for you when you ask in plain words. On to begin with. [See how](#ask-claude) |
 | `/peacock ask off` | Claude can't run Peacock for Claude unless you say yes to turning it back on. Your colors and choices are kept |
@@ -232,13 +234,35 @@ A command that changes something says what it did and then shows the status, the
 
 ### The board
 
-`/peacock board` opens a list of every open session in the side panel. Sessions whose project has a color are under **Peacock on**, the rest under **Peacock off**, and the row of the session you are in is filled with its color and says **(this session)**. In each group, the sessions waiting on you come first, longest wait at the top.
+`/peacock board` opens a list of every open session in the side panel, under **Needs you**, **Working** and **Idle**, each with a count.
 
-Under each name is the session's title, the one Claude Code gives it or the one you set with `/rename`, so you can tell two sessions in one project apart. A session with no title yet shows when it started.
+- **A row** leads with the session's title, the one Claude Code gives it or the one you set with `/rename`. The project's icon is at its left and the project's name below it. A session with no title yet, or one that only repeats the project's name, leads with the project's name. Two of those in one project also show when they started.
+- **The session you are in** has its title in bold and the words **(this session)** beside its project's name.
+- **A project with no color** is listed too, with a small dot in place of its icon. With icons hidden, a mark for the session's status is there instead, and the project's name takes the color.
+- **The order:** under **Needs you**, the session that has waited longest is at the top. Under **Idle**, the last to finish is. Five idle sessions show, always with the one you are in, and **Show more** shows the rest.
+- **Folding:** click **Working** or **Idle** to fold that group, and again to open it. **Needs you** doesn't fold, so a new question is never out of sight. Each session's board remembers its own until the session ends.
 
-At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `just now` for under a minute, then `2m`, `1h` or `3d`. In a narrow panel, the status and its time move below the name. They have no colors of their own, so the only colors on the board are your projects'.
+At the right of each row is how long the session has been working, idle or waiting on you. The band above the prompt shows the same time for its own session. It starts over when the status changes, and shows one unit, rounded down: `now` for under a minute (`just now` on the band), then `2m`, `1h` or `3d`. The status words and times have no colors of their own, so the only colors on the board are your projects'.
 
 <img src="docs/screenshots/dark-board.png" alt="The Peacock for Claude board in the side panel, listing five sessions under Peacock on: the first needs input, the second is working and three are idle" width="406">
+
+#### What each session is doing
+
+Press **Show details** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. The row of each session that is working or waiting on you then says what is happening in it right now, at the end of a thin line down from its icon:
+
+| The session is | Its row says, for example |
+| --- | --- |
+| waiting for an answer | `Asks: Which database should the app use?` |
+| waiting for your permission | `Asks to run a command: publish the package to npm` |
+| working through a list of steps | `Step 4 of 7: Fixing the login tests` |
+| working without a list | `Editing notes.md`, `Running a command: build the app` or `Thinking` |
+| waiting for its agents | `Waiting on 3 agents` |
+
+An idle session has nothing to add, so its row stays as it is. A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. A note below the sessions names them while there are any. Steps show when Claude keeps a task list, which it doesn't do in every session. A question's possible answers are not on the board, because they can be long: answer in the session itself.
+
+It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and their lines come in within a few seconds.
+
+The board asks only once: after you press **Show details**, the button is gone for good. `/peacock hide details` turns details off and deletes what was saved, and the button doesn't come back. `/peacock show details` turns them on again.
 
 ### Ask Claude
 
@@ -312,7 +336,7 @@ A place is a part of the app where Peacock for Claude can show the project's col
 | --- | --- | --- |
 | `accent` | Links, slash commands, switches and buttons | On |
 | `band` | The row above the message box: icon, project name, status and the color's hex value | On |
-| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, nothing takes its place: the project's name moves over and takes the color. The icon you chose is kept | On |
+| `icon` | The project's icon, wherever it shows: the band, the board, the `beside` marker and replies. When it is off, the project's name moves over and takes the color. On the board, a mark for the session's status takes its place. The icon you chose is kept | On |
 | `outline` | A border around the band, the row above the message box. It needs `band` on | Off |
 | `messages` | Your own message bubbles in the chat. In the terminal, a bar in the color down the left of each message you send | Off |
 | `border` | A border around your own message bubbles | Off |
@@ -452,6 +476,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
+- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with the board's details on, it saves one line made from that. It only watches: it never answers, changes or blocks a call.
 - **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 
@@ -459,8 +484,9 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
-- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
-- **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for and when that status started. The line is removed when the session ends.
+- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether the board's details are on, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
+- **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for, when that status started, and a mark that its version can show details. The line is removed when the session ends.
+- **What each session is doing:** only if you turn on the board's details. The session's line then also holds what it is doing now: Claude's question and its possible answers, the name of the step, file or tool it is working with, the site it is reading, or Claude's short description of a command or an agent. It never holds the command itself, a file's folder or contents, or your messages. It is replaced as the session goes on, and removed when the session ends or you turn it off.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
