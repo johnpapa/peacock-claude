@@ -17,7 +17,7 @@ export type Look = {
   hasIcon?: true
 }
 
-/** What a session is doing now, saved only while the person has session activity on. */
+/** What a session is doing now, saved only while the person has the board's details on. */
 export type Doing = {
   /** The whole line, ready to draw, such as "Editing notes.md" or "Step 4 of 7: Fixing the tests". */
   text: string

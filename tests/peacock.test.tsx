@@ -102,7 +102,10 @@ const engine = (on: TestOn) => {
     return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
   })
   // A period ends, and the mod's timer runs, only when the test says so.
-  on('clock.every', () => new Promise(resolve => { period = () => resolve({ value: undefined } as never) }))
+  // Every timer waits for the same period.
+  const waiting: (() => void)[] = []
+  period = () => waiting.splice(0).forEach(end => end())
+  on('clock.every', () => new Promise(resolve => { waiting.push(() => resolve({ value: undefined } as never)) }))
   on('theme.set', (_, e) => {
     painted.push(e)
 
@@ -486,10 +489,9 @@ test('when a session file is missing, damaged or changed, the board loses only t
 
     return found
   }
-  const top = ['Sessions', 'Needs you', '○', 'payments-api', 'needs your input', 'Idle', '★', 'notes-web (this session)', 'notes-web', 'just now']
-  const notes = ['Session activity is what each session is doing or asking. It is saved in a file on this computer while the session is open.', 'Sessions check in every 15 seconds.']
-  const bare = [...top, ...notes]
-  const titled = [...top, 'Fix the login page', ...notes]
+  const top = ['Sessions', 'Shows what each session is doing or asking. Saved in a file on this computer while the session is open.', 'Needs you', '○', 'payments-api', 'needs your input', 'Idle', '★', 'notes-web (this session)', 'notes-web', 'just now']
+  // An idle row's title is between its name and its time.
+  const titled = [...top.slice(0, -1), 'Fix the login page', ...top.slice(-1)]
   const damaged: Record<string, string | undefined> = {
     'cannot be read': undefined,
     empty: '',
@@ -515,8 +517,59 @@ test('when a session file is missing, damaged or changed, the board loses only t
   // The folder is empty, or gone.
   for (const gone of [() => [], () => { throw new Error('ENOENT') }]) {
     folder = gone
-    expect(await lines()).toEqual(bare)
+    expect(await lines()).toEqual(top)
   }
+})
+
+test('the board makes Needs you stand out, keeps an idle row to one line, and says no title twice', async ($, on) => {
+  const store = engine(on)
+  const other = (id: string, name: string, more: object = {}) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', status: 'idle', at: 999_000, since: 990_000, ...more })
+  const files: Record<string, string> = {}
+  const title = (id: string, name: string) => { files[`${Object.keys(files).length + 10}.json`] = JSON.stringify({ sessionId: id, name, nameSource: 'user', startedAt: 1_000 }) }
+  // The same words as the project's name, however they are written.
+  other('one', 'deal-desk')
+  title('one', ' Deal  Desk')
+  other('two', 'my_app', { status: 'busy' })
+  title('two', 'My-App')
+  // Not the same.
+  other('three', 'shop')
+  title('three', 'Shop checkout')
+  // Two in one project: one has a title of its own, so the other can do without.
+  other('four', 'notes')
+  title('four', 'Notes')
+  other('five', 'notes')
+  title('five', 'Add search')
+  // Without its title, this one would look like the other.
+  other('six', 'blog')
+  title('six', 'BLOG')
+  other('seven', 'blog')
+  // Every one of these is on an older version.
+  for (const name of ['a1', 'a2', 'a3', 'a4', 'a4', 'a5']) {
+    other(`${name}-${store.size}`, name, { status: 'waiting' })
+  }
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  disk = path => files[path.slice(path.lastIndexOf('/') + 1)]
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('show details'))
+  const { board, texts } = await readBoard($)
+
+  const heads = (await board.findAll({ type: 'Text' })).filter(node => /^(Needs you|Working|Idle)$/.test(node.text))
+  expect(heads.map(node => [node.text, node.props.bold === true, node.props.dimColor === true])).toEqual([['Needs you', true, false], ['Working', false, true], ['Idle', false, true]])
+
+  expect(texts.filter(text => /^(deal desk|my-app|notes)$/i.test(text))).toEqual(['notes', 'notes'])
+  expect(texts).toContain('Shop checkout')
+  expect(texts).toContain('Add search')
+  expect(texts).toContain('BLOG')
+
+  // The title and the time of an idle row share the line of its name.
+  const shop = (await board.findAll({ type: 'Box' })).filter(node => node.props.justifyContent === 'space-between' && node.text.includes('Shop checkout'))
+  expect(shop.map(node => node.text)).toEqual(['Shop checkoutjust now'])
+
+  // Named, each once, and never a long list.
+  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['To see details for a1, a2, a3 and 3 more, type /reload-plugins there.'])
+  expect(texts.join()).not.toMatch(/every 15 seconds/)
+  await board.unmount()
 })
 
 test('every built-in color stands out in light mode and in dark mode', () => {
@@ -1601,8 +1654,8 @@ test('the board is grouped by what each session needs, with a color or without, 
     const { board, texts } = await readBoard($, surface)
     // A session that waits is first, also with no color. A group with nobody in it isn't there.
     expect(texts.filter(text => /^(Needs you|Working|Idle|scratch|payments-api|notes-web)$/.test(text))).toEqual(['Needs you', 'scratch', 'Idle', 'notes-web', 'payments-api'])
-    // The title, then the sessions.
-    expect(texts.slice(0, 2)).toEqual(['Sessions', 'Needs you'])
+    // The title and what the button adds, then the sessions.
+    expect([texts[0], texts[2]]).toEqual(['Sessions', 'Needs you'])
     expect(texts.join()).not.toMatch(/is paused/)
     await board.unmount()
   }
@@ -2777,14 +2830,14 @@ const readBoard = async ($: Parameters<Extract<Parameters<typeof test>[1], (...a
   const board = await $.ui.mount({ ...PANE, surface })
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   const buttons = (await board.findAll({ type: 'Button' })).map(node => node.props.label)
-  // On or off, the button is above every row, so a press never moves it.
+  // The button, while there is one, is above every row.
   const order = (await board.findAll({})).filter(node => node.type === 'Button' || /^(Needs you|Working|Idle)$/.test(node.text)).map(node => node.type)
-  expect(order[0]).toBe('Button')
+  expect(order.lastIndexOf('Button')).toBeLessThanOrEqual(0)
 
   return { board, texts, buttons }
 }
 
-test('the board shows and saves what a session is doing only once its button is pressed, and stops the same way', async ($, on) => {
+test('the board asks once whether to show details, and /peacock hide details stops them and deletes what was saved', async ($, on) => {
   const store = engine(on)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -2795,8 +2848,8 @@ test('the board shows and saves what a session is doing only once its button is 
   // Off to begin with: nothing is saved, and the board says what would be. The button is above the rows, so a long board can't hide it.
   expect(saved()).toBeUndefined()
   let { board, texts, buttons } = await readBoard($)
-  expect(buttons).toEqual(['Show session activity'])
-  expect(texts.join()).toMatch(/It is saved in a file on this computer/)
+  expect(buttons).toEqual(['Show details'])
+  expect(texts[1]).toBe('Shows what each session is doing or asking. Saved in a file on this computer while the session is open.')
   // The desktop app spaces out the lines of a column that holds a button, unless its gap is set.
   const columns = (await board.findAll({ type: 'Box' })).filter(node => node.props.flexDirection === 'column' && node.props.gap === undefined)
   expect(JSON.stringify(columns)).not.toContain('board-details')
@@ -2810,19 +2863,94 @@ test('the board shows and saves what a session is doing only once its button is 
 
   ;({ board, texts, buttons } = await readBoard($))
   expect(texts).toContain('Thinking')
-  expect(buttons).toEqual(['Hide session activity'])
-  // Another session's saved line goes too, at once.
-  store.set('session:s-2', { ...(store.get('session:s-1') as object), id: 's-2', doing: { text: 'Editing secret-plan.md' } })
-  await board.press({ key: 'board-details' })
+  // Asked and answered: the button and what it explained are gone.
+  expect(buttons).toEqual([])
+  expect(texts.join()).not.toMatch(/Saved in a file/)
   await board.unmount()
+
+  // The command turns it off, for a paused Peacock for Claude too. Another session's saved line goes as well, at once.
+  await $.command.run(typed('pause'))
+  store.set('session:s-2', { ...(store.get('session:s-1') as object), id: 's-2', doing: { text: 'Editing secret-plan.md' } })
+  const off = await $.command.run(typed('hide details'))
+  expect(off.text).toMatch(/no longer shows details, and what was saved for them is deleted.*\/peacock show details turns them on again/)
+  expect(off.text).not.toMatch(/Board details/)
+  await $.command.run(typed('resume'))
   expect(store.get('details')).toBe(false)
   expect(JSON.stringify([...store.entries()])).not.toMatch(/doing|secret-plan|Thinking/)
-
-  // Used once, so that is no longer explained.
+  // The board doesn't ask again.
   ;({ board, texts, buttons } = await readBoard($))
-  expect(buttons).toEqual(['Show session activity'])
-  expect(texts.join()).not.toMatch(/saved in a file/)
+  expect(buttons).toEqual([])
+  expect(texts.join()).not.toMatch(/Thinking|Saved in a file/)
   await board.unmount()
+
+  // The singular works too, and capitals. The places are left as they were.
+  const places = store.get('places')
+  for (const word of ['detail', 'DETAILS']) {
+    store.set('details', false)
+    const shown = await $.command.run(typed(`show ${word}`))
+    expect(shown.text).toMatch(/now shows details[^]*Board details: on/)
+    expect(store.get('details')).toBe(true)
+    expect(saved()).toBe('Thinking')
+  }
+  // With a place beside it, or every place, details stay as they are.
+  expect((await $.command.run(typed('hide details band'))).text).toMatch(/Nothing changed/)
+  await $.command.run(typed('hide all'))
+  expect(store.get('details')).toBe(true)
+  store.set('places', places)
+  expect((await $.command.run(typed('hide detials'))).text).toMatch(/Did you mean \/peacock hide details\?/)
+  // Clearing everything is starting over, so the board asks again.
+  await $.command.run(typed('clear all'))
+  ;({ board, buttons } = await readBoard($))
+  expect(buttons).toEqual(['Show details'])
+  await board.unmount()
+})
+
+test('details turned on in one session come from the others within seconds, not at their next check-in', async ($, on) => {
+  const store = engine(on)
+  const waits: (() => void)[] = []
+  on('clock.after', () => new Promise(resolve => { waits.push(() => resolve({ value: undefined } as never)) }))
+  const second = async () => {
+    waits.splice(0).forEach(end => end())
+    await new Promise<void>(resolve => (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout(resolve, 20))
+  }
+  const other = (more: object) => store.set('session:s-2', { id: 's-2', name: 'shop', root: '/work/shop', color: '#c9661a', glyph: '▲', status: 'busy', canTell: true, at: 999_000, ...more })
+  other({})
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  let { board, texts } = await readBoard($)
+  waits.length = 0
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  ;({ board, texts } = await readBoard($))
+  expect(texts).toContain('Checking…')
+  await board.unmount()
+  // Nothing yet, so it looks again. Then the line is there, and it stops looking.
+  await second()
+  expect(waits.length).toBeGreaterThan(0)
+  other({ doing: { text: 'Editing cart.ts' } })
+  await second()
+  ;({ board, texts } = await readBoard($))
+  expect(texts).toContain('Editing cart.ts')
+  expect(texts).not.toContain('Checking…')
+  await board.unmount()
+  expect(waits).toHaveLength(0)
+
+  // One that never answers is not asked for ever.
+  other({ status: 'waiting' })
+  await $.command.run(typed('show details'))
+  let looks = 0
+  while (waits.length > 0 && looks < 50) {
+    looks += 1
+    await second()
+  }
+  expect(looks).toBe(20)
+
+  // The choice was made in another session: this one follows at its own short look, both ways.
+  store.set('details', false)
+  await tick()
+  expect(store.get('session:s-1')).not.toHaveProperty('doing')
+  store.set('details', true)
+  await tick()
+  expect(store.get('session:s-1')).toHaveProperty('doing')
 })
 
 test('turning the line on shows something on every row that is working or waiting, and nothing on an idle one', async ($, on) => {
@@ -2841,17 +2969,17 @@ test('turning the line on shows something on every row that is working or waitin
   expect(store.get('session:s-1')).not.toHaveProperty('doing')
 
   let { board, texts } = await readBoard($)
-  expect(texts.filter(text => /reload-plugins|Shows within|Ready/.test(text))).toEqual([])
+  expect(texts.filter(text => /reload-plugins|Checking|Ready/.test(text))).toEqual([])
   logs.length = 0
   await board.press({ key: 'board-details' })
   await board.unmount()
   ;({ board, texts } = await readBoard($))
   // The rows show that it worked, and the chat stays out of it. The note for the others is below the rows.
-  expect(texts.indexOf('Nothing new on a row? Type /reload-plugins in that session.')).toBeGreaterThan(texts.indexOf('idle-newer'))
+  expect(texts.indexOf('To see details for older-busy, type /reload-plugins there.')).toBeGreaterThan(texts.indexOf('idle-newer'))
   expect(logs).toEqual([])
   // Once for the whole board, however many sessions are behind.
   expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
-  expect(texts.filter(text => text === 'Shows within 15 seconds')).toHaveLength(2)
+  expect(texts.filter(text => text === 'Checking…')).toHaveLength(2)
   // An idle session has nothing to add, though what became of its last message is saved.
   expect(texts.join()).not.toMatch(/Ready for|Finished/)
   expect(store.get('session:s-1')).toMatchObject({ doing: { text: 'Ready for your next message' } })
@@ -2863,10 +2991,10 @@ test('turning the line on shows something on every row that is working or waitin
   await tick()
   ;({ board, texts } = await readBoard($))
   expect(texts.join()).not.toMatch(/reload-plugins/)
-  await board.press({ key: 'board-details' })
   await board.unmount()
+  await $.command.run(typed('hide details'))
   ;({ board, texts } = await readBoard($))
-  expect(texts.filter(text => /reload-plugins|Shows within|Ready/.test(text))).toEqual([])
+  expect(texts.filter(text => /reload-plugins|Checking|Ready/.test(text))).toEqual([])
   await board.unmount()
 })
 
@@ -2890,7 +3018,7 @@ test('a waiting session shows its question without the possible answers, and not
     // The question says what it needs, so the row doesn't say it twice.
     expect(texts).not.toContain('needs your input')
     // Nothing that can't be pressed looks like a button.
-    expect(buttons).toEqual(['Hide session activity'])
+    expect(buttons).toEqual([])
     expect(texts.filter(text => text.startsWith('damaged-'))).toHaveLength(9)
     expect(texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
     await board.unmount()

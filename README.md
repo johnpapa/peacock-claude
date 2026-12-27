@@ -214,6 +214,8 @@ A command that changes something says what it did and then shows the status, the
 | `/peacock icon reset` | Drops the icon you chose and keeps the color |
 | **Board** | |
 | `/peacock board` | Opens the board of sessions, grouped by which need you, which are working and which are idle. [See it](#the-board) |
+| `/peacock show details` | On the board, says what each working session is doing and what each waiting one asks. Off to begin with. `detail` works too. [See how](#what-each-session-is-doing) |
+| `/peacock hide details` | Turns that off, and deletes what was saved for it |
 | **Ask Claude** | |
 | `/peacock ask on` | Lets Claude run Peacock for Claude for you when you ask in plain words. On to begin with. [See how](#ask-claude) |
 | `/peacock ask off` | Claude can't run Peacock for Claude unless you say yes to turning it back on. Your colors and choices are kept |
@@ -242,7 +244,7 @@ At the right of each row is how long the session has been working, idle or waiti
 
 #### What each session is doing
 
-Press **Show session activity** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. The row of each session that is working or waiting on you then says what is happening in it right now:
+Press **Show details** at the top of the board. In a terminal, click it, or press Tab and Enter while the board has the focus. The row of each session that is working or waiting on you then says what is happening in it right now:
 
 | The session is | Its row says, for example |
 | --- | --- |
@@ -254,7 +256,9 @@ Press **Show session activity** at the top of the board. In a terminal, click it
 
 An idle session has nothing to add, so its row stays as it is. A session that was open before you updated Peacock for Claude shows nothing new until you type `/reload-plugins` in it. A note below the sessions says so while there is one. Steps show when Claude keeps a task list, which it doesn't do in every session. A question's possible answers are not on the board, because they can be long: answer in the session itself.
 
-It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and each one adds its line within 15 seconds. **Hide session activity**, in the same place, turns it off again and deletes what was saved.
+It is off to begin with because it saves more than the board does without it: see [Privacy](#privacy). One press covers every session, and their lines come in within a few seconds.
+
+The board asks only once: after you press **Show details**, the button is gone for good. `/peacock hide details` turns details off and deletes what was saved, and the button doesn't come back. `/peacock show details` turns them on again.
 
 ### Ask Claude
 
@@ -468,7 +472,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
-- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with session activity on, it saves one line made from that. It only watches: it never answers, changes or blocks a call.
+- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with the board's details on, it saves one line made from that. It only watches: it never answers, changes or blocks a call.
 - **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 
@@ -476,9 +480,9 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 
 Peacock for Claude sends nothing anywhere. Everything it saves stays in a file on your machine, under `~/.claude/plugins/store`, one file for each installed copy:
 
-- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether session activity is on, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
-- **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for, when that status started, and a mark that its version can show session activity. The line is removed when the session ends.
-- **What each session is doing:** only if you turn on session activity. The session's line then also holds what it is doing now: Claude's question and its possible answers, the name of the step, file or tool it is working with, the site it is reading, or Claude's short description of a command or an agent. It never holds the command itself, a file's folder or contents, or your messages. It is replaced as the session goes on, and removed when the session ends or you turn it off.
+- **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether the board's details are on, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
+- **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for, when that status started, and a mark that its version can show details. The line is removed when the session ends.
+- **What each session is doing:** only if you turn on the board's details. The session's line then also holds what it is doing now: Claude's question and its possible answers, the name of the step, file or tool it is working with, the site it is reading, or Claude's short description of a command or an agent. It never holds the command itself, a file's folder or contents, or your messages. It is replaced as the session goes on, and removed when the session ends or you turn it off.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
