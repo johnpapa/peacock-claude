@@ -2195,10 +2195,10 @@ test('several waiting sessions are one line that opens into a line each, one que
     await band.press({ key })
     await band.unmount()
   }
-  // At rest, one line for them all: how many, and who, the longest wait first and what is only finished last.
+  // At rest, one line for them all, and only how many: no names or pets, so long names can't crowd it.
   let seen = await look()
   expect(seen.texts).toContain('3 sessions need you')
-  expect(seen.names).toEqual(['shop', 'web', 'api'])
+  expect(seen.names).toEqual([])
   expect(seen.buttons).toEqual(['▶\uFE0E', 'Hide all'])
   // That line has no project's color: three projects wait.
   expect(seen.bars).toEqual(['promptBorder'])
@@ -2206,12 +2206,14 @@ test('several waiting sessions are one line that opens into a line each, one que
   // The terminal draws the same line, with a dot in each project's color where the app draws a picture.
   const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await nudgeTexts(terminal)).toContain('3 sessions need you')
-  expect((await nudgeTexts(terminal)).filter(text => text === '●')).toHaveLength(3)
+  expect((await nudgeTexts(terminal)).filter(text => text === '●')).toHaveLength(0)
   expect(await terminal.findAll({ type: 'Svg' })).toHaveLength(0)
   await terminal.unmount()
-  // Opened, each session has a line with a bar in its own color, and none shows its question yet.
+  // Opened, each session has a line with a bar in its own color, the longest wait first and what is only finished
+  // last, and none shows its question yet.
   await press('peacock-nudge-stack')
   seen = await look()
+  expect(seen.names).toEqual(['shop', 'web', 'api'])
   expect(seen.bars).toEqual(['promptBorder', '#d9822b', asking.color, '#2f9e8f'])
   expect(seen.buttons).toEqual(['▼', 'Hide all', '▶\uFE0E', 'Hide', '▶\uFE0E', 'Hide', 'Hide'])
   expect(seen.texts).not.toContain('To edit cart.ts')
@@ -2253,14 +2255,14 @@ test('several waiting sessions are one line that opens into a line each, one que
   store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 999_000, doing: { text: 'Asks to edit cart.ts' } })
   await tick()
   expect((await look()).names).toEqual(['shop'])
-  // A crowd is still one line: three are named and the rest are a count. Opened, five are listed.
+  // A crowd is still one line. Opened, five are listed and the rest are a count.
   for (let at = 0; at < 6; at++) {
     store.set(`session:c-${at}`, { ...asking, id: `c-${at}`, name: `crowd-${at}`, since: 100_000 + at, doing: { text: 'Asks to edit a.ts' } })
   }
   await tick()
   seen = await look()
   expect(seen.texts).toContain('7 sessions need you')
-  expect(seen.texts).toContain('and 4 more')
+  expect(seen.names).toEqual([])
   expect(seen.bars).toEqual(['promptBorder'])
   await press('peacock-nudge-stack')
   seen = await look()

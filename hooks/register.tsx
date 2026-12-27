@@ -322,9 +322,8 @@ const dotSvg = (color: string): string => `<svg xmlns="http://www.w3.org/2000/sv
 let openedNudge: string | undefined
 // Whether the one line that stands for several waiting sessions is opened into a line for each.
 let isStackOpen = false
-// How many are listed once that line is opened, and named on it while it is closed. The rest are a count.
+// How many are listed once that line is opened. The rest are a count.
 const MAX_NUDGES = 5
-const MAX_NAMED = 3
 
 // The one that is open among those on show, if any.
 const openNudge = (shown: readonly Ask[]): Ask | undefined => shown.find(ask => ask.key === openedNudge)
@@ -334,7 +333,7 @@ export const nudgeSays = (ask: Pick<Ask, 'kind' | 'text'>): string =>
   ask.kind === 'question' ? 'asks' : ask.kind === 'finished' ? 'is ready for your reply' : ask.kind === 'waiting' && ask.text.startsWith('Asks to ') ? 'needs your permission' : 'is waiting on you'
 
 // The nudges, in the app's own font with real buttons. At rest they are one line, however many sessions wait: one
-// session is its own line, and several are a line that names them and opens into a line for each. A session's arrow
+// session is its own line, and several are a line that says how many and opens into a line for each. A session's arrow
 // then shows its question. Each session's line has a bar in its project's color, so a color always means one project.
 // Three things can be done, always in the same places: answer under the question, and Open and Hide at the right.
 async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], list: readonly Ask[], now: number) {
@@ -385,8 +384,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const card = (ask: Ask, at: number) => {
     const waited = elapsedText(ask.since, now)
     const isOpen = ask === open
-    // In the list the summary line has already called out for it.
-    const calls = !isStack && callsNow(ask)
+    const calls = callsNow(ask)
     const question = ask.kind === 'question' ? ask.question : undefined
     const line = lineOf(ask)
     const answers = canAnswer(question) ? question.options : []
@@ -410,7 +408,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           {icon(ask, calls)}
           <Box gap="sm" flexGrow={1} flexShrink={1} minWidth={18} flexWrap="wrap">
             <Text bold>{ask.name}</Text>
-            {ask.title !== undefined && <Text dimColor>{ask.title}</Text>}
+            {ask.title !== undefined && <Text dimColor wrap="truncate-end">{ask.title}</Text>}
             <Text>{says(ask)}</Text>
             {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
           </Box>
@@ -438,12 +436,10 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   if (!isStack) {
     return card(list[0]!, 0)
   }
-  const named = list.slice(0, MAX_NAMED)
-  const unnamed = list.length - named.length
 
   return (
     <Box flexDirection="column" gap="sm">
-      {/* The one line that stands for them all. It has no color of its own: each session's pet or dot carries its color. */}
+      {/* The one line that stands for them all: only how many, so long names can't crowd it. It has no project's color. */}
       <Box flexDirection="row" gap={1} backgroundColor="userMessageBackground">
         <Box width={1} flexShrink={0} backgroundColor="promptBorder" />
         <Box gap="sm" alignItems="flex-start" flexWrap="wrap" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
@@ -452,13 +448,6 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           </Box>
           <Box gap="sm" flexGrow={1} flexShrink={1} minWidth={18} flexWrap="wrap" alignItems="flex-start">
             <Text bold>{`${list.length} sessions need you`}</Text>
-            {named.map(ask => (
-              <Box gap="xs" flexShrink={0} alignItems="flex-start">
-                {icon(ask, callsNow(ask))}
-                <Text>{ask.name}</Text>
-              </Box>
-            ))}
-            {unnamed > 0 && <Text dimColor>{`and ${unnamed} more`}</Text>}
           </Box>
           <Box gap="sm" flexShrink={0}>
             <Button key="peacock-nudge-hide-all" label="Hide all" dimColor onPress={() => pressNudge($, '', 'hide-all')} />
