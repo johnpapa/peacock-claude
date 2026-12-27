@@ -3984,7 +3984,8 @@ test('while the app waits on one session, a second press on it does nothing and 
 const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof openable>[1]) => {
   const { store, app } = await openable($, on, 3, 'waiting')
   store.set('details', true)
-  store.set('look:/w', { color: COLORS.blue, pet: 'cat' })
+  // The pet on a nudge is this project's own, not a waiting session's.
+  store.set('look:/work/notes-web', { pet: 'cat' })
   await $.command.run(typed('show pet'))
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
   store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', glyph: '◆', root: '/shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
@@ -4232,15 +4233,51 @@ test('psst comes out of the pet after a quiet moment, with a hop that can be see
   expect(named(seen)).toEqual(['A small cat', 'psst!'])
   await step(5_000)
   expect(named(await look())).toEqual(['A small cat'])
-  // With pets off, the word alone, and then nothing in its place.
+  // With pets off there is no animal, and so no word: the line stays quiet.
   await $.command.run(typed('pet off'))
   store.set('session:s-2', { ...asking, since: 1_030_000, doing: { text: 'Asks: Once more?', question: { ...simulator, id: 'toolu_13' } } })
   await tick()
   await look()
   await step(2_100)
-  expect(named(await look())).toEqual(['psst!'])
+  expect(named(await look())).toEqual([])
+  expect((await look('terminal')).texts).not.toContain('psst!')
   await step(5_000)
   expect(named(await look())).toEqual([])
+})
+
+test('the pet on a nudge is this project\'s own, in its color, and with no pet here there is no animal and no psst', async ($, on) => {
+  const { store, look } = await crowd($, on)
+  const pets = async () => (await look()).svgs.filter(svg => svg.alt.startsWith('A small') || svg.alt === 'psst!')
+  // A waiting session's pet is never the one shown: your own pet tells you that others need you.
+  store.set('look:/shop', { color: '#d9822b', pet: 'dog' })
+  store.set('look:/api', { pet: 'penguin' })
+  await tick()
+  await look()
+  clock += 2_100
+  await tick()
+  let seen = await pets()
+  expect(seen.map(svg => svg.alt)).toEqual(['A small cat', 'psst!'])
+  // This project has no color: the pet is in the color a pet has without one.
+  expect(seen[0]?.source).toContain(PLAIN_PET)
+  // With a color here, the pet and its word take it, whatever the waiting sessions' colors are.
+  await $.command.run(typed('#2f6fd0'))
+  await tick()
+  seen = await pets()
+  expect(seen.map(svg => svg.alt)).toEqual(['A small cat', 'psst!'])
+  expect(seen.every(svg => !svg.source.includes('#d9822b'))).toBe(true)
+  expect(seen[1]?.source).not.toContain('#8f8f8a')
+  // No pet set here: no animal and no word, though waiting sessions have pets. The line is still there.
+  store.set('look:/work/notes-web', { color: '#2f6fd0' })
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 1_040_000, doing: { text: 'Asks to run a command: npm test' } })
+  await tick()
+  await look()
+  clock += 2_100
+  await tick()
+  expect(await pets()).toEqual([])
+  const quiet = await look()
+  expect(quiet.texts).toContain('3 sessions need you')
+  expect(quiet.stack).toEqual(['3 sessions need you'])
+  expect((await look('terminal')).texts).not.toContain('psst!')
 })
 
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {

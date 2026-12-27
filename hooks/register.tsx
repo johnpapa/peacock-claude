@@ -163,7 +163,11 @@ async function watchAsks($: EngineInterface): Promise<void> {
   if (sessionId !== '' && (await readPlaces($)).includes('nudges') && (await hasDetails($))) {
     const now = await $.clock.now()
     let labels: Awaited<ReturnType<typeof readLabels>> | undefined
-    const hasPets = (await savedPlaces($)).includes('pet')
+    // The pet on a nudge is this project's own, in this project's color: your pet tells you that others need you.
+    // With no pet here, or pets hidden, a nudge has no animal and no "psst!".
+    const mine = (await savedPlaces($)).includes('pet') ? await $.store.get(`session:${sessionId}`) : undefined
+    const pet = isRow(mine) && typeof mine.root === 'string' ? (await readPet($, mine.root).catch(() => undefined))?.pet : undefined
+    const petColor = isRow(mine) && mine.isPlain !== true && typeof mine.color === 'string' && parseColor(mine.color) !== undefined ? mine.color : undefined
 
     for (const key of await $.store.keys()) {
       const row = key.startsWith('session:') ? await $.store.get(key) : undefined
@@ -189,7 +193,6 @@ async function watchAsks($: EngineInterface): Promise<void> {
       labels ??= await readLabels($).catch(() => new Map())
       const { title, started, appId } = labels.get(row.id) ?? {}
       const label = title === undefined || title === '' ? started : title
-      const pet = hasPets && typeof row.root === 'string' ? (await readPet($, row.root).catch(() => undefined))?.pet : undefined
       const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
 
       found.push({
@@ -198,7 +201,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
         name: oneLine(row.name, 60),
         ...(label === undefined ? {} : { title: label }),
         ...(hasColor ? { color: row.color } : {}),
-        ...(pet === undefined ? {} : { pet }),
+        ...(pet === undefined ? {} : { pet, ...(petColor === undefined ? {} : { petColor }) }),
         ...(typeof row.glyph === 'string' && !(row.isPlain === true && row.hasIcon !== true) ? { glyph: row.glyph } : {}),
         kind: question !== undefined ? 'question' : 'waiting',
         text: doing.text,
@@ -370,15 +373,15 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const petOf = (ask: Ask | undefined, isCalling = ask !== undefined && calling.includes(ask)) => {
     const pet = ask?.pet !== undefined && isPet(ask.pet) ? ask.pet : undefined
 
-    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.color ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={NUDGE_PET.height} width={NUDGE_PET.width} />
+    return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, 'bold', ask.petColor ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={NUDGE_PET.height} width={NUDGE_PET.width} />
   }
   const psst = (ask: Ask) => {
-    const color = (ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)) ?? PLAIN_WORD
+    const color = (ask.petColor === undefined ? undefined : readableBoth(ask.petColor, NAME_BAR)) ?? PLAIN_WORD
 
     return Svg !== undefined ? (
       <Svg source={psstSvg(color)} alt="psst!" height={PET_HEIGHT} width={PSST_WIDTH} />
     ) : (
-      <Text bold color={ask.color === undefined ? undefined : color}>
+      <Text bold color={ask.petColor === undefined ? undefined : color}>
         psst!
       </Text>
     )
@@ -422,7 +425,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
           <Box gap="sm" alignItems="flex-end">
             {lonePet}
-            {!isStack && calling.includes(ask) && psst(ask)}
+            {!isStack && ask.pet !== undefined && calling.includes(ask) && psst(ask)}
             <Box flexShrink={1} minWidth={0}>
               <Text bold wrap="truncate-end" {...(ask.title === undefined && named !== undefined ? { color: named } : {})}>
                 {ask.title ?? ask.name}
@@ -493,7 +496,8 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   }
   const speaker = list.find(ask => ask.pet !== undefined)
   const room = (words: string): number => COUNT_ROOM + words.length * LETTER
-  const isCalling = calling.length > 0
+  // Only a pet says "psst!": with none here, the line is quiet.
+  const isCalling = calling.length > 0 && speaker !== undefined
   // The pet's place is taller than the words and takes the line's top padding, so the line is as tall with a pet as
   // without, calling or not, and the words stand at the line's foot beside the pet's feet.
   const stackPet = petOf(speaker, isCalling)
@@ -507,7 +511,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   // narrow for all of them, so it is never cut. In the narrowest, the word takes its place for those few seconds.
   const words = [
     stackPet,
-    isCalling ? psst(speaker ?? calling[0]!) : null,
+    isCalling && speaker !== undefined ? psst(speaker) : null,
     said === undefined ? null : (
       <Box flexShrink={1} minWidth={0}>
         <Text bold wrap="truncate-end">{said}</Text>

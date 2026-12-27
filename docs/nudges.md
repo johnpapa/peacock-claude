@@ -19,7 +19,7 @@ Only sessions that wait on you nudge, the same ones the board lists under **Need
 
 When several wait, they share one line, such as **2 sessions need you**. Click it to open the list, and again to close it.
 
-If the project has a [pet](backdrops-and-pets.md#pets), it sits beside the words. When a session starts to wait, the pet jumps and says "psst!" for a few seconds.
+If the project you're in has a [pet](backdrops-and-pets.md#pets), it sits beside the words, in your project's color. When a session starts to wait, your pet jumps and says "psst!" for a few seconds. With no pet, the line is quiet.
 
 ## Open or hide a nudge
 

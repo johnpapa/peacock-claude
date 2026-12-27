@@ -52,8 +52,10 @@ export type Ask = {
   title?: string
   /** Its project's color. Missing when it has none. */
   color?: string
-  /** Its project's pet, where it has one and pets are on. */
+  /** The pet of the project this nudge shows in, where it has one and pets are on: your own pet tells you. */
   pet?: string
+  /** That project's color, for the pet. Missing when it has none. */
+  petColor?: string
   /** Its project's icon, where it has one to show. */
   glyph?: string
   /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
