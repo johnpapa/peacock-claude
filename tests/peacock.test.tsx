@@ -1,7 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, isVersionFrom, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
-import { answer, canAnswer, pick, single } from '../hooks/answers'
 import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petCallSvg, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -2110,12 +2109,12 @@ test('a project thread keeps its own place for the cat, whatever the chat\'s wid
 
 // ---- Nudges: the card above the message box when another session needs the person. ----
 const asking = { id: 's-2', name: 'web', root: '/w', color: COLORS.blue, glyph: '○', status: 'waiting', since: 940_000, at: 1_000_000, canTell: true }
-const simulator = { id: 'toolu_9', text: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'], canAnswer: true }
+const simulator = { id: 'toolu_9', text: 'Which simulator should I use?', options: ['iPhone 16', 'iPad Air'] }
 // The arrows that open and close a nudge.
 const isArrow = (label: unknown): boolean => label === 'Less' || label === 'More'
 const nudgeTexts = async (ui: { findAll: (query: { type: string }) => Promise<{ text: string }[]> }) => (await ui.findAll({ type: 'Text' })).map(node => node.text)
 
-test('nudges are on but quiet until the board\'s details are on, stay hidden once hidden, and then another session\'s question draws above the band with its answers', async ($, on) => {
+test('nudges are on but quiet until the board\'s details are on, stay hidden once hidden, and then another session\'s question draws above the band, with its answers as plain words', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   await $.command.run(typed('green'))
@@ -2171,8 +2170,10 @@ test('nudges are on but quiet until the board\'s details are on, stay hidden onc
     expect(texts).toContain('asks')
     expect(texts).toContain('1m')
     expect(texts).toContain('Which simulator should I use?')
-    expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Less', 'Hide', 'iPhone 16', 'iPad Air'])
-    expect((await band.find({ type: 'Button', key: 'peacock-nudge-pick-0' }))?.props.variant).toBe('primary')
+    expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Less', 'Hide'])
+    // A nudge tells; it never answers for you. The answers are plain words, and nothing is saved for one.
+    expect(texts).toContain('Possible answers: iPhone 16 · iPad Air')
+    expect(await band.find({ type: 'Button', key: 'peacock-nudge-pick-0' })).toBeUndefined()
     // The band's own row is still there, under the card.
     expect(texts).toContain('notes-web')
     await band.unmount()
@@ -2184,18 +2185,7 @@ test('nudges are on but quiet until the board\'s details are on, stay hidden onc
     await band.unmount()
   }
 
-  // A press saves the answer for the session that asked, says so, and the card goes.
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await band.press({ key: 'peacock-nudge-pick-1' })
-  expect(store.get('answer:s-2')).toEqual({ id: 'toolu_9', label: 'iPad Air' })
-  expect(toasts.at(-1)).toBe('Answered web: iPad Air')
-  await band.unmount()
-  band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await band.find({ type: 'Button', key: 'peacock-nudge-pick-0' })).toBeUndefined()
-  await band.unmount()
-
   // Hidden again: nothing draws, and nothing of the nudges' own is saved.
-  store.delete('answer:s-2')
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10', text: 'Again?' } } })
   await tick()
   // One nudge or many: either word works.
@@ -2274,7 +2264,7 @@ test('a nudge never shows what it should not: a new session, this session, a sta
   expect(await shows()).toBe(false)
 })
 
-test('a nudge says what a session waits for, and only a question with one pick gets answer buttons', async ($, on) => {
+test('a nudge says what a session waits for, and never has a button that answers', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   await $.command.run(typed('green'))
@@ -2315,12 +2305,11 @@ test('a nudge says what a session waits for, and only a question with one pick g
   seen = await card({ text: 'Finished: edited notes.md' }, { status: 'idle', since: clock - 31 * 60_000 })
   expect(seen.buttons).toEqual([])
 
-  // A question the asking session isn't listening for, as on an older version: its answers are plain text.
-  const { canAnswer: _mark, ...unheard } = simulator
-  seen = await card({ text: 'Asks: Which simulator should I use?', question: unheard })
+  // A question's answers are plain text, also when a session saved it with an older version's mark.
+  seen = await card({ text: 'Asks: Which simulator should I use?', question: { ...simulator, canAnswer: true } })
   expect(seen.buttons).toEqual(['Hide'])
   expect(seen.texts).toContain('Possible answers: iPhone 16 · iPad Air')
-  // More than one pick, or more questions after it: one press can't answer those.
+  // More than one pick, or more questions after it.
   seen = await card({ text: 'Asks: Which?', question: { ...simulator, multi: true } })
   expect(seen.buttons).toEqual(['Hide'])
   expect(seen.texts).toContain('It takes more than one answer, so answer it in its own session.')
@@ -2336,9 +2325,9 @@ test('a nudge says what a session waits for, and only a question with one pick g
   seen = await card({ text: 'Asks: Which?', question: simulator })
   expect(seen.dots).toBe(0)
   // Very long, with control characters: cut and cleaned by the time it is drawn.
-  seen = await card({ text: 'Asks: x', question: { id: 'q', text: `Deploy${' now'.repeat(400)}\u001b[31m`, options: [`A${'b'.repeat(500)}`, ' ', 'Ok'], canAnswer: true } })
+  seen = await card({ text: 'Asks: x', question: { id: 'q', text: `Deploy${' now'.repeat(400)}\u001b[31m`, options: [`A${'b'.repeat(500)}`, ' ', 'Ok'] } })
   expect(seen.texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
-  expect(seen.buttons).toHaveLength(3)
+  expect(seen.buttons).toEqual(['Hide'])
 })
 
 test('several waiting sessions are one line that opens into a line each, one question open at a time, and Hide lasts until that session waits anew', async ($, on) => {
@@ -2410,17 +2399,15 @@ test('several waiting sessions are one line that opens into a line each, one que
   seen = await look()
   expect(seen.texts).not.toContain('To edit cart.ts')
   expect(seen.texts).toContain('Which simulator should I use?')
-  expect(seen.buttons).toEqual(['Less', 'Hide all', 'More', 'Hide', 'Less', 'Hide', 'iPhone 16', 'iPad Air', 'Hide'])
+  expect(seen.buttons).toEqual(['Less', 'Hide all', 'More', 'Hide', 'Less', 'Hide', 'Hide'])
   // Its arrow again closes it. It stays that way at later looks.
   await press('peacock-nudge-more-1')
   await tick()
   expect((await look()).buttons).toEqual(['Less', 'Hide all', 'More', 'Hide', 'More', 'Hide', 'Hide'])
-  // An answer from the second line goes to that session and no other.
-  await press('peacock-nudge-more-1')
-  await press('peacock-nudge-pick-1')
-  expect(toasts.at(-1)).toBe('Answered web: iPad Air')
-  expect(store.get('answer:s-2')).toEqual({ id: simulator.id, label: 'iPad Air' })
-  expect(store.has('answer:s-3')).toBe(false)
+  // The X on the second line hides that session and no other, and nothing is saved for it.
+  await press('peacock-nudge-hide-1')
+  expect(toasts.at(-1)).toBe('Hidden here. web is still waiting for you.')
+  expect([...store.keys()].filter(key => key.startsWith('answer:'))).toEqual([])
   seen = await look()
   expect(seen.texts).toContain('2 sessions need you')
   expect(seen.texts).not.toContain('To edit cart.ts')
@@ -2559,141 +2546,6 @@ test('a nudge\'s pet calls out once when its card is first drawn, then rests, an
   await band.unmount()
 })
 
-test('an answer is sent only for the question on show, and never something that is not one of its options', async ($, on) => {
-  const store = engine(on)
-  await $.session.start(start)
-  await $.command.run(typed('green'))
-  await $.command.run(typed('show nudges'))
-  await $.prompt.submit({ text: 'hello' } as never)
-  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
-  await tick()
-  const closed = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  await closed.press({ key: 'peacock-nudge-more-0' })
-  await closed.unmount()
-  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  // The session moved on to another question, or stopped listening, before the press landed.
-  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Sure?', question: { ...simulator, id: 'toolu_10' } } })
-  await band.press({ key: 'peacock-nudge-pick-0' })
-  expect(store.has('answer:s-2')).toBe(false)
-  expect(toasts.at(-1)).toBe('web is no longer asking that, so nothing was sent.')
-  await band.unmount()
-
-  // The same checks, by themselves.
-  const fake = { store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) } } as never
-  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
-  expect(await answer(fake, 's-2', simulator as never, 'rm -rf')).toBe(false)
-  expect(await answer(fake, 's-9', simulator as never, 'iPad Air')).toBe(false)
-  expect(await answer(fake, 's-2', { ...simulator, canAnswer: undefined } as never, 'iPad Air')).toBe(false)
-  store.set('details', false)
-  expect(await answer(fake, 's-2', simulator as never, 'iPad Air')).toBe(false)
-  store.set('details', true)
-  expect(await answer(fake, 's-2', simulator as never, 'iPad Air')).toBe(true)
-  expect(canAnswer(undefined)).toBe(false)
-  expect(canAnswer({ ...simulator, multi: true } as never)).toBe(false)
-  expect(canAnswer({ ...simulator, more: 1 } as never)).toBe(false)
-  expect(canAnswer({ ...simulator, options: [] } as never)).toBe(false)
-
-  // Taking an answer: for this call only, and only when it names exactly one option as asked.
-  const long = `Deploy to staging ${'now '.repeat(30)}`
-  expect(pick({ id: 'c', label: 'Yes' }, 'c', ['Yes', 'No'])).toBe('Yes')
-  expect(pick({ id: 'c', label: oneLine(long, 60) }, 'c', [long, 'No'])).toBe(long)
-  expect(pick({ id: 'c', label: 'Yes' }, 'c', [' Yes ', 'Yes\n'])).toBeUndefined()
-  for (const saved of [undefined, null, 7, 'Yes', [], {}, { id: 'other', label: 'Yes' }, { id: 'c', label: 'Maybe' }, { id: 'c', label: '' }, { id: 'c', label: 7 }, { id: 'c' }]) {
-    expect(pick(saved, 'c', ['Yes', 'No']), JSON.stringify(saved)).toBeUndefined()
-  }
-  // Which dialogs one press can answer.
-  const one = { question: 'Go?', options: [{ label: 'Yes' }, { label: 'No' }] }
-  expect(single({ questions: [one] })).toEqual({ question: 'Go?', labels: ['Yes', 'No'] })
-  for (const input of [undefined, null, {}, { questions: 'x' }, { questions: [] }, { questions: [one, one] }, { questions: [{ ...one, multiSelect: true }] }, { questions: [{ ...one, kind: 'text' }] }, { questions: [{ ...one, options: [] }] }, { questions: [{ ...one, options: 'no' }] }, { questions: [{ options: one.options }] }, { questions: [null] }]) {
-    expect(single(input), JSON.stringify(input)).toBeUndefined()
-  }
-})
-
-test('a question waiting in this session listens for another session\'s answer only while the board\'s details are on', async ($, on) => {
-  const store = engine(on)
-  on('tool.check', () => ({ decision: 'allow' }))
-  await $.session.start(start)
-  await $.command.run(typed('green'))
-  const questions = [{ question: 'Which simulator should I use?', header: 'Simulator', multiSelect: false, options: [{ label: 'iPhone 16', description: '' }, { label: 'iPad Air', description: '' }] }]
-  const input = { questions }
-  const ask = async () => {
-    await $.tool.check({ tool: 'AskUserQuestion', input, tool_use_id: 'toolu_1' } as never)
-    await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
-
-    return $.tool.call({ tool: 'AskUserQuestion', questions, tool_use_id: 'toolu_1' } as never) as Promise<{ result?: { answers: Record<string, string> } }>
-  }
-  const mine = () => (store.get('session:s-1') as { doing?: { question?: { canAnswer?: boolean; id: string } } }).doing?.question
-  let open: () => void = () => {}
-
-  // Off: nothing is saved about the question, and an answer left in the store is not taken.
-  dialog = new Promise(resolve => { open = resolve })
-  let asked = ask()
-  store.set('answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
-  await tick()
-  expect(mine()).toBeUndefined()
-  open()
-  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
-  store.delete('answer:s-1')
-
-  store.set('details', true)
-  // Answered in its own session: marked while it listens, and nothing is left after.
-  dialog = new Promise(resolve => { open = resolve })
-  asked = ask()
-  await tick()
-  expect(mine()).toMatchObject({ id: 'toolu_1', canAnswer: true })
-  open()
-  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
-  expect(store.has('answer:s-1')).toBe(false)
-
-  // Answered from another session while the dialog is open. First an answer for another call, and one that is no option.
-  dialog = new Promise(() => {})
-  asked = ask()
-  await tick()
-  store.set('answer:s-1', { id: 'toolu_0', label: 'iPad Air' })
-  await tick()
-  store.set('answer:s-1', { id: 'toolu_1', label: 'Something else' })
-  await tick()
-  expect(mine()).toMatchObject({ canAnswer: true })
-  store.set('answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
-  await tick()
-  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPad Air' })
-  expect(store.has('answer:s-1')).toBe(false)
-  expect(toasts.at(-1)).toBe('Answered from another session: iPad Air')
-
-  // Details turned off while it waits: the answer is not taken, and turning it off deletes it.
-  dialog = new Promise(resolve => { open = resolve })
-  asked = ask()
-  await tick()
-  store.set('details', false)
-  store.set('answer:s-1', { id: 'toolu_1', label: 'iPad Air' })
-  await tick()
-  open()
-  expect((await asked).result?.answers).toEqual({ 'Which simulator should I use?': 'iPhone 16' })
-  store.set('details', true)
-
-  // More than one question, or more than one pick: it is not listening, so it is not marked.
-  for (const many of [[...questions, ...questions], [{ ...questions[0]!, multiSelect: true }]]) {
-    dialog = new Promise(resolve => { open = resolve })
-    await $.tool.check({ tool: 'AskUserQuestion', input: { questions: many }, tool_use_id: 'toolu_2' } as never)
-    const waits = $.tool.call({ tool: 'AskUserQuestion', questions: many, tool_use_id: 'toolu_2' } as never)
-    store.set('answer:s-1', { id: 'toolu_2', label: 'iPad Air' })
-    await tick()
-    expect(mine()?.canAnswer).toBeUndefined()
-    open()
-    await waits
-    store.delete('answer:s-1')
-  }
-
-  // The mod's own "are you sure?" is never listened for, so no other session can answer it.
-  dialog = undefined
-  await $.command.run(typed('favorite save work'))
-  store.set('answer:s-1', { id: 'x', label: 'Clear everything' })
-  saysYes = false
-  await $.command.run(typed('clear all'))
-  saysYes = true
-  expect(asks.length).toBeGreaterThan(0)
-  expect(store.has('favorites')).toBe(true)
-})
 test('a finished reply still says Finished first, which is how a nudge knows it', () => {
   const activity = new Activity()
   activity.start()
@@ -4341,7 +4193,7 @@ test('while the app waits on one session, a second press on it does nothing and 
   await board.unmount()
 })
 
-test('a press on a nudge\'s line opens that session, and its arrow, answer and X stay buttons of their own beside it', async ($, on) => {
+test('a press on a nudge\'s line opens that session, and its arrow and X stay buttons of their own beside it', async ($, on) => {
   const { store, app } = await openable($, on, 2, 'waiting')
   store.set('details', true)
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
@@ -4381,14 +4233,14 @@ test('a press on a nudge\'s line opens that session, and its arrow, answer and X
   await press('peacock-nudge-more-1')
   seen = await look()
   expect(seen.texts).toContain('Which simulator should I use?')
-  expect(seen.buttons.filter(button => button.key.startsWith('peacock-nudge-pick-')).map(button => button.label)).toEqual(['iPhone 16', 'iPad Air'])
+  expect(seen.texts).toContain('Possible answers: iPhone 16 · iPad Air')
+  expect(seen.buttons.filter(button => button.key.startsWith('peacock-nudge-pick-'))).toEqual([])
   // A press on the other line opens that session on the right, and asks the app once.
   await press('peacock-nudge-open-0')
   expect(app.calls).toHaveLength(1)
   expect(app.calls[0]).toMatchObject({ session_id: 'local_s-3', target: 'split' })
-  await press('peacock-nudge-pick-0')
-  expect(store.get('answer:s-2')).toEqual({ id: simulator.id, label: 'iPhone 16' })
-  expect(toasts.at(-1)).toBe('Answered web: iPhone 16')
+  await press('peacock-nudge-hide-1')
+  expect([...store.keys()].filter(key => key.startsWith('answer:'))).toEqual([])
   // The X hides the one that is left, and nothing of the nudges is drawn.
   await press('peacock-nudge-hide-0')
   expect(toasts.at(-1)).toBe('Hidden here. shop is still waiting for you.')

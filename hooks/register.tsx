@@ -9,7 +9,6 @@ import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, petCallSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
-import { answer, canAnswer, listen, single } from './answers'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
@@ -156,8 +155,6 @@ const ASK_MS = 3_000
 const FINISHED_MS = 30 * 60_000
 // What the person hid here. Gone when the session ends, and each is asked about again only if it waits anew.
 const hidden = new Set<string>()
-// The call of this session's question that is listening for an answer from another session.
-let listening: string | undefined
 
 // Reads the other sessions' lines from the store, and draws again when who waits has changed.
 async function watchAsks($: EngineInterface): Promise<void> {
@@ -249,7 +246,7 @@ async function watchAsks($: EngineInterface): Promise<void> {
 }
 
 // A press on the card. It acts only on what is still on show: anything else does nothing.
-async function pressNudge($: EngineInterface, key: string, press: number | 'open' | 'hide' | 'more' | 'stack' | 'hide-all'): Promise<void> {
+async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide' | 'more' | 'stack' | 'hide-all'): Promise<void> {
   if (press === 'stack') {
     isStackOpen = !isStackOpen
     await $.ui.invalidate('ui.render')
@@ -291,22 +288,8 @@ async function pressNudge($: EngineInterface, key: string, press: number | 'open
 
     return
   }
-  if (press === 'hide') {
-    hidden.add(ask.key)
-    $.ui.toast(`Hidden here. ${ask.name} is still waiting for you.`)
-  } else {
-    const label = canAnswer(ask.question) ? ask.question.options[press] : undefined
-
-    if (label === undefined || !canAnswer(ask.question)) {
-      return
-    }
-    if (!(await answer($, ask.from, ask.question, label))) {
-      $.ui.toast(`${ask.name} is no longer asking that, so nothing was sent.`)
-    } else {
-      hidden.add(ask.key)
-      $.ui.toast(`Answered ${ask.name}: ${label}`)
-    }
-  }
+  hidden.add(ask.key)
+  $.ui.toast(`Hidden here. ${ask.name} is still waiting for you.`)
   await watchAsks($)
   await $.ui.invalidate('ui.render')
 }
@@ -415,7 +398,6 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     const calls = !isStack && callsNow(ask)
     const question = ask.kind === 'question' ? ask.question : undefined
     const line = lineOf(ask)
-    const answers = canAnswer(question) ? question.options : []
     const canOpenIt = canOpenAny && ask.appId !== undefined
     const where = canOpenIt ? 'open it to answer' : 'answer it in its own session'
     const more = hasMore(ask)
@@ -479,16 +461,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           {isOpen && (
             <Box flexDirection="column" gap="xs" paddingLeft={isStack || more ? NUDGE_ARROW_ROOM + 1 : 0} paddingTop="xs">
               {line !== '' && <Text>{line}</Text>}
-              {answers.length > 0 && (
-                <Box gap="sm" flexWrap="wrap">
-                  {answers.map((label, index) => (
-                    <Button key={`peacock-nudge-pick-${index}`} label={label} variant="primary" onPress={() => pressNudge($, ask.key, index)} />
-                  ))}
-                </Box>
-              )}
-              {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
-              {question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
-              {question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
+              {/* A nudge never answers for you: the answers are said plainly, so nothing looks like a button. */}
+              {question !== undefined && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
+              {question !== undefined && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
             </Box>
           )}
         </Box>
@@ -937,7 +912,7 @@ async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
         const { doing: _dropped, ...kept } = row
         await $.store.set(key, kept)
       }
-      // An answer on its way to a question is no use any more.
+      // Left by a version that let one session answer another's question.
       if (key.startsWith('answer:')) {
         await $.store.delete(key)
       }
@@ -1161,8 +1136,7 @@ async function beat($: EngineInterface): Promise<void> {
   wasDetailed = isDetailed
   // The agents matter only once Claude's own turn is over and the session is still busy.
   const told = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
-  // The question says so while this session listens for an answer from another one.
-  const doing = told?.question !== undefined && told.question.id === listening ? { ...told, question: { ...told.question, canAnswer: true as const } } : told
+  const doing = told
   const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
@@ -1873,8 +1847,6 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     if (sessionId !== '') {
       await $.store.delete(`session:${sessionId}`).catch(() => undefined)
-      // An answer on its way to a question that is gone with the session.
-      await $.store.delete(`answer:${sessionId}`).catch(() => undefined)
     }
 
     return next(e)
@@ -1966,40 +1938,6 @@ export const register: Register = on => {
 
     return turn
   }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
-
-  // While Claude's question waits in this session, another session can answer it: the question is on this session's
-  // line, marked as listening, and an answer saved for this call ends the wait. Only a question Claude asked, with one
-  // pick: never the mod's own "are you sure?", and never a permission prompt, which is no question.
-  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
-    const asked = single(e)
-    const id = e.tool_use_id
-
-    if (sessionId === '' || id === undefined || asked === undefined || next.origin.plugin !== 'engine' || (e as { agentId?: unknown }).agentId !== undefined || (await isOff($)) || !(await hasDetails($))) {
-      return next(e)
-    }
-    const wait = listen($, sessionId, id, asked.labels)
-
-    try {
-      listening = id
-      const dialog = next(e)
-      // Once another session has answered, the dialog is ended and its own result no longer counts.
-      dialog.catch(() => undefined)
-      void retell($)
-      const won = await Promise.race([dialog.then(result => ({ result })), wait.answered.then(label => ({ label }))])
-
-      if ('result' in won) {
-        return won.result
-      }
-      $.ui.toast(`Answered from another session: ${won.label}`)
-
-      return { result: { questions: (e as unknown as { questions: unknown }).questions, answers: { [asked.question]: won.label } } } as never
-    } finally {
-      if (listening === id) {
-        listening = undefined
-      }
-      await wait.stop()
-    }
-  })
 
   // The backdrop's scene and the pet, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {

@@ -280,7 +280,7 @@ When a nudge first shows and it's the only one waiting, its pet bobs twice and a
 
 | The other session | The card says | What you can do |
 | --- | --- | --- |
-| asks a question with choices | `asks` | Press the arrow at its left to see the question, then press an answer. Claude carries on in that session |
+| asks a question with choices | `asks` | Press the arrow at its left to see the question and its possible answers, then open the session to answer there |
 | waits for permission | `needs your permission` | Press the arrow to see what for, then open it. Permission is never given from another session |
 | finished and waits for your reply | `is ready for your reply`, for half an hour | Press its line to open it |
 
@@ -288,7 +288,7 @@ A nudge is laid out like a row of the board: the session's title and how long it
 
 Several waiting sessions are still one line, and it says only how many need you, with an **✕** that hides them all, so long names can't crowd it. The arrow at its left opens it: the same card grows, with two short lines inside it for each session, a thin line between them, a bar in that project's color and its own **✕**. A session's own arrow shows its question or puts it away, one at a time. Past five sessions, the rest are a count. Nothing wraps in a narrow window: a long title is cut, and the arrow and the **✕** keep their places.
 
-A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
+A nudge tells you what a session needs; it never answers for you. A question's possible answers are plain text, and you answer in that session, where you can see what led to it. A session you haven't sent a message in yet shows no card.
 
 ### Ask Claude
 
@@ -503,8 +503,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices saved by another copy of Peacock for Claude, and brings them over. It reads only files whose names start with `peacock_`, and never changes them.
-- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with the board's details on, it saves one line made from that. It never changes or blocks a call, and it answers only the one below.
-- **Claude's question, from another session.** Only with the board's details on, and only for a question Claude asked with one pick: while it waits, the session also looks for an answer you pressed on a nudge in another session, and gives Claude that answer. It takes only one of the answers Claude offered. It never answers a permission prompt.
+- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question or asks for permission. Only with the board's details on, it saves one line made from that. It never changes, blocks or answers a call.
 - **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
 - **Session titles.** While the board is open, it reads the title and start time of each open session from the small files Claude Code keeps in `~/.claude/sessions`, to show them on the board. It never changes those files and saves none of what it reads.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
@@ -517,7 +516,7 @@ Peacock for Claude sends nothing anywhere. Everything it saves stays in a file o
 - **Your choices:** each project's folder path with the color, icon, backdrop and pet you chose for it, your places, your favorites, whether the board's details are on, whether Peacock for Claude is paused, and whether Claude can run it (`/peacock ask`). While another copy's file can't be read, it also keeps a list of the choices it has already settled, including the folder path of a project you cleared, so they don't come back.
 - **The board:** while a session is open, one line with its project name, folder path, status, what it is waiting for, when that status started, and a mark that its version can show details. The line is removed when the session ends.
 - **What each session is doing:** only if you turn on the board's details. The session's line then also holds what it is doing now: Claude's question and its possible answers, the name of the step, file or tool it is working with, the site it is reading, or Claude's short description of a command or an agent. It never holds the command itself, a file's folder or contents, or your messages. It is replaced as the session goes on, and removed when the session ends or you turn it off.
-- **An answer on its way:** when you press an answer on a nudge, the label you pressed and the id of the question, until the asking session takes it, usually within a second. It is deleted then, when that session ends, and when you turn the board's details off. Nudges save nothing else.
+- **Nudges** save nothing of their own. They read the lines above.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 

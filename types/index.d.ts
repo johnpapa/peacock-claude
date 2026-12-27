@@ -32,8 +32,6 @@ export type Doing = {
     multi?: true
     /** How many more questions the same dialog asks after this one. */
     more?: number
-    /** Set while the session that asks is listening for an answer from another session. */
-    canAnswer?: true
   }
 }
 
