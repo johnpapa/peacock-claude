@@ -284,13 +284,13 @@ When a card first shows, its pet bobs twice and a small bubble says "psst!" for 
 
 | The other session | The card says | What you can do |
 | --- | --- | --- |
-| asks a question with choices | `asks` | Press the arrow at its left (**▶**) to see the question, then press an answer. Claude carries on in that session |
+| asks a question with choices | `asks` | Press the arrow at its left to see the question, then press an answer. Claude carries on in that session |
 | waits for permission | `needs your permission` | Press the arrow to see what for, then open it. Permission is never given from another session |
-| finished and waits for your reply | `is ready for your reply`, for half an hour | Open it |
+| finished and waits for your reply | `is ready for your reply`, for half an hour | Press its line to open it |
 
-Every nudge has the same two controls at its right. **Open →** shows that session in a pane on the right, in the desktop app. **✕** hides the nudge here; the session keeps waiting, and the card comes back only when it waits for something new.
+A nudge is laid out like a row of the board: the session's title and how long it has waited, and under that, quietly, its project and what it needs. In the desktop app, press the line to show that session in a pane on the right. The **✕** at its right hides the nudge here; the session keeps waiting, and the nudge comes back only when it waits for something new.
 
-Several waiting sessions are still one line, and it says only how many need you, with an **✕** that hides them all, so long names can't crowd it. The arrow at its left opens it: the same card grows, with a line inside it for each session, a thin line between them, a bar in that project's color and its own **Open →** and **✕**. A session's own arrow shows its question (**▶**) or puts it away (**▼**), one at a time. Past five sessions, the rest are a count. In a narrow window, **Open →** and **✕** drop to a line of their own.
+Several waiting sessions are still one line, and it says only how many need you, with an **✕** that hides them all, so long names can't crowd it. The arrow at its left opens it: the same card grows, with two short lines inside it for each session, a thin line between them, a bar in that project's color and its own **✕**. A session's own arrow shows its question or puts it away, one at a time. Past five sessions, the rest are a count. Nothing wraps in a narrow window: a long title is cut, and the arrow and the **✕** keep their places.
 
 A question that takes more than one answer, or that has more questions after it, shows its possible answers as plain text: answer it in its own session. A session you haven't sent a message in yet shows no card.
 

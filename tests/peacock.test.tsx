@@ -2494,7 +2494,9 @@ test('several waiting sessions are one line that opens into a line each, one que
       names: texts.filter(text => names.includes(text)),
       texts,
       buttons: (await band.findAll({ type: 'Button' })).map(node => node.props.label),
-      bars: (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 1 && node.props.flexShrink === 0).map(node => node.props.backgroundColor),
+      bars: (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 0.5 && node.props.flexShrink === 0).map(node => node.props.backgroundColor),
+      framed: (await band.findAll({ type: 'Button' })).filter(node => ['Hide', 'Hide all', 'More', 'Less'].includes(String(node.props.label)) && node.props.plain !== true).length,
+      wraps: (await band.findAll({ type: 'Box' })).filter(node => node.props.flexWrap === 'wrap').length,
       dividers: (await band.findAll({ type: 'Box' })).filter(node => node.props.height === 0.1).length,
     }
     await band.unmount()
@@ -2527,10 +2529,10 @@ test('several waiting sessions are one line that opens into a line each, one que
   seen = await look()
   expect(seen.names).toEqual(['shop', 'web', 'api'])
   expect(seen.bars).toEqual(['promptBorder', '#d9822b', asking.color, '#2f9e8f'])
-  // Hide is drawn as an ✕ and the arrows as arrows, each with room around it; the label says what it does.
-  expect(seen.texts.filter(text => text === '\u00A0✕\u00A0')).toHaveLength(4)
-  expect(seen.texts.filter(text => text === '\u00A0▶\uFE0E\u00A0')).toHaveLength(2)
-  expect(seen.texts.filter(text => text === '\u00A0▼\u00A0')).toHaveLength(1)
+  // The ✕ and the arrows are never the app's own framed button, which is as tall as two lines, and no line wraps: a
+  // long name is cut, so the ✕ can't drop below it. Seen in the app on 2026-12-27, when both were wrong.
+  expect(seen.framed).toBe(0)
+  expect(seen.wraps).toBe(0)
   // It is one card that grew: a thin line above each session's line, and no gap that would make them cards apart.
   expect(seen.dividers).toBe(3)
   expect(seen.buttons).toEqual(['Less', 'Hide all', 'More', 'Hide', 'More', 'Hide', 'Hide'])
@@ -2586,7 +2588,7 @@ test('several waiting sessions are one line that opens into a line each, one que
   seen = await look()
   expect(seen.bars).toHaveLength(6)
   expect(seen.dividers).toBe(6)
-  expect(seen.texts).toContain('2 more sessions are waiting. Hide a card to see the next.')
+  expect(seen.texts).toContain('2 more sessions are waiting. Hide one to see the next.')
   // Hide all puts every one away at once, and says they still wait.
   await press('peacock-nudge-hide-all')
   expect(toasts.at(-1)).toBe('Hidden here. 7 sessions are still waiting for you.')
@@ -2627,7 +2629,7 @@ test('where the app can draw a button that holds a Box, a nudge\'s arrows are sm
   await tick()
   const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await terminal.findAll({ type: 'Svg' })).toHaveLength(0)
-  expect((await nudgeTexts(terminal)).filter(text => text === '\u00A0✕\u00A0')).toHaveLength(1)
+  expect((await terminal.findAll({ type: 'Button' })).filter(node => node.props.label === 'Hide' && node.props.plain === true)).toHaveLength(1)
   await terminal.unmount()
 })
 
@@ -2689,7 +2691,7 @@ test('a nudge\'s pet calls out once when its card is first drawn, then rests, an
   await band.unmount()
   band = await $.ui.mount({ ...BAND, surface: 'desktop' })
   // The line for them all, and a line each: three places for an arrow, and two arrows.
-  const rooms = (await band.findAll({ type: 'Box' })).filter(node => node.props.width === 4 && node.props.flexShrink === 0)
+  const rooms = (await band.findAll({ type: 'Box' })).filter(node => node.props.minWidth === 3 && node.props.flexShrink === 0)
   expect(rooms).toHaveLength(3)
   expect((await band.findAll({ type: 'Button' })).map(node => node.props.label).filter(isArrow)).toHaveLength(2)
   await band.unmount()
@@ -4557,4 +4559,63 @@ test('while the app waits on one session, a second press on it does nothing and 
   expect(await texts()).toContain('Opened on the right.')
   expect((await texts()).join()).not.toContain('too late')
   await board.unmount()
+})
+
+test('a press on a nudge\'s line opens that session, and its arrow, answer and X stay buttons of their own beside it', async ($, on) => {
+  const opened = await openable($, on, 2, 'waiting')
+  if (opened === undefined) {
+    return
+  }
+  const { store, app } = opened
+  store.set('details', true)
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } })
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'shop', color: '#d9822b', since: 900_000, doing: { text: 'Asks to edit cart.ts' } })
+  await $.prompt.submit({ text: 'hello' } as never)
+  await tick()
+  const press = async (key: string) => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    await band.press({ key })
+    await band.unmount()
+  }
+  const look = async () => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const buttons = (await band.findAll({ type: 'Button' })).map(node => ({ key: String(node.props.key), label: String(node.props.label), plain: node.props.plain === true }))
+    const texts = await nudgeTexts(band)
+    const wraps = (await band.findAll({ type: 'Box' })).filter(node => node.props.flexWrap === 'wrap').length
+    await band.unmount()
+
+    return { buttons, texts, wraps }
+  }
+  // Closed: one line, with an arrow and an X, and nothing that can wrap.
+  let seen = await look()
+  expect(seen.buttons.map(button => button.key)).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all'])
+  expect(seen.buttons.every(button => button.plain)).toBe(true)
+  expect(seen.wraps).toBe(0)
+  // Opened: each session is its title and time, with its project and what it needs under it, as on the board.
+  await press('peacock-nudge-stack')
+  seen = await look()
+  expect(seen.buttons.map(button => button.key)).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all', 'peacock-nudge-more-0', 'peacock-nudge-open-0', 'peacock-nudge-hide-0', 'peacock-nudge-more-1', 'peacock-nudge-open-1', 'peacock-nudge-hide-1'])
+  expect(seen.buttons.every(button => button.plain)).toBe(true)
+  expect(seen.buttons[3]?.label).toBe('Open Title s-3, shop')
+  expect(seen.texts).toContain('Title s-3')
+  expect(seen.texts).toContain('shop · needs your permission')
+  expect(seen.texts).toContain('web · asks')
+  expect(seen.wraps).toBe(0)
+  // The arrow shows the question, and an answer goes to that session.
+  await press('peacock-nudge-more-1')
+  seen = await look()
+  expect(seen.texts).toContain('Which simulator should I use?')
+  expect(seen.buttons.filter(button => button.key.startsWith('peacock-nudge-pick-')).map(button => button.label)).toEqual(['iPhone 16', 'iPad Air'])
+  // A press on the other line opens that session on the right, and asks the app once.
+  await press('peacock-nudge-open-0')
+  expect(app.calls).toHaveLength(1)
+  expect(app.calls[0]).toMatchObject({ session_id: 'local_s-3', target: 'split' })
+  await press('peacock-nudge-pick-0')
+  expect(store.get('answer:s-2')).toEqual({ id: simulator.id, label: 'iPhone 16' })
+  expect(toasts.at(-1)).toBe('Answered web: iPhone 16')
+  // The X hides the one that is left, and nothing of the nudges is drawn.
+  await press('peacock-nudge-hide-0')
+  expect(toasts.at(-1)).toBe('Hidden here. shop is still waiting for you.')
+  expect((await look()).buttons.filter(button => button.key.startsWith('peacock-nudge'))).toEqual([])
+  expect(app.calls).toHaveLength(1)
 })

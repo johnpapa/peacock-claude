@@ -320,11 +320,13 @@ const CALL_MS = 4_000
 const call = (pet: Parameters<typeof petCallSvg>[0], color: string) => petCallSvg(pet, 'bold', color, ICON_WIDTH / ICON_HEIGHT)
 
 // The room kept at a card's left edge for its arrow, in cells.
-const NUDGE_ARROW_ROOM = 4
+const NUDGE_ARROW_ROOM = 3
+// How wide the bar in a project's color is, in cells: a slim edge, not a block.
+const BAR_WIDTH = 0.5
 // The place every card's pet or dot is drawn in, in points, so the names after it line up whatever the pet.
-const ICON_WIDTH = 34
-const ICON_HEIGHT = 26
-const dotSvg = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}"><circle cx="${ICON_WIDTH / 2}" cy="${ICON_HEIGHT / 2}" r="5" fill="${color}"/></svg>`
+const ICON_WIDTH = 26
+const ICON_HEIGHT = 20
+const dotSvg = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ICON_WIDTH} ${ICON_HEIGHT}"><circle cx="${ICON_WIDTH / 2}" cy="${ICON_HEIGHT / 2}" r="4.5" fill="${color}"/></svg>`
 // Which card the person opened, by its key. None is open until they press its arrow: at rest a nudge is one line.
 let openedNudge: string | undefined
 // Whether the one line that stands for several waiting sessions is opened into a line for each.
@@ -351,20 +353,22 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const Svg = e.surface === 'desktop' && 'Svg' in table ? table.Svg : undefined
   const canOpenAny = e.surface === 'desktop' && list.some(ask => ask.appId !== undefined) && (await canOpen($))
   const icons = await isIcons($)
-  const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
-  // A button that is one mark: the mark is drawn with a space each side that can't be trimmed, so the app's own box
-  // around it has room and there is more to press. Its label says what it does, where only a label is drawn or read out.
-  // Where the app can draw a button that holds a Box, the room is real padding, and an arrow is the board's small
-  // picture, which sits level with the words where a character sits low.
+  // Where the app can draw a button that holds a Box, a mark is a small padded button with no frame of its own, and an
+  // arrow is the board's small picture, which sits level with the words where a character sits low. Never the app's own
+  // framed button around a mark: that one is as tall as two lines.
   const isCard = e.surface === 'desktop' && (await hasCards($))
-  const glyph = (mark: string, isOpen?: boolean) =>
-    isCard ? (
-      <Box paddingX={1} paddingY="xs" alignItems="center">
-        {isOpen !== undefined && Svg !== undefined ? <Svg source={foldArrow(isOpen)} width={12} height={12} alt="" /> : <Text>{mark}</Text>}
-      </Box>
-    ) : (
-      <Text>{`\u00A0${mark}\u00A0`}</Text>
-    )
+  const mark = (key: string, label: string, sign: string, onPress: () => unknown, isOpen?: boolean) => (
+    <Button key={key} plain label={label} {...(isCard ? {} : { dimColor: isOpen === undefined })} onPress={onPress}>
+      {isCard ? (
+        <Box paddingX={EDGE} alignItems="center">
+          {isOpen !== undefined && Svg !== undefined ? <Svg source={foldArrow(isOpen)} width={12} height={12} alt="" /> : <Text dimColor>{sign}</Text>}
+        </Box>
+      ) : (
+        sign
+      )}
+    </Button>
+  )
+  const isPermission = (ask: Ask): boolean => ask.kind === 'waiting' && ask.text.startsWith('Asks to ')
   const says = nudgeSays
   // The question has its own line. Anything else is said by the session's line, unless that only repeats the heading.
   const lineOf = (ask: Ask): string =>
@@ -403,53 +407,92 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     return Svg !== undefined ? <Svg source={dotSvg(ask.color)} alt="A dot in the project's color" height={ICON_HEIGHT} width={ICON_WIDTH} /> : <Text color={ask.color}>●</Text>
   }
 
+  // One session's line, laid out as a row of the board: what it is about and how long it has waited, and under that,
+  // quietly, its project and what it needs. Nothing on it wraps: a long title is cut, and the arrow at its left and the
+  // X at its right keep their places at every width. Only an opened question takes more lines.
   const card = (ask: Ask, at: number) => {
     const waited = elapsedText(ask.since, now)
     const isOpen = ask === open
-    const calls = callsNow(ask)
+    // A pet calls out where it stands alone. In a list it would push its line out of step with the others.
+    const calls = !isStack && callsNow(ask)
     const question = ask.kind === 'question' ? ask.question : undefined
     const line = lineOf(ask)
     const answers = canAnswer(question) ? question.options : []
-    const where = canOpenAny && ask.appId !== undefined ? 'open it to answer' : 'answer it in its own session'
-
-    return (
-      // A card is a filled row with a bar in its project's color down its left edge. The band below it keeps its own
-      // look, so what can be hidden with a press never reads as the band.
-      <Box flexDirection="row" gap={1} backgroundColor="userMessageBackground">
-        <Box width={1} flexShrink={0} {...(ask.color === undefined ? { backgroundColor: 'promptBorder' } : { backgroundColor: ask.color })} />
-        <Box flexDirection="column" gap="sm" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
-        {/* Who waits and for what, with what can always be done at its right end. In a narrow window that drops to a line of its own. */}
-        <Box gap="sm" alignItems="flex-start" flexWrap="wrap">
-          {/* The arrow that opens and closes a card is at the far left, where lists have it, apart from what acts on the session. */}
-          {/* Every card in a stack keeps the arrow's place, also one with nothing to open, so the pets and names line up. */}
-          {(isStack || hasMore(ask)) && (
-            <Box width={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
-              {hasMore(ask) && <Button key={`peacock-nudge-more-${at}`} label={isOpen ? 'Less' : 'More'} plain onPress={() => pressNudge($, ask.key, 'more')}>{glyph(isOpen ? '▼' : '▶\uFE0E', isOpen)}</Button>}
-            </Box>
-          )}
-          {icon(ask, calls)}
-          <Box gap="sm" flexGrow={1} flexShrink={1} minWidth={18} flexWrap="wrap">
-            <Text bold>{ask.name}</Text>
-            {ask.title !== undefined && <Text dimColor wrap="truncate-end">{ask.title}</Text>}
-            <Text>{says(ask)}</Text>
-            {waited === undefined || waited === 'just now' ? null : <Text dimColor>{waited}</Text>}
+    const canOpenIt = canOpenAny && ask.appId !== undefined
+    const where = canOpenIt ? 'open it to answer' : 'answer it in its own session'
+    const more = hasMore(ask)
+    const words = (
+      <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+        <Box gap="sm">
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Text bold wrap="truncate-end">
+              {ask.title ?? ask.name}
+            </Text>
           </Box>
           <Box gap="sm" flexShrink={0}>
-            {canOpenAny && ask.appId !== undefined && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
-            <Button key={`peacock-nudge-hide-${at}`} label="Hide" onPress={() => pressNudge($, ask.key, 'hide')}>{glyph('✕')}</Button>
+            {waited === undefined || waited === 'just now' ? null : (
+              <Text dimColor tabular>
+                {waited}
+              </Text>
+            )}
+            {canOpenIt && isCard && <Text dimColor>→</Text>}
           </Box>
         </Box>
-        {isOpen && line !== '' && <Text>{line}</Text>}
-        {isOpen && answers.length > 0 && (
-          <Box gap="sm" flexWrap="wrap">
-            {answers.map((label, index) => (
-              <Button key={`peacock-nudge-pick-${index}`} label={label} variant="primary" onPress={() => pressNudge($, ask.key, index)} />
-            ))}
+        <Text dimColor wrap="truncate-end">
+          {ask.title === undefined ? says(ask) : `${ask.name} · ${says(ask)}`}
+        </Text>
+      </Box>
+    )
+    const body = (
+      <Box gap="sm" alignItems="center" width="100%">
+        {icon(ask, calls)}
+        {words}
+      </Box>
+    )
+
+    return (
+      <Box flexDirection="row" backgroundColor="userMessageBackground">
+        <Box width={BAR_WIDTH} flexShrink={0} {...(ask.color === undefined ? { backgroundColor: 'promptBorder' } : { backgroundColor: ask.color })} />
+        <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0} paddingX={EDGE} paddingY="xs">
+          <Box gap="xs" alignItems="center">
+            {/* The arrow that opens and closes it is at the far left, where lists have it. Every line in a stack keeps its
+                place, also one with nothing to open, so the pets and names line up. */}
+            {(isStack || more) && (
+              <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
+                {more && mark(`peacock-nudge-more-${at}`, isOpen ? 'Less' : 'More', isOpen ? '▼' : '▶\uFE0E', () => pressNudge($, ask.key, 'more'), isOpen)}
+              </Box>
+            )}
+            {/* A press on the line itself shows that session on the right, as a row of the board does. Where the app can't
+                draw a button that holds a Box, a small button says so. */}
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+              {canOpenIt && isCard ? (
+                <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.title === undefined ? '' : `${ask.title}, `}${ask.name}`} onPress={() => pressNudge($, ask.key, 'open')}>
+                  {body}
+                </Button>
+              ) : (
+                body
+              )}
+            </Box>
+            <Box gap="xs" flexShrink={0} alignItems="center">
+              {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} label="Open →" dimColor onPress={() => pressNudge($, ask.key, 'open')} />}
+              {mark(`peacock-nudge-hide-${at}`, 'Hide', '✕', () => pressNudge($, ask.key, 'hide'))}
+            </Box>
           </Box>
-        )}
-        {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
-        {isOpen && question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
-        {isOpen && question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
+          {isOpen && (
+            <Box flexDirection="column" gap="xs" paddingLeft={isStack || more ? NUDGE_ARROW_ROOM + 1 : 0} paddingTop="xs">
+              {line !== '' && <Text>{line}</Text>}
+              {answers.length > 0 && (
+                <Box gap="sm" flexWrap="wrap">
+                  {answers.map((label, index) => (
+                    <Button key={`peacock-nudge-pick-${index}`} label={label} variant="primary" onPress={() => pressNudge($, ask.key, index)} />
+                  ))}
+                </Box>
+              )}
+              {/* Answers that one press can't give are said plainly, so nothing looks like a button that isn't one. */}
+              {question !== undefined && answers.length === 0 && question.options.length > 0 && <Text dimColor>{`Possible answers: ${question.options.join(' · ')}`}</Text>}
+              {question !== undefined && answers.length === 0 && (question.multi === true || question.more !== undefined) && <Text dimColor>{question.more !== undefined ? `It asks ${question.more} more after this, so ${where}.` : `It takes more than one answer, so ${where}.`}</Text>}
+            </Box>
+          )}
         </Box>
       </Box>
     )
@@ -465,27 +508,26 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   // Several are one card that grows: its first line says how many, and opened, each session is a line inside it. No
   // line has an outline of its own, so it reads as one thing, and each session keeps its bar in its project's color.
   return (
-    <Box flexDirection="column" backgroundColor="userMessageBackground">
-      {/* The line that stands for them all: only how many, so long names can't crowd it. It has no project's color. */}
-      <Box flexDirection="row" gap={1} backgroundColor="userMessageBackground">
-        <Box width={1} flexShrink={0} backgroundColor="promptBorder" />
-        <Box gap="sm" alignItems="flex-start" flexWrap="wrap" flexGrow={1} flexShrink={1} minWidth={0} paddingX={1}>
-          <Box width={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
-            <Button key="peacock-nudge-stack" label={isStackOpen ? 'Less' : 'More'} plain onPress={() => pressNudge($, '', 'stack')}>{glyph(isStackOpen ? '▼' : '▶\uFE0E', isStackOpen)}</Button>
+    <Box flexDirection="column" gap={0} backgroundColor="userMessageBackground">
+      {/* The line that stands for them all: only how many, so long names can't crowd it. It has no project's color, and it
+          is one line at every width. */}
+      <Box flexDirection="row" backgroundColor="userMessageBackground">
+        <Box width={BAR_WIDTH} flexShrink={0} backgroundColor="promptBorder" />
+        <Box gap="xs" alignItems="center" flexGrow={1} flexShrink={1} minWidth={0} paddingX={EDGE} paddingY="xs">
+          <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center">
+            {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
           </Box>
-          <Box gap="sm" flexGrow={1} flexShrink={1} minWidth={18} flexWrap="wrap" alignItems="flex-start">
-            <Text bold>{`${list.length} sessions need you`}</Text>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Text bold wrap="truncate-end">{`${list.length} sessions need you`}</Text>
           </Box>
-          <Box gap="sm" flexShrink={0}>
-            <Button key="peacock-nudge-hide-all" label="Hide all" onPress={() => pressNudge($, '', 'hide-all')}>{glyph('✕')}</Button>
-          </Box>
+          <Box flexShrink={0}>{mark('peacock-nudge-hide-all', 'Hide all', '✕', () => pressNudge($, '', 'hide-all'))}</Box>
         </Box>
       </Box>
       {isStackOpen && shown.flatMap((ask, at) => [divider(`peacock-nudge-line-${at}`), card(ask, at)])}
       {isStackOpen && left > 0 && divider('peacock-nudge-line-rest')}
       {isStackOpen && left > 0 && (
-        <Box paddingX={2}>
-          <Text dimColor>{left === 1 ? '1 more session is waiting. Hide a card to see it.' : `${left} more sessions are waiting. Hide a card to see the next.`}</Text>
+        <Box paddingX={NUDGE_ARROW_ROOM + 2}>
+          <Text dimColor wrap="truncate-end">{left === 1 ? '1 more session is waiting. Hide one to see it.' : `${left} more sessions are waiting. Hide one to see the next.`}</Text>
         </Box>
       )}
     </Box>
@@ -2437,7 +2479,7 @@ export const register: Register = on => {
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
         after !== undefined ? (
           // In a narrow panel the name is cut, and the words after it stay whole.
-          <Box>
+          <Box flexShrink={1} minWidth={0}>
             <Box flexShrink={1} minWidth={0}>
               <Text {...style} color={named} wrap="truncate-end">
                 {row.name}
