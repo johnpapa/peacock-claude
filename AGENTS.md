@@ -69,6 +69,16 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 - **Confirm and show.** A command says what it changed, and shows the status after a change.
 - **Follow Claude's conventions.** Don't redraw the app's own controls to get a look.
 
+## Where the pet goes
+
+This broke twice. Read it before changing `hooks/backdrop.ts` or `petSpot` in `hooks/register.tsx`.
+
+- **One pet in its own place, always in view.** Large beside the message box when it fits, small in the band when it doesn't. Never both, never neither, and never behind a panel.
+- **A nudge adds a second, small pet.** It never moves or hides the first, so with a nudge there are two.
+- **The window's width alone says nothing.** The backdrop is as wide as the window, and the list of sessions at the left and a side panel at the right both make the window wider than the chat. Place the pet from what the app says about the chat, and from a side panel only when one is known to be open.
+- **The large pet can only be drawn in the backdrop.** The spot beside the message box takes boxes and text, no pictures.
+- **Check every layout** before and after: the list of sessions open and closed, a side panel open and closed, both open, a narrow window, a nudge showing and not, and all four pets. The tests named for the pet's place and for two pets with a nudge cover them; add a case there for any new layout.
+
 ## Docs and art
 
 - The README is the front door: what it is, where it works, install and first steps. How each feature works goes in its page in `docs/`, and `docs/README.md` lists the pages. Say a thing in one place and link to it.

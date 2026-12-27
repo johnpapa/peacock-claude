@@ -211,22 +211,25 @@ const ABOVE = 150
 // Where a pet goes in an ordinary session, in points. The app frosts the chat itself, so a pet behind it would be a
 // blur: it sits just right of the message box. `left` is how far its left edge is from the left edge of the chat's
 // part of the window, and `pane` how wide that part is. `isAway` draws no pet: a small one is in the band. With nothing measured yet, it sits near the window's right edge.
-export type Spot = { left?: number; pane?: number; isAway?: true }
+// `panel` is how wide a side panel is known to be, in points, when one is known to be open.
+export type Spot = { left?: number; pane?: number; panel?: number; isAway?: true }
 // The widths the pets draw at, so the hooks can tell whether one fits beside the message box.
 export const PET_WIDTH = { cat: 88, dog: 130, penguin: 95, redpanda: 140 } as const
-export const PET_EDGE = 20
-const EDGE = PET_EDGE
+export const PET_EDGE = 12
+const EDGE = 20
 const THREAD_EDGE = 214
 // The list of sessions at the window's left, in points. The app says how wide the chat's part is, but not whether
 // the list is open or how wide the window is. The drawing is as wide as the window, so it can tell: a window wider
 // than the chat's part by about the list's width has the list open, and the pet moves right by that much. A side
-// panel or a smaller window changes nothing here, because the pet is placed from the left.
+// panel at the right makes the window wider than the chat's part too, and by itself would read as the list and send
+// the pet behind the panel. So where a panel is known to be open, its width is left out first, and what remains is
+// the list's or nothing: more than half the list's width is taken as the list.
 export const SIDEBAR = 254
 // The app's own page, measured in the app in dark mode; the light one is close to the app's.
 const APP_PAGE = { light: '#faf9f5', dark: '#151515' }
 function pet(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: boolean, css: string, drawing: string, view: string, full: number): { css: string; body: string; corner: true; alone: string } {
   const [vx, vy, vw, vh] = view.split(' ').map(Number) as [number, number, number, number]
-  const fromLeft = !isThread && spot.left !== undefined && spot.pane !== undefined ? { left: spot.left, pane: spot.pane } : undefined
+  const fromLeft = !isThread && spot.left !== undefined && spot.pane !== undefined ? { left: spot.left, pane: spot.pane, panel: spot.panel } : undefined
   const width = full
   const scale = width / vw
   const up = `${num(-ABOVE - vh * scale)}) scale(${num(scale)}) translate(${-vx} ${-vy})`
@@ -236,7 +239,7 @@ function pet(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: bo
       : fromLeft !== undefined
         ? `<svg y="100%" overflow="visible"><g class="sb"><g transform="translate(${num(fromLeft.left)} ${up}">${drawing}</g></g></svg>`
         : `<svg x="100%" y="100%" overflow="visible"><g transform="translate(${num(-(isThread ? THREAD_EDGE : EDGE) - width)} ${up}">${drawing}</g></svg>`
-  const shift = fromLeft === undefined ? '' : `@media (min-width:${Math.round(fromLeft.pane + SIDEBAR - 30)}px){.sb{transform:translateX(${SIDEBAR}px)}}`
+  const shift = fromLeft === undefined ? '' : `@media (min-width:${Math.round(fromLeft.panel === undefined ? fromLeft.pane + SIDEBAR - 30 : fromLeft.pane + fromLeft.panel + SIDEBAR / 2)}px){.sb{transform:translateX(${SIDEBAR}px)}}`
 
   const o = pair(0.36, gain)
   // The thin lines that part the ears and paws take the color of the page behind the pet: a scene's tinted ground,
@@ -440,7 +443,7 @@ export const CHAT_COLUMN = 7.86
 
 // The whole SVG for a scene or a pet, or for a `guest` pet on a scene, built once for each look and place and then kept.
 export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, isThread = false, spot: Spot = {}, guest?: Guest): string {
-  const id = `${what}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.isAway}|${guest?.pet}|${guest?.strength}`
+  const id = `${what}|${strength}|${color}|${isThread}|${spot.left}|${spot.pane}|${spot.panel}|${spot.isAway}|${guest?.pet}|${guest?.strength}`
   const kept = made.get(id)
 
   if (kept !== undefined) {

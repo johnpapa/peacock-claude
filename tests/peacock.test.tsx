@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, isVersionFrom, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
-import { PETS, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
+import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
 const BAND = {
@@ -2193,6 +2193,9 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
     left: Number(/<svg y="100%" overflow="visible"><g class="sb"><g transform="translate\(([\d.]+) /.exec(svg)?.[1]),
     listFrom: Number(/@media \(min-width:(\d+)px\)\{\.sb\{transform:translateX\(254px\)\}\}/.exec(svg)?.[1]),
   })
+  // Where the pet's left edge is in a window this wide, in points from the window's left edge, as a browser reads the
+  // drawing: moved right by the list's 254 points from the width the drawing names.
+  const inWindow = (svg: string, width: number): number => at(svg).left + (width >= at(svg).listFrom ? 254 : 0)
 
   const band = () => $.ui.mount({ plugin: 'peacock', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} } } as never)
   expect((await $.command.run(typed('green'))).text).toMatch(/green/)
@@ -2206,10 +2209,11 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
   // window's width in points, and where the message box ends, in points from the left edge of the chat's part.
   // A full window (1512 points), the list of sessions open, no panel: the box ends at 1013 and the gap is 245 wide.
   await beside(160, 29)
-  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 1026, pane: 1258 }))
-  expect(at(await source('cat')).left - 1013).toBeGreaterThan(8)
-  expect(at(await source('cat')).left - 1013).toBeLessThan(20)
-  expect(at(await source('dog')).left).toBe(1026)
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 1054, pane: 1258 }))
+  // Clear of the message box and its shadow, with room to spare at its right.
+  expect(at(await source('cat')).left - 1013).toBeGreaterThanOrEqual(20)
+  expect(at(await source('cat')).left - 1013).toBeLessThan(50)
+  expect(at(await source('dog')).left).toBe(1054)
   // The drawing moves the pet right by the list's 254 points in a window that has room for the list: 1512 does.
   expect(at(await source('cat')).listFrom).toBeLessThan(1512)
   // With the list closed the chat's part is the whole window, 192 columns, and the pet is not moved.
@@ -2229,7 +2233,7 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
   expect(await inBand()).toBe(1)
   // Going back to the full window gives the first place again: nothing is remembered from the smaller one.
   await beside(160, 29)
-  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 1026, pane: 1258 }))
+  expect(await source('cat')).toBe(sceneSvg('cat', 'bold', COLORS.green!, false, { left: 1054, pane: 1258 }))
   expect(await inBand()).toBe(0)
 
   // A panel of about 280 points open in the full window: 124 columns and 11 beside the box. No room: in the band.
@@ -2241,11 +2245,62 @@ test('the cat and dog sit next to the message box, whatever the window, side pan
   await beside(128, 13)
   await away('cat')
   await beside(130, 14)
-  expect(at(await source('cat')).left).toBe(1022 - 126 + 12)
+  expect(at(await source('cat')).left).toBe(1022 - 126 + 20)
   await away('dog')
   await beside(140, 19)
-  expect(at(await source('dog')).left).toBe(1100 - 165 + 12)
+  expect(at(await source('dog')).left).toBe(1100 - 165 + 20)
   expect(await inBand()).toBe(0)
+
+  // A side panel at the window's right, as when the board is open, and the list of sessions closed. Measured on a
+  // screenshot of the app: a 1512 point window, the chat's part 1203 points (153 columns), the message box ending at
+  // 985, and a panel 308 points wide. This is the case that sent the pet behind the panel: the window is wider than
+  // the chat's part by more than the list is, so it read as the list being open.
+  const panel = async (bodyColumns: number) => $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'desktop' })
+  const visible = async (pet: 'cat' | 'dog' | 'penguin' | 'redpanda', window: number, list: number, pane: number, boxEnd: number): Promise<void> => {
+    const left = inWindow(await source(pet), window)
+    // In the room between the message box and the end of the chat's part, clear of both. Never past it, behind a panel.
+    expect(left).toBeGreaterThanOrEqual(list + boxEnd + 16)
+    expect(left + PET_WIDTH[pet]).toBeLessThanOrEqual(list + pane - 8)
+    expect(await inBand()).toBe(0)
+  }
+  await beside(153, 26)
+  let docked = await panel(33)
+  for (const pet of ['cat', 'dog', 'penguin', 'redpanda'] as const) {
+    await visible(pet, 1512, 0, 1203, 985)
+  }
+  // The list of sessions and the panel both open: the chat's part is narrower by the list, and the pet moves with it.
+  await beside(121, 18)
+  // The app draws a docked pane again when the widths change.
+  await docked.unmount()
+  docked = await panel(33)
+  await visible('cat', 1512, 254, 951, 794)
+  // The panel is closed: the chat's width changes, the pane is drawn no more, and the list alone moves the pet.
+  await docked.unmount()
+  await beside(160, 29)
+  await visible('cat', 1512, 254, 1258, 1013)
+  await visible('redpanda', 1512, 254, 1258, 1013)
+  // The list closed too.
+  await beside(192, 47)
+  await visible('cat', 1512, 0, 1509, 1124)
+  // Panels of other widths, narrower than the list and much wider, with the list closed and open.
+  for (const [bodyColumns, width] of [[15, 166], [22, 221], [60, 520]] as const) {
+    const columns = Math.floor((1512 - width) / 7.86)
+    const pane = Math.round(columns * 7.86)
+    await beside(columns, 20)
+    docked = await panel(bodyColumns)
+    await visible('cat', 1512, 0, pane, pane - 173)
+    await docked.unmount()
+    const withList = Math.floor((1512 - width - 254) / 7.86)
+    await beside(withList, 20)
+    docked = await panel(bodyColumns)
+    await visible('cat', 1512, 254, Math.round(withList * 7.86), Math.round(withList * 7.86) - 173)
+    await docked.unmount()
+  }
+  // A pane that is not docked beside the chat is no side panel.
+  await beside(192, 47)
+  docked = await $.ui.mount({ ...PANE, props: { ...PANE.props, placement: 'inline' }, surface: 'desktop' })
+  await visible('cat', 1512, 0, 1509, 1124)
+  await docked.unmount()
 
   // With the band off, the small one sits by itself on top of the message box, and only while the big one has no room.
   expect((await $.command.run(typed('hide band'))).text).toMatch(/band/)
@@ -4527,6 +4582,39 @@ test('the pet on a nudge is this project\'s own, in its color, and with no pet h
   expect(quiet.texts).toContain('3 sessions need you')
   expect(quiet.stack).toEqual(['3 sessions need you'])
   expect((await look('terminal')).texts).not.toContain('psst!')
+})
+
+test('with a nudge there are two pets at every width: the small one on the nudge, and one in its own place', async ($, on) => {
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { look } = opened
+  await $.command.run(typed('#2f6fd0'))
+  const scene = (painted.at(-1) as { backdrop: { scene: string; glass: unknown } }).backdrop
+  const large = async (): Promise<number> => {
+    const ui = await $.ui.mount({ plugin: 'peacock', component: 'Backdrop', surface: 'desktop', props: { ...scene, plugin: 'peacock' } } as never)
+    const drawn = String((await ui.find({ type: 'Svg' }))?.props.source)
+    await ui.unmount()
+
+    return drawn.includes('class="eyes"') ? 1 : 0
+  }
+  // The chat's width and the room beside the message box, in columns, from a narrow window to a full one, and whether
+  // a side panel is docked.
+  for (const [floatColumns, maxColumns, hasPanel] of [[60, 0, false], [103, 2, false], [121, 10, false], [124, 11, true], [128, 13, true], [130, 14, true], [153, 26, true], [160, 29, false], [192, 47, false]] as const) {
+    const beside = await $.ui.mount({ plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns, floatRows: 14, floatColumns, isWorking: false, view: {} } } as never)
+    const panel = hasPanel ? await $.ui.mount({ ...PANE, surface: 'desktop' }) : undefined
+    const cats = (await look()).svgs.filter(svg => svg.alt === 'A small cat')
+    const onNudge = cats.filter(svg => svg.source.includes('scale(-1 1)')).length
+    const inBand = cats.length - onNudge
+    // One on the nudge, always. And exactly one in the pet's own place: large beside the message box, or small in the band.
+    expect([floatColumns, onNudge]).toEqual([floatColumns, 1])
+    expect([floatColumns, inBand + (await large())]).toEqual([floatColumns, 1])
+    // With room for the cat, which needs 120 points, it is the large one.
+    expect([floatColumns, await large()]).toEqual([floatColumns, Math.round(maxColumns * 7.86) + 16 >= 120 ? 1 : 0])
+    await panel?.unmount()
+    await beside.unmount()
+  }
 })
 
 test('a session that starts later calls out for the same waits again, at any width', async ($, on) => {
