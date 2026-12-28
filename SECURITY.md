@@ -16,7 +16,7 @@ The latest version on the `main` branch. Update Peacock before reporting, in cas
 
 ## What the board's Open button does
 
-Peacock for Claude asks the desktop app to show another of your sessions, through the app's own tool for it. It does so only when you press a row on the board, and it's the one tool of the app's it uses.
+Peacock for Claude asks the desktop app to show another of your sessions, through the app's own tool for it. It does so only when you press a row on the board, and it's the one tool of the app's it uses. While the board is open, it also asks Claude Code for its own list of your sessions, through Claude Code's `ListAgents` tool, to show those in the cloud. It reads the list and sends nothing.
 
 ## What Peacock can and can't do
 

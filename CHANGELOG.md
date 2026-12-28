@@ -8,6 +8,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - **A new install starts in blue:** every project has a color right away, so there is something to see before you type a command. One line above the message box says how to give a project its own. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one you clear. ([#179](https://github.com/johnpapa/peacock-claude/pull/179))
 
+- **Cloud sessions, on the board:** with Remote Control on in the session the board is in, the board lists your cloud sessions, and your sessions on other computers, in a part of their own at the bottom, **In the cloud**. It starts folded, with a count and how many are working. Each row has the session's title and whether it is working or idle. The names come from Claude Code's own list of sessions, and none are saved. Threads of a Claude project aren't listed yet: Claude Code doesn't list them to a mod. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
+
 ### Docs
 
 - The README shows how to install Peacock for Claude right under the first pictures, then the board, then the pets. Its docs table is now one line, and how to develop is in a new [`CONTRIBUTING.md`](CONTRIBUTING.md). ([#177](https://github.com/johnpapa/peacock-claude/pull/177))

@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, isVersionFrom, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
+import { AWAY_MAX, AWAY_MS, awayIn } from '../hooks/cloud'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -5084,4 +5085,215 @@ test('a damaged start mark means no starting blue', async ($, on) => {
   await $.session.start(start)
   expect(painted.at(-1)).toBeNull()
   expect(await hinted($)).toBe(false)
+})
+
+// ---- Sessions beyond this computer: Claude Code's own list, the one behind /list-agents. ----
+
+const awayRow = (name: unknown, ref: unknown, type: unknown, status: unknown) => ({ name, ref, type, status })
+const listed = (...rows: object[]) => ({ result: { listing: '', sections: [{ kind: 'sessions', source: 'peers', total: rows.length, rows }], notes: [] }, text: '' })
+
+test('Claude Code\'s list gives up only the sessions beyond this computer that are running, whatever its shape', () => {
+  // What was seen on a Mac with Claude Code 2.1.358: the sessions of this computer are in it too, and one can be offline.
+  const seen = listed(
+    awayRow('Trust Boundary', '5e7b5c', 'interactive', 'idle'),
+    awayRow('Claude Code features walkthrough', '0d3d51', 'cloud', 'idle'),
+    awayRow('Flock', '26c797', 'Remote Control', 'offline'),
+    awayRow('copilot v claude', 'ee36fb', 'cloud', 'busy'),
+    awayRow('Laptop', 'aa11bb', 'Remote Control', 'idle'),
+  )
+  expect(awayIn(seen)).toEqual([
+    { id: 'ee36fb', name: 'copilot v claude', where: 'Cloud', status: 'busy' },
+    { id: '0d3d51', name: 'Claude Code features walkthrough', where: 'Cloud', status: 'idle' },
+    { id: 'aa11bb', name: 'Laptop', where: 'Another computer', status: 'idle' },
+  ])
+  // With no rows of its own, the printed list says the same.
+  const printed = [
+    'This session is play-e0 [1d0f71] — the name other sessions use to message it.',
+    '',
+    'Peer sessions (4):',
+    '  Trust Boundary [5e7b5c]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 1h ago',
+    '  Claude Code features walkthrough [0d3d51]  ·  cloud  ·  idle',
+    '  Flock [26c797]  ·  Remote Control  ·  offline',
+    '  Fix [the] build · now [12c0c2]  ·  cloud  ·  busy',
+  ].join('\n')
+  const fromText = [
+    { id: '12c0c2', name: 'Fix [the] build · now', where: 'Cloud', status: 'busy' },
+    { id: '0d3d51', name: 'Claude Code features walkthrough', where: 'Cloud', status: 'idle' },
+  ]
+  expect(awayIn({ text: printed })).toEqual(fromText)
+  expect(awayIn({ result: printed })).toEqual(fromText)
+  expect(awayIn({ result: { sections: [] }, text: printed })).toEqual(fromText)
+
+  // Nothing, the wrong kind of thing, and rows that are damaged: none is listed, and nothing throws.
+  for (const junk of [undefined, null, 7, 'cloud', [], {}, { result: null }, { result: { sections: 'cloud' } }, { result: { sections: [null, 7, { rows: 'x' }, { rows: [null, 7, 'cloud', []] }] } }, { text: 7 }]) {
+    expect(awayIn(junk)).toEqual([])
+  }
+  expect(awayIn(listed(
+    awayRow('no ref', undefined, 'cloud', 'idle'),
+    awayRow('empty ref', '', 'cloud', 'idle'),
+    awayRow('no type', 'a1', undefined, 'idle'),
+    awayRow('no status', 'a2', 'cloud', undefined),
+    awayRow('new status', 'a3', 'cloud', 'dreaming'),
+    awayRow('a built-in name', 'a4', 'cloud', 'constructor'),
+    awayRow('status as a number', 'a5', 'cloud', 7),
+  ))).toEqual([])
+
+  // A name that is missing, blank, very long, on several lines, or with odd capitals in its type or status.
+  const odd = awayIn(listed(
+    awayRow(undefined, 'b1', 'CLOUD', 'IDLE'),
+    awayRow(' \n\t ', 'b2', 'cloud', 'idle'),
+    awayRow(`🦚 ${'long '.repeat(500)}`, 'b3', 'cloud', 'idle'),
+    awayRow('two\nlines\u0000 here', 'b4', 'cloud session', 'Waiting'),
+    awayRow('the same again', 'b4', 'cloud', 'idle'),
+    awayRow('r'.repeat(10), 'r'.repeat(5_000), 'cloud', 'idle'),
+  ))
+  expect(odd.map(row => row.name).filter((_, at) => at !== 3)).toEqual(['two lines here', 'Untitled session', 'Untitled session', 'rrrrrrrrrr'])
+  expect([...odd[3]!.name].length).toBe(80)
+  expect(odd[3]!.name.startsWith('🦚 long long')).toBe(true)
+  expect(odd[0]).toEqual({ id: 'b4', name: 'two lines here', where: 'Cloud', status: 'waiting' })
+  expect(odd.at(-1)!.id.length).toBe(40)
+
+  // A great many: the ones to act on are kept, and the oldest idle ones are left out.
+  const many = awayIn(listed(...Array.from({ length: 500 }, (_, at) => awayRow(`s${at}`, `c${at}`, 'cloud', at === 499 ? 'waiting' : at >= 490 ? 'busy' : 'idle'))))
+  expect(many.length).toBe(AWAY_MAX)
+  expect(many.slice(0, 11).map(row => row.name)).toEqual(['s499', 's490', 's491', 's492', 's493', 's494', 's495', 's496', 's497', 's498', 's0'])
+})
+
+test('the board lists cloud sessions in a folded part of their own, asks for them only while open, and saves none', async ($, on) => {
+  const store = engine(on)
+  const file = JSON.stringify({ sessionId: 's-1', startedAt: 1_000, cwd: '/work/notes-web', kind: 'interactive', entrypoint: 'claude-desktop', status: 'idle', statusUpdatedAt: 880_000 })
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: [{ name: '1.json', kind: 'file', size: 1, mtimeMs: 1, isLink: false }] }) as never)
+  disk = () => file
+  let isOpen = false
+  on('ui.panes', () => ({ value: isOpen ? [{ id: 'peacock-board', title: 'Peacock', isPlaced: true }] : [] }) as never)
+  const app = { hasTool: true, calls: 0, answer: (): unknown => listed() }
+  on('tool.list', () => ({ value: app.hasTool ? [{ name: 'ListAgents', description: '', mcp: false }] : [] }) as never)
+  on('tool.call', { tool: 'ListAgents' }, () => {
+    app.calls += 1
+
+    return app.answer() as never
+  })
+  const texts = async (press?: string, surface: 'desktop' | 'terminal' = 'desktop'): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface })
+    if (press !== undefined) {
+      await board.press({ key: press })
+    }
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+
+    return found
+  }
+  const settle = () => new Promise<void>(resolve => (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout(resolve, 20))
+  // A minute on, so the next check-in asks again.
+  const later = async (): Promise<void> => {
+    clock += AWAY_MS
+    await tick()
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // With the board closed, nothing is asked of Claude Code, at the start or at a check-in.
+  await tick()
+  expect(app.calls).toBe(0)
+
+  await $.command.run(typed('board'))
+  isOpen = true
+  await settle()
+  // Asked as the board opens. Remote Control is off here, so the list has nobody from the cloud, and the board says how to see them.
+  expect(app.calls).toBe(1)
+  const none = await texts()
+  expect(none.some(text => /cloud/i.test(text) && text !== none.at(-1))).toBe(false)
+  expect(none.at(-1)).toBe('Every session open on this computer. Cloud sessions show while Remote Control is on here.')
+  // Not asked again at every check-in, nor at every draw: only once a minute has passed.
+  await tick()
+  await tick()
+  await texts()
+  expect(app.calls).toBe(1)
+
+  app.answer = () => listed(
+    awayRow('notes-web', 'aaaaaa', 'interactive', 'idle'),
+    awayRow('N8N 101 course walkthrough', '12c0c2', 'cloud', 'idle'),
+    awayRow('copilot v claude', 'ee36fb', 'cloud', 'busy'),
+    awayRow('Flock', '26c797', 'Remote Control', 'offline'),
+  )
+  await later()
+  expect(app.calls).toBe(2)
+  // Folded to begin with. The title says how many, and how many of them are at work.
+  const folded = await texts()
+  expect(folded).toContain('In the cloud · 2 · 1 working ›')
+  expect(folded.some(text => /copilot|N8N|Flock/.test(text))).toBe(false)
+  expect(folded.at(-1)).toBe('Every session open on this computer, and your cloud sessions. No threads of a Claude project.')
+  // Open, each row says what it is, where it runs and its status, the one at work first. This computer's own sessions are not repeated.
+  const open = await texts('board-away')
+  expect(open.slice(open.indexOf('In the cloud · 2 · 1 working ⌄') + 1, -1)).toEqual(['◐', 'copilot v claude', 'Cloud · working', '◌', 'N8N 101 course walkthrough', 'Cloud · idle'])
+  // It reads the same in a terminal.
+  expect((await texts(undefined, 'terminal')).filter(text => /^Cloud · /.test(text))).toEqual(['Cloud · working', 'Cloud · idle'])
+
+  // One on another computer joins them, and one that needs the person is said at full strength in the title.
+  app.answer = () => listed(awayRow('Laptop fix', 'dd00dd', 'Remote Control', 'waiting'), awayRow('copilot v claude', 'ee36fb', 'cloud', 'idle'))
+  await later()
+  const mixed = await texts()
+  expect(mixed).toEqual(expect.arrayContaining(['Beyond this computer · 2', ' · 1 needs you', '◉', 'Laptop fix', 'Another computer · needs you', 'Cloud · idle']))
+  // Pressed again, it folds.
+  expect((await texts('board-away')).some(text => text === 'Laptop fix')).toBe(false)
+  await texts('board-away')
+
+  // A very long name is cut to one line's worth, and a great many are held to a limit.
+  app.answer = () => listed(...Array.from({ length: 200 }, (_, at) => awayRow(`${'wide '.repeat(100)}${at}`, `c${at}`, 'cloud', 'idle')))
+  await later()
+  const crowd = await texts()
+  expect(crowd).toContain(`In the cloud · ${AWAY_MAX} ⌄`)
+  expect(crowd.every(text => text.length <= 400)).toBe(true)
+
+  // The tool answers with an error, refuses, throws, or answers junk: the part goes, and the rest of the board stays.
+  const bad: Record<string, () => unknown> = {
+    'an error': () => ({ ...listed(awayRow('x', 'e1', 'cloud', 'idle')), isError: true }),
+    refused: () => ({ deny: 'ListAgents is denied by a permission rule' }),
+    throws: () => { throw new Error('offline') },
+    junk: () => ({ result: 'cloud', text: 7 }),
+  }
+
+  for (const [what, answer] of Object.entries(bad)) {
+    app.answer = () => listed(awayRow('here again', 'f1', 'cloud', 'idle'))
+    await later()
+    expect([what, (await texts()).includes('here again')]).toEqual([what, true])
+    app.answer = answer
+    await later()
+    const after = await texts()
+    expect([what, after.some(text => /here again|In the cloud/.test(text)), after.includes('notes-web')]).toEqual([what, false, true])
+  }
+  // An empty list from a tool that answers means Claude Code can list. A tool that is gone, as on an older version, does not.
+  app.answer = () => listed()
+  await later()
+  expect((await texts()).at(-1)).toBe('Every session open on this computer. Cloud sessions show while Remote Control is on here.')
+  app.hasTool = false
+  const before = app.calls
+  await later()
+  expect(app.calls).toBe(before)
+  expect((await texts()).at(-1)).toBe('Every session open on this computer. None from the cloud.')
+
+  // A clock set back doesn't stop it asking.
+  app.hasTool = true
+  app.answer = () => listed(awayRow('back in time', 'f2', 'cloud', 'busy'))
+  clock -= 10 * AWAY_MS
+  await tick()
+  expect(await texts()).toContain('In the cloud · 1 · 1 working ⌄')
+
+  // A slow answer holds up neither the check-in nor the board, and a second look doesn't ask twice.
+  let finish: (value: unknown) => void = () => {}
+  app.answer = () => new Promise(resolve => { finish = resolve })
+  const asked = app.calls
+  await later()
+  await later()
+  expect(app.calls).toBe(asked + 1)
+  expect(await texts()).toContain('In the cloud · 1 · 1 working ⌄')
+  finish(listed(awayRow('slow one', 'f3', 'cloud', 'idle')))
+  await settle()
+  expect(await texts()).toContain('slow one')
+
+  // The board closes: nothing more is asked. And none of it was ever saved.
+  isOpen = false
+  const closedAt = app.calls
+  await later()
+  expect(app.calls).toBe(closedAt)
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/copilot|N8N|Laptop|slow one|back in time|here again|wide/)
 })

@@ -1,12 +1,13 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Ask, Look, Row, Status } from '../types'
+import type { Ask, Away, Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
+import { CLOUD, lookAway, readAway, resetAway } from './cloud'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
@@ -568,9 +569,19 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
 }
 // ---- End of the card's own part. ----
 
+// What a row of the part for the cloud says after where it runs. No group's name says it for them.
+const AWAY_SAYS = { waiting: 'needs you', busy: 'working', idle: 'idle' } as const
+// What the folded title says of them: how many, how many of those are at work, and at full strength how many need the person.
+function awayTitle(list: Away[]): { text: string; alert: string } {
+  const waits = list.filter(row => row.status === 'waiting').length
+  const works = list.filter(row => row.status === 'busy').length
+
+  return { text: `${list.every(row => row.where === CLOUD) ? 'In the cloud' : 'Beyond this computer'} · ${list.length}${works > 0 ? ` · ${works} working` : ''}`, alert: waits > 0 ? ` · ${waits} ${waits === 1 ? 'needs' : 'need'} you` : '' }
+}
+
 // What was pressed on this session's board. Every group starts open, a long Idle group starts cut, and
-// the part for other apps starts folded.
-const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false, isElsewhereOpen: false }, { shape: 'view-1' })
+// the parts for other apps and for the cloud start folded.
+const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false, isElsewhereOpen: false, isAwayOpen: false }, { shape: 'view-2' })
 // The oldest Claude Code seen to draw a button that holds a Box. 2.1.333, the oldest supported, refuses it.
 const CARDS_SINCE = '2.1.358'
 const hasCards = async ($: EngineInterface): Promise<boolean> => {
@@ -654,7 +665,7 @@ const isRow = (value: unknown): value is Row =>
 const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof row.color === 'string' && parseColor(row.color) !== undefined && typeof row.glyph === 'string'
 
 // The board's order. A status this version doesn't know, saved by a newer one, reads as idle, so it sorts as idle.
-const rank = (row: Row): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
+const rank = (row: Pick<Row, 'status'>): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
 
 let sessionId = ''
 // What this session is doing, from its own events.
@@ -1412,6 +1423,8 @@ async function beat($: EngineInterface): Promise<void> {
       await update($, checkedAt, () => now)
       await update($, openList, () => told)
     }
+    // Not waited for: Claude Code fetches that list, and the check-in shouldn't wait on the network.
+    void lookAway($)
   }
 }
 
@@ -1581,6 +1594,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if (verb === 'board') {
     await beat($)
     const opened = await $.ui.open({ id: BOARD, title: 'Peacock', focus: true })
+    // The sessions beyond this computer come a moment later, and the board draws again when they do.
+    void lookAway($)
 
     return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
   }
@@ -2019,6 +2034,7 @@ export const register: Register = on => {
     activity = new Activity()
     hasPressed = false
     wasDetailed = undefined
+    resetAway()
     // One command with two names: /preen is the short one, so it shares the description and the hint.
     await $.command.register({
       name: 'peacock',
@@ -2578,6 +2594,7 @@ export const register: Register = on => {
     // Reading these is what draws the board again when a time or Claude Code's list changes.
     await read($, checkedAt)
     await read($, openList)
+    const far = await readAway($)
     const now = await $.clock.now()
     const labels = await readListed($)
     const checkedIn = await read($, rows)
@@ -2590,7 +2607,7 @@ export const register: Register = on => {
     const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
-    const { folded, isAllIdle, isElsewhereOpen } = await read($, view)
+    const { folded, isAllIdle, isElsewhereOpen, isAwayOpen } = await read($, view)
     // The groups hold the sessions of the app this board is in. The rest can't be opened from here, so they have a part of
     // their own, below. One that Claude Code doesn't list, or lists without
     // saying where it runs, stays in the groups.
@@ -2748,7 +2765,15 @@ export const register: Register = on => {
       ...(behind.length > 0 ? [`To see details for ${nameList(behind)}, type /reload-plugins there.`] : []),
       ...(isDetailed && hasPressed && near.every(row => rank(row) === 2) ? ['Details are on. They show when a session is working or needs you.'] : []),
       // Which sessions these are. Without Claude Code's own list, only the ones that check in can be known.
-      labels.size === 0 ? 'Only sessions that run Peacock for Claude are listed.' : `Every session open on this ${isCloud ? 'cloud computer.' : 'computer. None from the cloud.'}`,
+      labels.size === 0
+        ? 'Only sessions that run Peacock for Claude are listed.'
+        : isCloud
+          ? 'Every session open on this cloud computer.'
+          : far.rows.length > 0
+            ? 'Every session open on this computer, and your cloud sessions. No threads of a Claude project.'
+            : far.canList
+              ? 'Every session open on this computer. Cloud sessions show while Remote Control is on here.'
+              : 'Every session open on this computer. None from the cloud.',
     ]
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
@@ -2863,6 +2888,33 @@ export const register: Register = on => {
             {isElsewhereOpen && (
               <Box flexDirection="column" gap={rowGap}>
                 {elsewhere.map(line)}
+              </Box>
+            )}
+          </Box>
+        )}
+        {far.rows.length > 0 && (
+          <Box flexDirection="column" gap={titleGap}>
+            {/* Folded, like the part for other apps: these can't be opened from here, and an idle one can be days old. */}
+            <Title
+              id="board-away"
+              {...awayTitle(far.rows)}
+              isOpen={isAwayOpen}
+              onPress={() => update($, view, now => ({ ...now, isAwayOpen: !now.isAwayOpen }))}
+            />
+            {isAwayOpen && (
+              <Box flexDirection="column" gap={rowGap}>
+                {far.rows.map(row => (
+                  <Box key={`away-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom}>
+                    {/* No project is known for these, so the mark is for the status, as it is with icons hidden. */}
+                    <Box justifyContent="center" flexShrink={0} minWidth={room}>
+                      <Text dimColor={row.status !== 'waiting'}>{MARKS[rank(row)]}</Text>
+                    </Box>
+                    <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+                      <Text wrap="truncate-end">{row.name}</Text>
+                      <Text dimColor wrap="truncate-end">{`${row.where} · ${AWAY_SAYS[row.status]}`}</Text>
+                    </Box>
+                  </Box>
+                ))}
               </Box>
             )}
           </Box>

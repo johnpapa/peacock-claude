@@ -71,6 +71,18 @@ export type Ask = {
   appId?: string
 }
 
+/** A session that doesn't run on this computer, from Claude Code's own list. In memory only: never saved. */
+export type Away = {
+  /** Claude Code's short name for it in that list. */
+  id: string
+  name: string
+  where: 'Cloud' | 'Another computer'
+  status: 'busy' | 'idle' | 'waiting'
+}
+
+/** `canList` is false where Claude Code has no such list to ask for, or refused. */
+export type AwayList = { rows: Away[]; canList: boolean }
+
 /** What came of the last press of a row's open button. In memory only: never saved. */
 export type Opened = {
   /** The row's session. */
@@ -90,6 +102,8 @@ declare module 'claude-code' {
       status: Shaped<Status>
       opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
+      /** The sessions in the cloud and on other computers, while the board is open. In memory only: never saved. */
+      away: Shaped<AwayList>
       /** What the board shows of Claude Code's own list of sessions, as one string. In memory only: never saved. */
       openList: Shaped<string>
       /** What the board and the band count from: the last check-in that changed a time on show. */
@@ -99,8 +113,8 @@ declare module 'claude-code' {
       /** Whether the person has sent a message in this session. A new one shows no card before that. */
       spoken: Shaped<boolean>
       /** What the person folded on this session's board, whether every idle row shows, and whether
-       *  the part for other apps is open. In memory only: never saved. */
-      view: Shaped<{ folded: string[]; isAllIdle: boolean; isElsewhereOpen: boolean }>
+       *  the parts for other apps and for the cloud are open. In memory only: never saved. */
+      view: Shaped<{ folded: string[]; isAllIdle: boolean; isElsewhereOpen: boolean; isAwayOpen: boolean }>
     }
   }
 }
