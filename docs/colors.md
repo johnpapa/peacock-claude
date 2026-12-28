@@ -4,7 +4,11 @@ Each project has one color. You choose the color for the project, and the parts 
 
 ## Choose a color
 
-Type a name or a six-digit hex color, or click one in a list:
+On a new install, every project starts in blue. A line above the message box says how to choose a color. It goes away for good when you choose one or press **✕**.
+
+If you used Peacock for Claude before it had a starting color, projects you never colored stay that way. So do projects you clear, and sessions in the cloud.
+
+To choose, type a name or a six-digit hex color, or click one in a list:
 
 | To | Type |
 | --- | --- |

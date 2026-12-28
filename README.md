@@ -117,10 +117,10 @@ Claude Code may warn that a hook "may approve or rewrite every tool call". It sa
 
 ## First steps
 
-A project has no color until you give it one. In any session, type:
+Every project starts in blue. To give one its own color, open a session in it and type:
 
 ```text
-/peacock blue
+/peacock orange
 ```
 
 Or type `/peacock pick` to click a color, or `/peacock auto on` to color every project for you.
