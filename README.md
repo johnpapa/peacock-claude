@@ -8,7 +8,19 @@ Tell your Claude sessions apart. Peacock for Claude is a [mod](https://code.clau
 | --- | --- |
 | ![Five Claude sessions in dark mode, each with its own Peacock for Claude color and icon: cyan, red, green, brown, and purple. A pet in the same color sits beside each message box](docs/screenshots/hero-dark.png) | ![The same five sessions and pets in light mode](docs/screenshots/hero-light.png) |
 
-**Now with [pets](docs/backdrops-and-pets.md).** Pick a cat, a dog, a penguin chick, or a red panda, and it keeps you company beside the message box in the desktop app, in your project's color:
+**Install it.** In a terminal, type this at the Claude Code prompt:
+
+```text
+/plugin install peacock --marketplace johnpapa/peacock-claude
+```
+
+You need Claude Code 2.1.333 or later: [check your version](#requirements). In the desktop app, [install it from the menus](#option-3-in-the-desktop-app).
+
+**See which session needs you.** [The board](docs/board.md) lists every open session, with the ones that need you first. Type `/peacock board` to open it:
+
+<img src="docs/screenshots/board.png" alt="The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal" width="560">
+
+**Add a [pet](docs/backdrops-and-pets.md).** Pick a cat, a dog, a penguin chick, or a red panda, and it keeps you company beside the message box in the desktop app, in your project's color:
 
 [![The four pets, moving: a pink kitten flicking its tail, an orange Cavapoo puppy lifting its head, a cyan penguin chick waddling, and a purple red panda waking from a nap](docs/screenshots/pets-moving.svg)](docs/backdrops-and-pets.md)
 
@@ -37,8 +49,6 @@ Each part has its own page in the docs:
 | **[Nudges](docs/nudges.md)** | A line above the message box when another session needs you |
 | **[Pets and backdrops](docs/backdrops-and-pets.md)** | A cat, dog, penguin chick, or red panda beside the message box, and a scene behind the chat |
 | **[Plain words](docs/commands.md#ask-in-plain-words)** | Say "make Peacock teal with a rocket icon" and Claude does it |
-
-<img src="docs/screenshots/board.png" alt="The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal" width="560">
 
 ## Where it works
 
@@ -121,14 +131,7 @@ Every other command is on [one page](docs/commands.md), or type `/peacock help`.
 
 ## Docs
 
-Start with what you want to do:
-
-| To | Read |
-| --- | --- |
-| Go to the session that needs you | [The board](docs/board.md) and [Nudges](docs/nudges.md) |
-| Change how it looks | [Colors and places](docs/colors.md), [Backdrops and pets](docs/backdrops-and-pets.md) |
-| Look up any command, all on one page | [Commands](docs/commands.md) |
-| Fix a problem | [Troubleshooting](docs/troubleshooting.md) |
+[The docs](docs/README.md) have a page for each feature, and one that lists every command. If something isn't working, see [Troubleshooting](docs/troubleshooting.md).
 
 ## Update
 
@@ -156,34 +159,13 @@ claude plugin uninstall peacock@peacock-claude
 
 Peacock for Claude sends nothing anywhere, runs no programs, and reads no keys. It saves your choices, and a line about each open session, in a file on your computer. With the board's details on, that line also says what the session is doing. [See exactly what it saves and runs](docs/privacy.md).
 
-## Develop
-
-From a clone of this repository, check the plugin:
-
-```bash
-claude plugin validate . --strict
-```
-
-Run the tests:
-
-```bash
-claude plugin test .
-```
-
-Try your copy in a session:
-
-```bash
-claude --plugin-dir .
-```
-
-The logic is in `hooks/register.tsx`, and the automatic colors and icons are in `hooks/identity.ts`. `hooks/make-colors.js` is copied from Claude Code's mod kit; leave it as it is and copy it again when Claude Code updates.
-
 ## Feedback and what's new
 
 Everything happens on GitHub:
 
 - **A bug or an idea:** open an [issue](https://github.com/johnpapa/peacock-claude/issues).
 - **What changed in each version:** see [Releases](https://github.com/johnpapa/peacock-claude/releases).
+- **Changing the code:** see [Contributing](CONTRIBUTING.md).
 
 ## Contributors
 
