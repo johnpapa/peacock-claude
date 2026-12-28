@@ -4844,3 +4844,244 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   expect(terminal.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◉'])
   expect(terminal.texts.filter(text => text === '╰─')).toHaveLength(3)
 })
+
+// A computer where no copy of Peacock for Claude has saved anything. `folder` is what listing the folder of saved files
+// gives: the files in it, or the error for one that can't be listed.
+const fresh = (on: TestOn, folder: string[] | string = 'ENOENT', env: Record<string, string> = {}) => {
+  on('env.get', (_, e) => ({ value: ({ HOME: '/home/ada', ...env } as Record<string, string>)[(e as { name: string }).name] }))
+  on('fs.list', () => {
+    if (typeof folder === 'string') {
+      return { deny: folder } as never
+    }
+
+    return { value: folder.map(name => ({ name, kind: 'file', size: 2, mtimeMs: 1, isLink: false })) } as never
+  })
+}
+const HINT = /Projects start in blue/
+const hinted = async ($: TestEngine, surface: 'desktop' | 'terminal' = 'desktop', props: Partial<(typeof BAND)['props']> | object = {}): Promise<boolean> => {
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, ...props }, surface } as never)
+  const isThere = (await ui.find({ type: 'Text', text: HINT })) !== undefined
+  await ui.unmount()
+
+  return isThere
+}
+
+test('a new install starts in blue with one line on how to pick a color, gone for good once one is picked', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  await $.session.start(start)
+
+  // Blue is drawn, and nothing is saved for the project: it is where every project starts, not a choice.
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await band.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
+  expect(await drawsIn(band, COLORS.blue)).toBe(true)
+  await band.unmount()
+  expect(painted.at(-1)).not.toBeNull()
+  expect(store.has('look:/work/notes-web')).toBe(false)
+  expect(await hinted($)).toBe(true)
+  expect(await hinted($, 'terminal')).toBe(true)
+  // Not over a survey or a collapsed band.
+  expect(await hinted($, 'desktop', { hasSurvey: true })).toBe(false)
+  expect(await hinted($, 'desktop', { isCollapsed: true })).toBe(false)
+
+  const status = (await $.command.run(typed('status'))).text
+  expect(status).toContain('Color: blue (#2f6fd0), the color every project starts with')
+  expect(status).not.toContain('has no color')
+  expect((await $.command.run(typed(''))).text).toMatch(/color #2f6fd0, the one every project starts with/)
+
+  await $.command.run(typed('orange'))
+  expect(await hinted($)).toBe(false)
+  expect((await $.command.run(typed('status'))).text).toContain('Color: orange (#e8620c)')
+
+  // The next project starts in blue too, with no line, and so does the next session.
+  movedFrom = '/work/api'
+  await $.session.start(start)
+  expect((await $.command.run(typed('status'))).text).toContain('the color every project starts with')
+  expect(await hinted($)).toBe(false)
+})
+
+test('choosing the blue it already has counts as a choice, and so does a favorite', async ($, on) => {
+  const store = engine(on)
+  fresh(on, [])
+  await $.session.start(start)
+  await $.command.run(typed('favorite save work'))
+  expect(store.get('favorites')).toEqual({ work: COLORS.blue })
+  expect(await hinted($)).toBe(true)
+  await $.command.run(typed('favorite work'))
+  expect(await hinted($)).toBe(false)
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
+  expect((await $.command.run(typed('status'))).text).not.toContain('every project starts with')
+})
+
+test('the X hides the line for good and keeps the blue', async ($, on) => {
+  engine(on)
+  fresh(on)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  await ui.press({ key: 'peacock-start-hide' })
+  await ui.unmount()
+  expect(await hinted($)).toBe(false)
+  await $.session.start(start)
+  expect(await hinted($)).toBe(false)
+  expect((await $.command.run(typed('status'))).text).toContain('Color: blue')
+})
+
+test('a line dismissed in another session goes here at the next check-in', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  await $.session.start(start)
+  painted.length = 0
+  store.set('start', false)
+  await tick()
+  // Drawn again, not only left out the next time something else draws the band.
+  expect(painted.length).toBeGreaterThan(0)
+  expect(await hinted($)).toBe(false)
+})
+
+test('nobody who already uses it turns blue: a saved choice, a file from any copy, or a folder that cannot be read', async ($, on) => {
+  const store = engine(on)
+  let folder: string[] | string = []
+  let env: Record<string, string | undefined> = { HOME: '/home/ada' }
+  on('env.get', (_, e) => ({ value: env[(e as { name: string }).name] }))
+  on('fs.list', () => {
+    if (typeof folder === 'string') {
+      return { deny: folder } as never
+    }
+
+    return { value: folder.map(name => ({ name, kind: 'file', size: 2, mtimeMs: 1, isLink: false })) } as never
+  })
+  const isPlain = async (): Promise<boolean> => {
+    painted.length = 0
+    await $.session.start(start)
+
+    return !store.has('start') && painted.at(-1) === null && !(await hinted($)) && /none set for this project/.test((await $.command.run(typed('status'))).text ?? '')
+  }
+
+  // Something saved, if only that other copies were looked at.
+  store.set('brought', true)
+  expect(await isPlain()).toBe(true)
+  // Nothing saved now, but this copy, or another, has a file: it ran here before.
+  for (const files of [['peacock_inline-1.json'], 'EACCES']) {
+    store.clear()
+    folder = files
+    disk = () => '{}'
+    expect(await isPlain()).toBe(true)
+  }
+  // No home folder to look in.
+  store.clear()
+  folder = []
+  env = {}
+  expect(await isPlain()).toBe(true)
+  // A cloud session has a computer of its own, new each time.
+  store.clear()
+  env = { HOME: '/home/ada', CLAUDE_CODE_REMOTE: 'true' }
+  expect(await isPlain()).toBe(true)
+  // And other plugins' files don't count.
+  store.clear()
+  folder = ['other_inline-1.json']
+  env = { HOME: '/home/ada' }
+  expect(await isPlain()).toBe(false)
+  expect(store.get('start')).toBe(true)
+})
+
+test('a cleared project on a new install has no color, and stays that way', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  await $.session.start(start)
+  asks.length = 0
+
+  try {
+    saysYes = false
+    expect((await $.command.run(typed('clear'))).text).toBe('Nothing was cleared.')
+    expect((await $.command.run(typed('status'))).text).toContain('Color: blue')
+  } finally {
+    saysYes = true
+  }
+  expect((await $.command.run(typed('clear'))).text).toContain('notes-web has no color now')
+  expect(asks).toEqual(Array(2).fill('Clear the blue notes-web started with? It will have no color until you set one.'))
+  expect(painted.at(-1)).toBeNull()
+  expect(await hinted($)).toBe(false)
+  expect((await $.command.run(typed('clear'))).text).toMatch(/nothing to clear/)
+
+  await $.session.start(start)
+  expect((await $.command.run(typed('status'))).text).toContain('none set for this project')
+  // An icon brings no color back, and a color set and cleared again leaves none.
+  await $.command.run(typed('icon ★'))
+  expect((await $.command.run(typed('status'))).text).toContain('none set for this project')
+  await $.command.run(typed('teal'))
+  expect((await $.command.run(typed('status'))).text).toContain('Color: teal')
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toContain('its color and icon?')
+  expect(store.get('look:/work/notes-web')).toEqual({ isCleared: true })
+  expect(painted.at(-1)).toBeNull()
+
+  // Automatic colors are for every project, a cleared one too.
+  await $.command.run(typed('auto on'))
+  expect(painted.at(-1)).not.toBeNull()
+})
+
+test('clearing a pet on a new install says the blue goes too', async ($, on) => {
+  engine(on)
+  fresh(on)
+  await $.session.start(start)
+  await $.command.run(typed('pet cat'))
+  await $.command.run(typed('clear'))
+  expect(asks.at(-1)).toContain('its pet? The blue it started with goes too.')
+  expect(painted.at(-1)).toBeNull()
+})
+
+test('auto, pause, hide all and clear all each win over the starting blue', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  await $.session.start(start)
+  expect((await $.command.run(typed('auto'))).text).toContain('a project is blue until you set its color')
+
+  await $.command.run(typed('pause'))
+  expect(painted.at(-1)).toBeNull()
+  expect(await hinted($)).toBe(false)
+  await $.command.run(typed('resume'))
+  expect(await hinted($)).toBe(true)
+
+  await $.command.run(typed('hide all'))
+  expect(painted.at(-1)).toBeNull()
+  expect(await hinted($)).toBe(false)
+  await $.command.run(typed('show accent band icon nudges'))
+  expect(await hinted($)).toBe(true)
+
+  await $.command.run(typed('auto on'))
+  expect(await hinted($)).toBe(false)
+  expect((await $.command.run(typed('status'))).text).not.toContain('every project starts with')
+  // Off again means only the projects they set, as its reply says.
+  await $.command.run(typed('auto off'))
+  expect(painted.at(-1)).toBeNull()
+
+  await $.command.run(typed('clear all'))
+  await $.command.run(typed('resume'))
+  await $.session.start(start)
+  expect(store.has('start')).toBe(false)
+  expect(painted.at(-1)).toBeNull()
+})
+
+test('a second copy keeps the starting blue, and one already in use does not take it', async ($, on) => {
+  const store = engine(on)
+  copies(on, { 'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ start: false, 'look:/work/api': { isCleared: true } }) } })
+  await $.session.start(start)
+  expect(store.get('start')).toBe(false)
+  expect((await $.command.run(typed('status'))).text).toContain('Color: blue')
+  expect(await hinted($)).toBe(false)
+
+  store.clear()
+  store.set('places', ['accent', 'band'])
+  await $.session.start(start)
+  expect(store.has('start')).toBe(false)
+  expect(store.get('look:/work/api')).toEqual({ isCleared: true })
+  expect(painted.at(-1)).toBeNull()
+})
+
+test('a damaged start mark means no starting blue', async ($, on) => {
+  const store = engine(on)
+  store.set('start', 'yes')
+  await $.session.start(start)
+  expect(painted.at(-1)).toBeNull()
+  expect(await hinted($)).toBe(false)
+})
