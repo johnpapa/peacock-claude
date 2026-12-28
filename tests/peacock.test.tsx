@@ -4954,7 +4954,7 @@ test('nobody who already uses it turns blue: a saved choice, a file from any cop
     painted.length = 0
     await $.session.start(start)
 
-    return !store.has('start') && painted.at(-1) === null && !(await hinted($)) && (await $.command.run(typed('status'))).text.includes('none set for this project')
+    return !store.has('start') && painted.at(-1) === null && !(await hinted($)) && /none set for this project/.test((await $.command.run(typed('status'))).text ?? '')
   }
 
   // Something saved, if only that other copies were looked at.
