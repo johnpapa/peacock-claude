@@ -26,7 +26,7 @@ You need Peacock for Claude [installed](../README.md#install) and two projects.
 
    In the desktop app, click the other session to open it on the right.
 
-4. **Show what each session is doing.** Press **Show details** on the board, or type:
+4. **Show what each session is doing.** Check **Details** on the board, or type:
 
    ```text
    /peacock show details

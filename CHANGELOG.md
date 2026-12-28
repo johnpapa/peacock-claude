@@ -7,6 +7,17 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Added
 
 - **A new install starts in blue:** every project has a color right away, so there is something to see before you type a command. One line above the message box says how to give a project its own. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one you clear. ([#179](https://github.com/johnpapa/peacock-claude/pull/179))
+- **Each session's model and estimated cost, on the board:** check **Model** or **Estimated cost** at the top of the board to show them on every row. Costs are Claude Code's estimates, not your bill. Both start off. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+
+### Changed
+
+- **Checkboxes on the board:** **Details**, **Model** and **Estimated cost** choose what each row shows. **Details** replaces the **Show details** button, and the commands for it still work. With details off, a row no longer says "Needs your input", because its group already does. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- Every row with a second line has the thin line from its icon, whether details are on or off. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- The board's tab in the side panel says "Peacock for Claude". ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+
+### Fixed
+
+- After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 
 ### Docs
 

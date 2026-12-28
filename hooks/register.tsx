@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, modelName, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -608,6 +608,9 @@ const ICON_ROOM = 2
 // The arrow beside a group's title: down while it is open, right while it is folded.
 const foldArrow = (isOpen: boolean): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+// The box of a choice at the top of the board, checked or not.
+const checkBox = (isOn: boolean): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><g fill="none" stroke="#8a8a86"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.25"/>${isOn ? '<path d="M3.8 7.2l2.2 2.2 4.2-4.6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</g></svg>`
 // What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
 const MARKS = ['◉', '◐', '◌']
 // The line from a row's icon down to what its session is doing, in pixels of the app: a text line is 20 tall, and the line
@@ -718,7 +721,7 @@ const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): P
   })
 
 // The choices that cover every project, next to each project's own under look:<folder>.
-const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details', 'start']
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details', 'model', 'cost', 'start']
 const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
 // Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
 const isSound = (key: string, value: unknown): boolean =>
@@ -1100,11 +1103,54 @@ async function isAsk($: EngineInterface): Promise<boolean> {
   return (await $.store.get('ask')) !== false
 }
 
-// Whether each session saves what it is doing for the board to show. Off unless the person turns it on. Saved under 'details':
-// nothing until they first choose, and the board asks only until then.
+// Whether each session saves what it is doing for the board to show. Off unless the person turns it on. Saved under 'details'.
 async function hasDetails($: EngineInterface): Promise<boolean> {
   return (await $.store.get('details')) === true
 }
+
+// The board's other two checkboxes, each saved under its own name: the model each session uses, and what it is estimated to
+// have cost. Off unless the person turns them on.
+type Figure = 'model' | 'cost'
+const hasFigure = async ($: EngineInterface, figure: Figure): Promise<boolean> => (await $.store.get(figure)) === true
+
+// What this session saves of the two. Claude Code does the pricing. What it can't tell is left out.
+async function figuresNow($: EngineInterface): Promise<Pick<Row, Figure>> {
+  const model = (await hasFigure($, 'model')) ? await $.session.model().catch(() => undefined) : undefined
+  const cost = (await hasFigure($, 'cost')) ? await $.session.usage().then(usage => usage.cost?.usd, () => undefined) : undefined
+
+  return readFigures({ model: typeof model === 'string' ? modelName(model) : undefined, cost }, true, true)
+}
+
+// The two as another session saved them, without one that is off or damaged.
+function readFigures(row: { model?: unknown; cost?: unknown }, isModel: boolean, isCost: boolean): Pick<Row, Figure> {
+  const model = isModel && typeof row.model === 'string' ? oneLine(row.model) : ''
+
+  return {
+    ...(model !== '' && { model }),
+    ...(isCost && typeof row.cost === 'number' && Number.isFinite(row.cost) && row.cost >= 0 && { cost: row.cost }),
+  }
+}
+
+// Turn one of them on or off, for every session. Off deletes what is saved at once.
+async function setFigure($: EngineInterface, figure: Figure, isOn: boolean): Promise<void> {
+  await $.store.set(figure, isOn)
+
+  if (!isOn) {
+    for (const key of await $.store.keys()) {
+      const row = key.startsWith('session:') ? await $.store.get(key) : undefined
+
+      if (isRow(row) && row[figure] !== undefined) {
+        const { [figure]: _dropped, ...kept } = row
+        await $.store.set(key, kept)
+      }
+    }
+  }
+  await follow($)
+  await $.ui.invalidate('ui.render')
+}
+
+// Every checkbox of the board, as one string: what a session compares to tell that another one changed a choice.
+const choices = async ($: EngineInterface): Promise<string> => JSON.stringify([await hasDetails($), await hasFigure($, 'model'), await hasFigure($, 'cost')])
 
 // Save this session's line again when what it is doing changed after its status did. Nothing to do while details are off.
 async function retell($: EngineInterface): Promise<void> {
@@ -1138,47 +1184,42 @@ async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
       }
     }
   }
-  await follow($, isOn)
+  await follow($)
   await watchAsks($)
   await $.ui.invalidate('ui.render')
 }
 
-// Whether the board's button was pressed in this session.
+// Whether details were turned on from the board in this session.
 let hasPressed = false
 
-async function pressDetails($: EngineInterface): Promise<void> {
-  hasPressed = true
-  await setDetails($, true)
+async function pressDetails($: EngineInterface, isOn: boolean): Promise<void> {
+  hasPressed = isOn
+  await setDetails($, isOn)
 }
 
-// Whether details were on when this session last saved its line.
-let wasDetailed: boolean | undefined
-// How often, and how many times at most, the board looks again for the lines of the other sessions once details are on.
+// The board's checkboxes as they were when this session last saved its line.
+let wasChosen: string | undefined
+// How often, and how many times at most, the board looks again for the lines of the other sessions once something is on.
 const CATCH_UP_MS = 1_000
 const CATCH_UP_TRIES = 20
 
-// Save this session's line for the new choice at once. With details on, look again each second until every session that
-// is working or waiting has its line, so the board doesn't wait for two check-ins, its own and theirs.
-async function follow($: EngineInterface, isOn: boolean, tries = CATCH_UP_TRIES): Promise<void> {
+// Save this session's line for the new choice at once. Then look again each second until every session has saved what is now
+// on, so the board doesn't wait for two check-ins, its own and theirs.
+async function follow($: EngineInterface, tries = CATCH_UP_TRIES): Promise<void> {
   await beat($)
+  const [isDetailed, isModel, isCost] = [await hasDetails($), await hasFigure($, 'model'), await hasFigure($, 'cost')]
+  const isMissing = (row: Row): boolean =>
+    (isDetailed && isAwaited(row)) || (row.canPrice === true && ((isModel && row.model === undefined) || (isCost && row.cost === undefined)))
 
-  if (isOn && tries > 0 && (await read($, rows)).some(isAwaited)) {
-    $.clock.after(CATCH_UP_MS, () => void again($, tries - 1).catch(() => undefined))
-  }
-}
-
-async function again($: EngineInterface, tries: number): Promise<void> {
-  if (await hasDetails($)) {
-    await follow($, true, tries)
+  if (tries > 0 && (await read($, rows)).some(isMissing)) {
+    $.clock.after(CATCH_UP_MS, () => void follow($, tries - 1).catch(() => undefined))
   }
 }
 
 // Follows a choice made in another session.
 async function peek($: EngineInterface): Promise<void> {
-  const isOn = await hasDetails($)
-
-  if (isOn !== wasDetailed) {
-    await follow($, isOn)
+  if ((await choices($)) !== wasChosen) {
+    await follow($)
   }
 }
 
@@ -1369,14 +1410,16 @@ async function beat($: EngineInterface): Promise<void> {
   }
   const now = await $.clock.now()
   const state = await read($, status)
+  // Noted first: a choice changed while this runs then looks new, and the line is saved again.
+  wasChosen = await choices($)
   const isDetailed = await hasDetails($)
-  wasDetailed = isDetailed
   // The agents matter only once Claude's own turn is over and the session is still busy.
   const told = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
   const doing = told
-  const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), id: sessionId, at: now }
+  const mine: Row = { ...current, ...state, canTell: true, canPrice: true, ...(doing === undefined ? {} : { doing }), ...(await figuresNow($)), id: sessionId, at: now }
   await $.store.set(`session:${sessionId}`, mine)
 
+  const [isModel, isCost] = [await hasFigure($, 'model'), await hasFigure($, 'cost')]
   const seen: Row[] = []
 
   for (const key of await $.store.keys()) {
@@ -1391,9 +1434,9 @@ async function beat($: EngineInterface): Promise<void> {
       continue
     }
     if (isWholeRow(row)) {
-      const { doing: saved, ...line } = row
+      const { doing: saved, model, cost, ...line } = row
       const theirs = isDetailed ? readDoing(saved) : undefined
-      seen.push(theirs === undefined ? line : { ...line, doing: theirs })
+      seen.push({ ...line, ...(theirs === undefined ? {} : { doing: theirs }), ...readFigures({ model, cost }, isModel, isCost) })
     }
   }
   // Only when a time on show would change, so the band isn't drawn again at every check-in for nothing.
@@ -1467,6 +1510,23 @@ async function apply($: EngineInterface): Promise<Look> {
 
 // Every beat: pick up a color, icon, place, favorite or on/off change made in another session, then check in.
 async function sync($: EngineInterface): Promise<void> {
+  // After /clear, or a resume in the same window, the session goes on under another id with what it kept in memory gone,
+  // and nothing starts it again. So it takes up the new id here, leaves its old line behind and draws afresh.
+  const id = await $.session.id()
+  const isSwapped = id !== sessionId
+
+  if (isSwapped || (await read($, look)) === null) {
+    if (isSwapped) {
+      const left = sessionId
+      sessionId = id
+      activity = new Activity()
+      await $.store.delete(`session:${left}`)
+    }
+    await apply($)
+    await $.ui.invalidate('ui.render')
+
+    return
+  }
   if ((await signature($, await resolveLook($))) !== drawn) {
     await apply($)
     await $.ui.invalidate('ui.render')
@@ -1580,9 +1640,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === 'board') {
     await beat($)
-    const opened = await $.ui.open({ id: BOARD, title: 'Peacock', focus: true })
+    const opened = await $.ui.open({ id: BOARD, title: 'Peacock for Claude', focus: true })
 
-    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
+    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock for Claude. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
   }
 
 
@@ -1724,6 +1784,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
         ? 'The board now shows details: what each working session is doing and what each waiting one asks. They are saved only on this computer, while a session is open. /peacock hide details turns them off.'
         : 'The board no longer shows details, and what was saved for them is deleted, in every session. /peacock show details turns them on again.',
     )
+  }
+
+  if ((verb === 'show' || verb === 'hide') && rest.length > 0 && rest.every(word => /^(models?|costs?)$/i.test(word))) {
+    return { text: 'Model and Estimated cost are checkboxes at the top of the board. Nothing changed: /peacock board opens it.' }
   }
 
   if (verb === 'show' || verb === 'hide') {
@@ -2018,7 +2082,7 @@ export const register: Register = on => {
     sessionId = await $.session.id()
     activity = new Activity()
     hasPressed = false
-    wasDetailed = undefined
+    wasChosen = undefined
     // One command with two names: /preen is the short one, so it shares the description and the hint.
     await $.command.register({
       name: 'peacock',
@@ -2114,6 +2178,15 @@ export const register: Register = on => {
   on('classic.PostToolBatch', (_$, e, next) => {
     if (e.agent_id === undefined) {
       activity.settled()
+    }
+
+    return next(e)
+  })
+
+  // Claude Code tells when the session's cost has grown, so the board has the new amount at its next check-in.
+  on('session.measure', ($, e, next) => {
+    if (e.changed.includes('cost')) {
+      void hasFigure($, 'cost').then(isOn => (isOn ? beat($) : undefined)).catch(() => undefined)
     }
 
     return next(e)
@@ -2566,7 +2639,9 @@ export const register: Register = on => {
       if (e.surface === 'terminal') {
         return (
           <Box flexDirection="column" flexShrink={0} width={ICON_ROOM}>
-            {rowsAbove > 0 && <Text dimColor>│</Text>}
+            {Array.from({ length: rowsAbove }, () => (
+              <Text dimColor>│</Text>
+            ))}
             <Text dimColor>╰─</Text>
           </Box>
         )
@@ -2583,8 +2658,8 @@ export const register: Register = on => {
     const checkedIn = await read($, rows)
     const list = inOrder([...checkedIn, ...(await readOthers($, labels, checkedIn))], now)
     const isDetailed = await hasDetails($)
-    // Asked once. After that, /peacock show details and /peacock hide details change it, and the board stays clear of it.
-    const isAsking = list.length > 0 && (await $.store.get('details')) === undefined
+    const isModel = await hasFigure($, 'model')
+    const isCost = await hasFigure($, 'cost')
     const paused = await isOff($)
     // Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
     const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
@@ -2624,6 +2699,9 @@ export const register: Register = on => {
     // An emoji takes no color, so a dot in the color is at its left. One such row makes room for the dot on every row.
     const needsDot = (row: Row): boolean => icons && !row.isPlain && !takesColor(row.glyph)
     const room = list.some(needsDot) ? ICON_ROOM + 2 : ICON_ROOM
+    // How many letters fit beside the icon, before the arrow. Where the app doesn't say how wide the board is, all do.
+    const columns = e.props.bodyColumns
+    const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - room - 2 - (canOpenRows ? ARROW_ROOM + 2 : 0) : Infinity
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
@@ -2631,8 +2709,8 @@ export const register: Register = on => {
       const title = titleOf(row)
       // With icons hidden, the name takes the color. Otherwise it is quiet below a title.
       const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
-      // The part for other apps has no groups, so its rows say where to find each session and, unless it waits, its status.
-      const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' ? [] : [statusText(row)])].join(' · ') : undefined
+      // The part for other apps has no groups, so its rows say where to find each session and its status, unless details say it.
+      const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' && isDetailed ? [] : [statusText(row)])].join(' · ') : undefined
       const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
         after !== undefined ? (
@@ -2653,19 +2731,27 @@ export const register: Register = on => {
             {row.name}
           </Text>
         )
-      // The group's name says working or idle. What a waiting session needs is said at full strength, and the rest is quiet.
+      // The group's name says working, idle or needs you. With details on, what a waiting session needs is said at full
+      // strength, and the rest is quiet.
       const isWaiting = row.status === 'waiting'
-      const said = rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isDetailed && isAwaited(row) ? 'Checking…' : undefined)
+      const said = !isDetailed || rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const under = [place, started].filter(part => part !== undefined).join(' · ')
       const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
-      const hasSecond = title !== undefined || under !== ''
+      // The model follows the words of the second line, and the cost ends it, below the time. In a narrow board the model goes
+      // first. Then the cost takes a line of its own, before the name is cut to nothing.
+      const cost = isCost ? dollars(row.cost) : undefined
+      const costRoom = cost === undefined ? 0 : cost.length + 2
+      const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
+      const model = isModel && row.model !== undefined && words.length + (words === '' ? 0 : 3) + row.model.length + costRoom <= width ? row.model : undefined
+      const isCostBelow = cost !== undefined && words !== '' && Math.min(words.length, NAME_KEEPS + (title === undefined || after === undefined ? 0 : after.length + 1)) + costRoom > width
+      const hasSecond = words !== '' || model !== undefined || cost !== undefined
       // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
       // Only a failure, which can be long, gets a line of its own.
       const pressed = lastOpened?.id === row.id ? lastOpened : undefined
       const isFailed = pressed?.state === 'failed'
       const answer = pressed !== undefined && !isFailed && <Text wrap="truncate-end">{pressed.text}</Text>
-      const second =
+      const told =
         answer && hasSecond ? (
           answer
         ) : title !== undefined ? (
@@ -2675,6 +2761,45 @@ export const register: Register = on => {
             {under}
           </Text>
         ) : undefined
+      const withModel =
+        model === undefined || answer ? (
+          told
+        ) : told === undefined ? (
+          <Text dimColor wrap="truncate-end">
+            {model}
+          </Text>
+        ) : (
+          <Box flexShrink={1} minWidth={0}>
+            <Box flexShrink={1} minWidth={0}>
+              {told}
+            </Box>
+            <Box flexShrink={NAME_FIRST} minWidth={0}>
+              <Text dimColor wrap="truncate-end">{`\u00a0· ${model}`}</Text>
+            </Box>
+          </Box>
+        )
+      const amount = cost !== undefined && (
+        <Text dimColor tabular>
+          {cost}
+        </Text>
+      )
+      const second =
+        !amount || isCostBelow || answer ? (
+          withModel
+        ) : withModel === undefined ? (
+          // Nothing else is on this line, so the cost starts it, where the thin line points.
+          amount
+        ) : (
+          <Box gap="sm">
+            <Box flexGrow={1} flexShrink={1} minWidth={0}>
+              {withModel}
+            </Box>
+            <Box gap="sm" flexShrink={0}>
+              {amount}
+              {canOpenRows && <Box flexShrink={0} width={ARROW_ROOM} />}
+            </Box>
+          </Box>
+        )
 
       const body = (
         <Box key={`board-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
@@ -2688,8 +2813,8 @@ export const register: Register = on => {
                 {!icons ? <Text dimColor={!isWaiting}>{MARKS[rank(row)]}</Text> : isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
               </Box>
             </Box>
-            {/* A thin line down from there to what the session is doing. */}
-            {said !== undefined && <Hook rowsAbove={hasSecond ? 1 : 0} />}
+            {/* A thin line down from there to what the session is doing, or else to the line below its title. */}
+            {(said !== undefined || hasSecond) && <Hook rowsAbove={said === undefined ? 0 : (hasSecond ? 1 : 0) + (isCostBelow ? 1 : 0)} />}
           </Box>
           {/* No wider than the row, so a long title is cut inside it and not past it. */}
           <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
@@ -2723,6 +2848,7 @@ export const register: Register = on => {
             </Box>
             {/* The project, below a title. Two sessions of one project with no title have the time each started. */}
             {second}
+            {isCostBelow && amount}
             {/* What it is doing or asking. A question is shown whole, and its answers are left for the session itself. Anything
                 else stops at two lines. */}
             {said !== undefined && <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>{said}</Text>}
@@ -2743,9 +2869,13 @@ export const register: Register = on => {
     // session runs an older version with nothing to show, that a press of the button worked when no row can show it, and
     // which sessions the board lists.
     const behind = isDetailed ? [...new Set((isElsewhereOpen ? list : near).filter(row => rank(row) < 2 && row.doing === undefined && !row.canTell).map(row => row.name))] : []
+    // The same for the model and the cost, which an idle session has too.
+    const priceless = isModel || isCost ? [...new Set((isElsewhereOpen ? list : near).filter(row => !row.canPrice).map(row => row.name))] : []
     const notes = [
+      ...(isCost ? ['Costs are estimates, not your bill.'] : []),
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...(behind.length > 0 ? [`To see details for ${nameList(behind)}, type /reload-plugins there.`] : []),
+      ...(behind.length > 0 && priceless.length === 0 ? [`To see details for ${nameList(behind)}, type /reload-plugins there.`] : []),
+      ...(priceless.length > 0 ? [`To see more for ${nameList(priceless)}, type /reload-plugins there.`] : []),
       ...(isDetailed && hasPressed && near.every(row => rank(row) === 2) ? ['Details are on. They show when a session is working or needs you.'] : []),
       // Which sessions these are. Without Claude Code's own list, only the ones that check in can be known.
       labels.size === 0 ? 'Only sessions that run Peacock for Claude are listed.' : `Every session open on this ${isCloud ? 'cloud computer.' : 'computer. None from the cloud.'}`,
@@ -2784,6 +2914,31 @@ export const register: Register = on => {
         </Box>
       )
     }
+    // What the board shows, each with a box to check. Claude Code gives a mod no checkbox of its own, so this is a button. The
+    // box is gray, which shows on light and dark, and the label says on or off for a screen reader.
+    const Check = ({ id, text, isOn, onPress }: { id: string; text: string; isOn: boolean; onPress: (isOn: boolean) => Promise<void> }) => {
+      const press = async () => void (await onPress(!isOn))
+      const label = `${text}, ${isOn ? 'on' : 'off'}`
+
+      if (!isCard || e.surface !== 'desktop') {
+        return (
+          <Button key={id} plain label={label} onPress={press}>
+            <Text dimColor={!isOn}>{`[${isOn ? 'x' : ' '}] ${text}`}</Text>
+          </Button>
+        )
+      }
+      const { Svg } = $.ui.resolve(e)
+
+      return (
+        <Button key={id} plain label={label} onPress={press}>
+          <Box gap="xs" alignItems="center" paddingX={EDGE} paddingY="xs">
+            <Svg source={checkBox(isOn)} width={14} height={14} alt="" />
+            <Text dimColor={!isOn}>{text}</Text>
+          </Box>
+        </Button>
+      )
+    }
+    const isFramed = isCard && e.surface === 'desktop'
     // More space between the groups than between the rows, so it's clear where each starts and ends. A folded group still says
     // how many it holds.
     const group = (title: string, members: Row[], shown = members) => {
@@ -2822,15 +2977,23 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap={groupGap}>
-        <Box flexDirection="column" gap={0} paddingX={EDGE}>
-          {/* The button is at the top, so a long board can't hide it, with what it adds right below it. */}
-          <Box columnGap="sm" flexWrap="wrap" justifyContent="space-between" alignItems="center">
+        <Box flexDirection="column" gap={0}>
+          <Box paddingX={EDGE}>
             <Text bold>Sessions</Text>
-            {isAsking && <Button key="board-details" label="Show details" onPress={() => pressDetails($)} />}
           </Box>
-          {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
+          {/* At the top, so a long board can't hide them. In the app each has its own room, for the box drawn around it under
+              the pointer. */}
+          <Box flexWrap="wrap" columnGap={isFramed ? 0 : 'sm'} rowGap={0} paddingX={isFramed ? 0 : EDGE}>
+            <Check id="board-details" text="Details" isOn={isDetailed} onPress={isOn => pressDetails($, isOn)} />
+            <Check id="board-model" text="Model" isOn={isModel} onPress={isOn => setFigure($, 'model', isOn)} />
+            <Check id="board-cost" text="Estimated cost" isOn={isCost} onPress={isOn => setFigure($, 'cost', isOn)} />
+          </Box>
           {/* The rows of other apps don't open. While they show, the arrow tells which ones do. */}
-          {canOpenRows && <Text dimColor>{isElsewhereOpen && elsewhere.length > 0 ? 'Click a session with an → to open it on the right' : 'Click a session to open it on the right'}</Text>}
+          {canOpenRows && (
+            <Box paddingX={EDGE}>
+              <Text dimColor>{isElsewhereOpen && elsewhere.length > 0 ? 'Click a session with an → to open it on the right' : 'Click a session to open it on the right'}</Text>
+            </Box>
+          )}
         </Box>
         {list.length === 0 && (
           <Box paddingX={EDGE}>

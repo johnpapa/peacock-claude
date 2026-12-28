@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, contrast, elapsedText, inReply, isPlace, isVersionFrom, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
+import { autoLook, COLORS, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
@@ -85,6 +85,9 @@ let manifest: string | undefined
 // Any other file the mod can read, by its path.
 let disk: (path: string) => string | undefined = () => undefined
 
+// This session's id. /clear gives it another.
+let ownId = 's-1'
+
 // The temporary folder the desktop app starts a session in, until it moves the session to the project.
 let movedFrom: string | undefined
 
@@ -111,7 +114,8 @@ const engine = (on: TestOn) => {
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
-  on('session.id', () => ({ value: 's-1' }))
+  ownId = 's-1'
+  on('session.id', () => ({ value: ownId }))
   movedFrom = undefined
   on('session.repo', () => ({ value: movedFrom === undefined ? { root: '/work/notes-web', remote: null, internal: false, name: null } : null }) as never)
   on('session.cwd', () => ({ value: movedFrom ?? '/work/notes-web/src' }))
@@ -231,7 +235,9 @@ test('/peacock color saves the choice for the project and the board lists sessio
   await $.command.run(typed('board'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /^payments-api$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^Needs your input$/ })).toBeDefined()
+  // Its group says that it waits. What for is part of the details, which are off.
+  expect(await ui.find({ type: 'Text', text: /^Needs you · 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Needs your input$/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^old$/ })).toBeUndefined()
   expect(store.has('session:s-3')).toBe(false)
@@ -500,11 +506,11 @@ test('when a session file is missing, damaged or changed, the board loses only t
     expect(found).toContain('notes-web')
     expect(found).toContain('\u00a0(this session)')
     expect(found).toContain('payments-api')
-    expect(found).toContain('Needs your input')
+    expect(found).toContain('Needs you · 1')
 
     return found
   }
-  const top = ['Sessions', 'Shows what each session is doing or asking. Saved in a file on this computer while the session is open.', 'Needs you · 1', '○', 'payments-api', 'Needs your input', 'Idle · 1 ⌄', '★']
+  const top = ['Sessions', '[ ] Details', '[ ] Model', '[ ] Estimated cost', 'Needs you · 1', '○', 'payments-api', 'Idle · 1 ⌄', '★']
   const name = ['notes-web', '\u00a0(this session)']
   const note = 'Every session open on this computer. None from the cloud.'
   const bare = [...top, ...name, 'now', note]
@@ -544,6 +550,7 @@ const PLACE = /(Terminal|VS Code|Background|Desktop app|Another app)/
 
 test('the board lists the open sessions that don\'t run Peacock for Claude too, under what each needs', async ($, on) => {
   const store = engine(on)
+  store.set('details', true)
   store.set('look:/work/shop', { color: '#c9661a', glyph: '★' })
   store.set('session:s-2', { id: 's-2', name: 'docs-site', root: '/work/docs-site', color: '#7b4fc9', glyph: '▲', status: 'idle', at: 999_000 })
   const session = (sessionId: string, more: object) => JSON.stringify({ sessionId, startedAt: 1_000, cwd: '/work/plain', kind: 'interactive', entrypoint: 'cli', status: 'idle', statusUpdatedAt: 880_000, ...more })
@@ -617,7 +624,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(closed).toContain('In other apps · 1 · 1 needs you ›')
   // Open, the row says what it needs and, after the project's name, where to find it.
   const opened = await texts('board-elsewhere')
-  expect(opened.slice(opened.indexOf('★'), -1)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', 'Needs your permission'])
+  expect(opened.slice(opened.indexOf('★'), opened.indexOf('★') + 6)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', 'Needs your permission'])
   expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
   expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
   expect(await placed({ kind: 'bg' })).toBe('Background')
@@ -1863,6 +1870,7 @@ test('the times keep counting at the 15-second check while nothing else changes'
 
 test('the board puts the longest wait first, then working, then idle, each with its time', async ($, on) => {
   const store = engine(on)
+  store.set('details', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   clock = 100_000_000
   const ago = (minutes: number) => clock - minutes * 60_000
@@ -1893,6 +1901,7 @@ test('the board puts the longest wait first, then working, then idle, each with 
 
 test('a damaged start time or a status from a newer version keeps the longest wait at the top', async ($, on) => {
   const store = engine(on)
+  store.set('details', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   clock = 100_000_000
   const other = (id: string, name: string, more: object) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', at: clock, ...more })
@@ -1961,7 +1970,9 @@ test('in a narrow window the band stays one line inside its border: the color co
 })
 
 test('in a narrow board, a long title is cut before its time, and a thin line goes from the icon to what the session needs', async ($, on) => {
-  engine(on).set('auto', true)
+  const store = engine(on)
+  store.set('auto', true)
+  store.set('details', true)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
   await $.command.run(typed('board'))
@@ -1980,7 +1991,7 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   const hooks = await board.findAll({ type: 'Svg' })
   expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 11, '']])
   // Space between the rows shows where each starts and ends.
-  expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Needs your permission') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
+  expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Waiting for your answer') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
   await board.unmount()
 
   // A terminal draws no picture, so there the line is in characters. An idle session has nothing under it, and no line.
@@ -2036,7 +2047,7 @@ test('where Claude Code can draw a card, a group title has room around it and an
   const title = (await board.findAll({ type: 'Button' })).find(node => node.key === 'board-group-Idle')
   expect(JSON.stringify(title)).toContain('"paddingX":1,"paddingY":"xs"')
   expect((await board.findAll({ type: 'Box' })).some(node => String(node.key).startsWith('board-s-') && node.props.paddingX === 1)).toBe(true)
-  const arrow = async () => (await board.findAll({ type: 'Svg' })).map(node => [node.props.width, node.props.alt, node.props.source])
+  const arrow = async () => (await board.findAll({ type: 'Svg' })).filter(node => node.props.width === 12).map(node => [node.props.width, node.props.alt, node.props.source])
   const open = await arrow()
   expect(open).toHaveLength(1)
   await board.press({ key: 'board-group-Idle' })
@@ -2103,7 +2114,7 @@ test('a group folds and opens again, never the one that needs you, and a long Id
   expect(await names()).toEqual(['asks', 'Working · 1 ›', 'Idle · 8 ›'])
   // Where a surface draws only a button's label, it says the same.
   const { board } = await readBoard($)
-  expect((await board.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Show details', 'Working · 1, folded', 'Idle · 8, folded'])
+  expect((await board.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Details, off', 'Model, off', 'Estimated cost, off', 'Working · 1, folded', 'Idle · 8, folded'])
   await board.unmount()
   await press('board-group-Idle')
   await press('board-group-Working')
@@ -2125,8 +2136,8 @@ test('the board is grouped by what each session needs, with a color or without, 
     const { board, texts } = await readBoard($, surface)
     // A session that waits is first, also with no color. A group with nobody in it isn't there.
     expect(texts.filter(text => /^((Needs you|Working|Idle) .*|scratch|payments-api|notes-web)$/.test(text))).toEqual(['Needs you · 1', 'scratch', 'Idle · 2 ⌄', 'notes-web', 'payments-api'])
-    // The title and what the button adds, then the sessions.
-    expect([texts[0], texts[2]]).toEqual(['Sessions', 'Needs you · 1'])
+    // The title and what can be checked, then the sessions.
+    expect([texts[0], texts[4]]).toEqual(['Sessions', 'Needs you · 1'])
     expect(texts.join()).not.toMatch(/is paused/)
     await board.unmount()
   }
@@ -3557,21 +3568,21 @@ test('the board opened first in a session that moved lists it under its project'
   expect(store.get('session:s-1')).not.toHaveProperty('isPlain')
 })
 
-// The board as text, one entry for each piece of it, and whether its button is above the rows.
+// The board as text, one entry for each piece of it, its buttons, and its checkboxes, which are above the rows.
 const readBoard = async ($: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0], surface: 'desktop' | 'terminal' = 'desktop') => {
   const board = await $.ui.mount({ ...PANE, surface })
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   // The titles of groups fold them, so they are buttons too, with no look of one.
-  const pressed = (await board.findAll({ type: 'Button' })).filter(node => !/^(board-group-|board-more)/.test(String(node.key)))
+  const pressed = (await board.findAll({ type: 'Button' })).filter(node => !/^board-(group-|more|details|model|cost)/.test(String(node.key)))
   const buttons = pressed.map(node => node.props.label)
-  // The button, while there is one, is above every row.
+  const checks = (await board.findAll({ type: 'Button' })).filter(node => /^board-(details|model|cost)$/.test(String(node.key))).map(node => node.props.label)
   const order = (await board.findAll({})).filter(node => node.key === 'board-details' || /^(Needs you|Working|Idle) ·/.test(node.text)).map(node => node.key === 'board-details')
   expect(order.lastIndexOf(true)).toBeLessThanOrEqual(0)
 
-  return { board, texts, buttons }
+  return { board, texts, buttons, checks }
 }
 
-test('the board asks once whether to show details, and /peacock hide details stops them and deletes what was saved', async ($, on) => {
+test('a checkbox on the board shows details, and unchecking it or /peacock hide details deletes what was saved', async ($, on) => {
   const store = engine(on)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -3579,11 +3590,10 @@ test('the board asks once whether to show details, and /peacock hide details sto
   await $.session.state({ status: 'busy' })
   const saved = () => (store.get('session:s-1') as { doing?: { text: string } }).doing?.text
 
-  // Off to begin with: nothing is saved, and the board says what would be. The button is above the rows, so a long board can't hide it.
+  // Off to begin with, and nothing is saved.
   expect(saved()).toBeUndefined()
-  let { board, texts, buttons } = await readBoard($)
-  expect(buttons).toEqual(['Show details'])
-  expect(texts[1]).toBe('Shows what each session is doing or asking. Saved in a file on this computer while the session is open.')
+  let { board, texts, checks } = await readBoard($)
+  expect(checks).toEqual(['Details, off', 'Model, off', 'Estimated cost, off'])
   // The desktop app spaces out the lines of a column that holds a button, unless its gap is set.
   const columns = (await board.findAll({ type: 'Box' })).filter(node => node.props.flexDirection === 'column' && node.props.gap === undefined)
   expect(JSON.stringify(columns)).not.toContain('board-details')
@@ -3595,11 +3605,18 @@ test('the board asks once whether to show details, and /peacock hide details sto
   expect(saved()).toBe('Thinking')
   expect(logs).toEqual([])
 
-  ;({ board, texts, buttons } = await readBoard($))
+  ;({ board, texts, checks } = await readBoard($))
   expect(texts).toContain('Thinking')
-  // Asked and answered: the button and what it explained are gone.
-  expect(buttons).toEqual([])
-  expect(texts.join()).not.toMatch(/Saved in a file/)
+  expect(texts).toContain('[x] Details')
+  expect(checks[0]).toBe('Details, on')
+  // Pressed again, it is off, and what was saved is gone.
+  await board.press({ key: 'board-details' })
+  await board.unmount()
+  expect(store.get('details')).toBe(false)
+  expect(saved()).toBeUndefined()
+  ;({ board, texts, checks } = await readBoard($))
+  expect(texts).not.toContain('Thinking')
+  await board.press({ key: 'board-details' })
   await board.unmount()
 
   // The command turns it off, for a paused Peacock for Claude too. Another session's saved line goes as well, at once.
@@ -3611,10 +3628,9 @@ test('the board asks once whether to show details, and /peacock hide details sto
   await $.command.run(typed('resume'))
   expect(store.get('details')).toBe(false)
   expect(JSON.stringify([...store.entries()])).not.toMatch(/doing|secret-plan|Thinking/)
-  // The board doesn't ask again.
-  ;({ board, texts, buttons } = await readBoard($))
-  expect(buttons).toEqual([])
-  expect(texts.join()).not.toMatch(/Thinking|Saved in a file/)
+  ;({ board, texts, checks } = await readBoard($))
+  expect(checks[0]).toBe('Details, off')
+  expect(texts).not.toContain('Thinking')
   await board.unmount()
 
   // The singular works too, and capitals. The places are left as they were.
@@ -3632,10 +3648,11 @@ test('the board asks once whether to show details, and /peacock hide details sto
   expect(store.get('details')).toBe(true)
   store.set('places', places)
   expect((await $.command.run(typed('hide detials'))).text).toMatch(/Did you mean \/peacock hide details\?/)
-  // Clearing everything is starting over, so the board asks again.
+  // Clearing everything is starting over.
+  store.set('cost', true)
   await $.command.run(typed('clear all'))
-  ;({ board, buttons } = await readBoard($))
-  expect(buttons).toEqual(['Show details'])
+  ;({ board, checks } = await readBoard($))
+  expect(checks).toEqual(['Details, off', 'Model, off', 'Estimated cost, off'])
   await board.unmount()
 })
 
@@ -4346,7 +4363,7 @@ test('a board row cannot be pressed when its session cannot be opened', async ($
   app.version = '2.1.357'
   const older = await draw()
   expect(older.buttons).toEqual([])
-  expect(older.texts.map(text => text.replace(' ⌄', ''))).toEqual(texts)
+  expect(older.texts.map(text => text.replace(' ⌄', '').replace(/^\[ \] /, ''))).toEqual(texts)
 })
 
 test('a row with only its project\'s name opens too, and says so in that line', async ($, on) => {
@@ -4358,7 +4375,7 @@ test('a row with only its project\'s name opens too, and says so in that line', 
   const { files, app, draw, press } = opened
   delete files['2.json']?.name
   const before = await draw()
-  expect(before.texts).toContain('Needs your input')
+  expect(before.texts).toContain('Needs you · 1')
   expect(before.texts).toContain('payments-api')
   await press()
   const { texts } = await draw()
@@ -5084,4 +5101,267 @@ test('a damaged start mark means no starting blue', async ($, on) => {
   await $.session.start(start)
   expect(painted.at(-1)).toBeNull()
   expect(await hinted($)).toBe(false)
+})
+
+test('a model is named as people say it, and an amount is in dollars', () => {
+  for (const [id, name] of [
+    ['claude-opus-5-6', 'Opus 5.6'],
+    ['claude-fable-5-2[1m]', 'Fable 5.2'],
+    ['claude-haiku-4-5-20251001', 'Haiku 4.5'],
+    ['claude-opus-4-20250514', 'Opus 4'],
+    ['us.anthropic.claude-sonnet-5-6-v1:0', 'Sonnet 5.6'],
+    ['claude-sonnet-4-5@20250929', 'Sonnet 4.5'],
+    ['claude-3-5-sonnet-20241022', 'Sonnet 3.5'],
+    ['Opus 5.6', 'Opus 5.6'],
+    ['my-gateway/other-model', 'my-gateway/other-model'],
+    ['', ''],
+  ] as const) {
+    expect(modelName(id)).toBe(name)
+  }
+  expect([2.1, 0.001, 0.005, 999.999, 1_234.5, 1_234_567].map(dollars)).toEqual(['$2.10', '<$0.01', '$0.01', '$1,000.00', '$1,234.50', '$1,234,567.00'])
+  expect([undefined, 0, -3, Number.NaN, Infinity].map(dollars)).toEqual([undefined, undefined, undefined, undefined, undefined])
+})
+
+// A board with its own session and a few more, each with a title, a model and a cost.
+const figured = async ($: TestEngine, on: TestOn) => {
+  const store = engine(on)
+  const own = { model: 'claude-opus-5-6', usd: 12.4 as number | undefined, isBroken: false }
+  on('session.model', () => {
+    if (own.isBroken) {
+      throw new Error('no model')
+    }
+
+    return { value: own.model } as never
+  })
+  on('session.usage', () => {
+    if (own.isBroken) {
+      throw new Error('no usage')
+    }
+
+    return { value: { startedAt: 0, context: {}, rateLimits: [], ...(own.usd !== undefined && { cost: { usd: own.usd } }) } } as never
+  })
+  on('session.measure', (_, e) => ({ changed: (e as { changed: string[] }).changed }) as never)
+  const files: Record<string, string> = {}
+  const add = (id: string, name: string, title: string | undefined, more: object) => {
+    files[`${id.slice(2)}.json`] = JSON.stringify({ sessionId: id, startedAt: 1_000, cwd: `/work/${name}`, kind: 'interactive', entrypoint: 'cli', status: 'idle', statusUpdatedAt: 880_000, ...(title !== undefined && { name: title, nameSource: 'user' }) })
+    if (id !== 's-1') {
+      store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', status: 'idle', since: 880_000, at: clock, canTell: true, canPrice: true, ...more })
+    }
+  }
+  add('s-1', 'notes-web', 'Sort notes', {})
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  disk = path => files[path.slice('/home/ada/.claude/sessions/'.length)]
+  const draw = async (bodyColumns = 60, surface: 'desktop' | 'terminal' = 'desktop', press?: string) => {
+    const pane = { ...PANE, surface, props: { ...PANE.props, bodyColumns } }
+    const board = await $.ui.mount(pane)
+    if (press !== undefined) {
+      await board.press({ key: press })
+    }
+    const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    const hooks = (await board.findAll({ type: 'Svg' })).filter(node => node.props.width === 18).map(node => node.props.height)
+    await board.unmount()
+    // The words of one row, from its title on.
+    const row = (title: string, count: number) => texts.slice(texts.indexOf(title), texts.indexOf(title) + count)
+
+    return { texts, hooks, row }
+  }
+  const saved = (id = 's-1') => store.get(`session:${id}`) as { model?: unknown; cost?: unknown; doing?: unknown }
+  const start = () => $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  return { store, own, add, draw, saved, start }
+}
+const DISCLAIMER = 'Costs are estimates, not your bill.'
+
+test('the model and the estimated cost each show and are saved only while checked', async ($, on) => {
+  const { add, draw, saved, start, store } = await figured($, on)
+  add('s-2', 'shop', 'Add refunds', { model: 'Sonnet 5.6', cost: 2.1 })
+  await start()
+  // Off to begin with. What another session saved, as before a choice reached it, doesn't show.
+  expect(saved()).not.toHaveProperty('model')
+  expect(saved()).not.toHaveProperty('cost')
+  expect((await draw()).texts.join()).not.toMatch(/Opus|Sonnet|\$|estimates/)
+
+  // The model by itself, with nothing about cost.
+  let { texts, row } = await draw(60, 'desktop', 'board-model')
+  ;({ texts, row } = await draw())
+  expect(saved()).toMatchObject({ model: 'Opus 5.6' })
+  expect(saved()).not.toHaveProperty('cost')
+  expect(row('Add refunds', 4)).toEqual(['Add refunds', '2m', 'shop', '\u00a0· Sonnet 5.6'])
+  expect(texts.join()).not.toMatch(/\$|estimates/)
+
+  // Both. The cost is below the time, and the board says what it is.
+  await draw(60, 'desktop', 'board-cost')
+  for (const surface of ['desktop', 'terminal'] as const) {
+    ;({ texts, row } = await draw(60, surface))
+    expect(row('Add refunds', 5)).toEqual(['Add refunds', '2m', 'shop', '\u00a0· Sonnet 5.6', '$2.10'])
+    expect(row('notes-web', 4)).toEqual(['notes-web', '\u00a0(this session)', '\u00a0· Opus 5.6', '$12.40'])
+    expect(texts.filter(text => text === DISCLAIMER)).toHaveLength(1)
+    // Only the number: no verdict on it.
+    expect(texts.join()).not.toMatch(/expensive|cheap|limit/i)
+  }
+
+  // Off again: gone from the board and from what every session saved.
+  await draw(60, 'desktop', 'board-model')
+  await draw(60, 'desktop', 'board-cost')
+  expect((await draw()).texts.join()).not.toMatch(/Opus|Sonnet|\$|estimates/)
+  for (const id of ['s-1', 's-2']) {
+    expect(saved(id)).not.toHaveProperty('model')
+    expect(saved(id)).not.toHaveProperty('cost')
+  }
+  expect([store.get('model'), store.get('cost')]).toEqual([false, false])
+})
+
+test('a cost that grows is saved at once, and /clear or another model shows at the next check-in', async ($, on) => {
+  const { own, saved, start, store } = await figured($, on)
+  store.set('cost', true)
+  store.set('model', true)
+  await start()
+  expect(saved()).toMatchObject({ model: 'Opus 5.6', cost: 12.4 })
+  const measure = async (changed: string[]) => {
+    await ($.session as unknown as { measure: (e: unknown) => Promise<unknown> }).measure({ context: {}, rateLimits: [], changed })
+    // What the event started isn't waited for.
+    await new Promise<void>(resolve => (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout(resolve, 20))
+  }
+  own.usd = 13
+  // Something else moved, so nothing is written.
+  await measure(['context'])
+  expect(saved().cost).toBe(12.4)
+  await measure(['context', 'cost'])
+  expect(saved().cost).toBe(13)
+
+  // /clear starts it over, and /model picks another.
+  own.usd = 0
+  own.model = 'claude-sonnet-5-6'
+  await tick()
+  expect(saved()).toMatchObject({ model: 'Sonnet 5.6', cost: 0 })
+
+  // With the box unchecked, growing saves nothing.
+  store.set('cost', false)
+  own.usd = 20
+  await measure(['cost'])
+  await tick()
+  expect(saved()).not.toHaveProperty('cost')
+})
+
+test('a missing, damaged or odd model or cost never breaks the board', async ($, on) => {
+  const { own, add, draw, start, store } = await figured($, on)
+  store.set('cost', true)
+  store.set('model', true)
+  own.isBroken = true
+  add('s-2', 'zero', 'Title Zero', { status: 'busy', model: 'Opus 5.6', cost: 0 })
+  add('s-3', 'odd', 'Title Odd', { status: 'busy', model: { a: 1 }, cost: '12' })
+  add('s-4', 'minus', 'Title Minus', { status: 'busy', model: ' \n ', cost: -4 })
+  add('s-5', 'long', 'Title Long', { status: 'busy', model: `x\u001b[31m${'y'.repeat(5_000)}`, cost: 1_234_567 })
+  add('s-6', 'older', 'Title Older', { status: 'busy', canPrice: undefined })
+  add('s-8', 'priced', undefined, { status: 'busy', cost: 3 })
+  add('s-7', 'bare', undefined, { status: 'busy', model: 'Haiku 5.5', cost: 0.001 })
+  await start()
+  const { texts, row } = await draw(200)
+  expect(row('Title Zero', 4)).toEqual(['Title Zero', '2m', 'zero', '\u00a0· Opus 5.6'])
+  expect(texts.slice(texts.indexOf('odd') + 1)[0]).toBe('▲')
+  expect(texts.slice(texts.indexOf('minus') + 1)[0]).toBe('▲')
+  expect(texts).toContain('$1,234,567.00')
+  expect(texts.every(text => text.length <= 210 && !text.includes('\u001b'))).toBe(true)
+  // A row with only its project's name has the two below it.
+  expect(row('bare', 4)).toEqual(['bare', '2m', 'Haiku 5.5', '<$0.01'])
+  // With no title and no model, the cost starts the line, beside the end of the thin line.
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const alone = (await board.findAll({ type: 'Box' })).filter(box => box.text === '$3.00')
+  await board.unmount()
+  expect(texts).toContain('$3.00')
+  expect(alone).toEqual([])
+  // An older version saves neither, and the board says what brings them.
+  expect(texts).toContain('To see more for older, type /reload-plugins there.')
+  expect(texts).toContain('\u00a0(this session)')
+})
+
+test('in a narrow board the model goes first, then the cost takes a line of its own', async ($, on) => {
+  const { add, draw, start, store } = await figured($, on)
+  store.set('cost', true)
+  store.set('model', true)
+  add('s-2', 'shop', 'Add refunds', { model: 'Sonnet 5.6', cost: 2.1 })
+  await start()
+  const wide = await draw(60)
+  expect(wide.texts).toContain('\u00a0· Opus 5.6')
+  const medium = await draw(42)
+  expect(medium.texts).toContain('\u00a0· Sonnet 5.6')
+  expect(medium.texts).not.toContain('\u00a0· Opus 5.6')
+  expect(medium.texts).toContain('$12.40')
+  const narrow = await draw(26)
+  expect(narrow.texts).not.toContain('\u00a0· Sonnet 5.6')
+  // Still all there: "(this session)" is never cut, and no amount is dropped.
+  expect(narrow.row('notes-web', 3)).toEqual(['notes-web', '\u00a0(this session)', '$12.40'])
+  expect(narrow.texts).toContain('$2.10')
+  // The amount is in the row's side column while it fits beside the name, and below it otherwise.
+  const isBeside = async (columns: number): Promise<boolean> => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: columns } })
+    const boxes = await board.findAll({ type: 'Box' })
+    await board.unmount()
+
+    return boxes.some(box => box.text === '$12.40' && box.props.flexShrink === 0)
+  }
+  expect([await isBeside(42), await isBeside(26)]).toEqual([true, false])
+  // A width the app doesn't say hides nothing.
+  expect((await draw(0)).texts).toContain('\u00a0· Opus 5.6')
+})
+
+test('every row with a second line has the thin line, and what a session needs is said only with details on', async ($, on) => {
+  const { add, draw, start, store } = await figured($, on)
+  add('s-2', 'shop', 'Add refunds', { status: 'waiting', waitingFor: 'permission prompt', since: 990_000 })
+  add('s-3', 'docs', 'Fix links', { status: 'busy', doing: { text: 'Editing guide.md' } })
+  add('s-4', 'bare', undefined, {})
+  await start()
+  // Off: a short line to the project's name on each row that has one. The row with only a name has nothing to point at.
+  let { texts, hooks } = await draw()
+  expect(hooks).toEqual([11, 11, 11])
+  expect(texts.join()).not.toMatch(/Needs your|Editing|Checking/)
+  expect(texts).toContain('Needs you · 1')
+  expect((await draw(60, 'terminal')).texts.filter(text => text === '╰─')).toHaveLength(3)
+
+  // On: down to what it needs or does, past the project's name. The idle row keeps the short one.
+  store.set('details', true)
+  await tick()
+  ;({ texts, hooks } = await draw())
+  expect(texts).toContain('Needs your permission')
+  expect(texts).toContain('Editing guide.md')
+  expect(hooks).toEqual([31, 31, 11])
+})
+
+test('a session in another app still says that it waits while details are off', async ($, on) => {
+  const { add, draw, start } = await figured($, on)
+  add('s-2', 'shop', 'Add refunds', { status: 'waiting', waitingFor: 'permission prompt' })
+  const terminal = disk
+  disk = path => (path.endsWith('/2.json') ? terminal(path)?.replace('"cli"', '"claude-vscode"') : terminal(path))
+  await start()
+  const { texts } = await draw(60, 'desktop', 'board-elsewhere')
+  expect(texts).toContain('\u00a0· VS Code · needs your permission')
+})
+
+test('/peacock show model points to the checkboxes and changes nothing', async ($, on) => {
+  const { store, start } = await figured($, on)
+  await start()
+  for (const words of ['show model', 'hide cost', 'show Models costs']) {
+    expect((await $.command.run(typed(words))).text).toMatch(/checkboxes at the top of the board. Nothing changed/)
+  }
+  expect([store.get('model'), store.get('cost')]).toEqual([undefined, undefined])
+})
+
+test('after /clear the session is on the board once, under its new id, with a cost that starts over', async ($, on) => {
+  const { own, draw, saved, start, store } = await figured($, on)
+  store.set('cost', true)
+  await start()
+  expect(saved().cost).toBe(12.4)
+  // Claude Code gives the session another id and starts nothing again.
+  ownId = 's-9'
+  own.usd = 0
+  await $.session.state({ status: 'idle' })
+  expect(store.has('session:s-1')).toBe(false)
+  expect(saved('s-9')).toMatchObject({ name: 'notes-web', cost: 0 })
+  const { texts } = await draw()
+  expect(texts).toContain('\u00a0(this session)')
+  expect(texts.join()).not.toMatch(/\$/)
+  own.usd = 1.5
+  await tick()
+  expect((await draw()).texts).toContain('$1.50')
 })
