@@ -113,8 +113,8 @@ declare module 'claude-code' {
       /** Whether the person has sent a message in this session. A new one shows no card before that. */
       spoken: Shaped<boolean>
       /** What the person folded on this session's board, whether every idle row shows, and whether
-       *  the parts for other apps and for the cloud are open. In memory only: never saved. */
-      view: Shaped<{ folded: string[]; isAllIdle: boolean; isElsewhereOpen: boolean; isAwayOpen: boolean }>
+       *  the part for other apps is open. In memory only: never saved. */
+      view: Shaped<{ folded: string[]; isAllIdle: boolean; isElsewhereOpen: boolean }>
     }
   }
 }

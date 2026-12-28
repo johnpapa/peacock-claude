@@ -5159,7 +5159,7 @@ test('Claude Code\'s list gives up only the sessions beyond this computer that a
   expect(many.slice(0, 11).map(row => row.name)).toEqual(['s499', 's490', 's491', 's492', 's493', 's494', 's495', 's496', 's497', 's498', 's0'])
 })
 
-test('the board lists cloud sessions in a folded part of their own, asks for them only while open, and saves none', async ($, on) => {
+test('the board lists cloud sessions in the same groups as the rest, marked as cloud, asks for them only while open, and saves none', async ($, on) => {
   const store = engine(on)
   const file = JSON.stringify({ sessionId: 's-1', startedAt: 1_000, cwd: '/work/notes-web', kind: 'interactive', entrypoint: 'claude-desktop', status: 'idle', statusUpdatedAt: 880_000 })
   on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
@@ -5217,31 +5217,38 @@ test('the board lists cloud sessions in a folded part of their own, asks for the
   )
   await later()
   expect(app.calls).toBe(2)
-  // Folded to begin with. The title says how many, and how many of them are at work.
-  const folded = await texts()
-  expect(folded).toContain('In the cloud · 2 · 1 working ›')
-  expect(folded.some(text => /copilot|N8N|Flock/.test(text))).toBe(false)
-  expect(folded.at(-1)).toBe('Every session open on this computer, and your cloud sessions. No threads of a Claude project.')
-  // Open, each row says what it is, where it runs and its status, the one at work first. This computer's own sessions are not repeated.
-  const open = await texts('board-away')
-  expect(open.slice(open.indexOf('In the cloud · 2 · 1 working ⌄') + 1, -1)).toEqual(['◐', 'copilot v claude', 'Cloud · working', '◌', 'N8N 101 course walkthrough', 'Cloud · idle'])
+  // Each is in the group for its status, after this computer's own, with a cloud where the icon would be and the word
+  // below its title. There is no part of their own, and this computer's sessions are not repeated.
+  const mixed = await texts()
+  expect(mixed.filter(text => /^(Needs you|Working|Idle|In the cloud|Beyond)/.test(text))).toEqual(['Working · 1 ⌄', 'Idle · 2 ⌄'])
+  expect(mixed.slice(mixed.indexOf('Working · 1 ⌄') + 1, mixed.indexOf('Idle · 2 ⌄'))).toEqual(['☁', 'copilot v claude', 'Cloud'])
+  expect(mixed.slice(mixed.indexOf('Idle · 2 ⌄') + 1, -1).filter(text => text !== '1m' && text !== '2m')).toEqual(['★', 'notes-web', '\u00a0(this session)', '☁', 'N8N 101 course walkthrough', 'Cloud'])
+  expect(mixed.some(text => /Flock/.test(text))).toBe(false)
+  expect(mixed.at(-1)).toBe("Every session open on this computer, and your cloud sessions, which can't say when they need you. No threads of a Claude project.")
+  // A group folds with its cloud sessions in it.
+  expect((await texts('board-group-Working')).some(text => text === 'copilot v claude')).toBe(false)
+  await texts('board-group-Working')
   // It reads the same in a terminal.
-  expect((await texts(undefined, 'terminal')).filter(text => /^Cloud · /.test(text))).toEqual(['Cloud · working', 'Cloud · idle'])
+  expect((await texts(undefined, 'terminal')).filter(text => text === 'Cloud').length).toBe(2)
 
-  // One on another computer joins them, and one that needs the person is said at full strength in the title.
+  // One on another computer says so, and one that needs the person is under Needs you, at full strength.
   app.answer = () => listed(awayRow('Laptop fix', 'dd00dd', 'Remote Control', 'waiting'), awayRow('copilot v claude', 'ee36fb', 'cloud', 'idle'))
   await later()
-  const mixed = await texts()
-  expect(mixed).toEqual(expect.arrayContaining(['Beyond this computer · 2', ' · 1 needs you', '◉', 'Laptop fix', 'Another computer · needs you', 'Cloud · idle']))
-  // Pressed again, it folds.
-  expect((await texts('board-away')).some(text => text === 'Laptop fix')).toBe(false)
-  await texts('board-away')
+  const far = await texts()
+  expect(far.slice(far.indexOf('Needs you · 1') + 1, far.indexOf('Needs you · 1') + 4)).toEqual(['·', 'Laptop fix', 'Another computer'])
+  // With icons hidden, the mark is for the status, as on every other row.
+  await $.command.run(typed('hide icon'))
+  const plain = await texts()
+  expect(plain.slice(plain.indexOf('Needs you · 1') + 1, plain.indexOf('Needs you · 1') + 3)).toEqual(['◉', 'Laptop fix'])
+  expect(plain[plain.indexOf('copilot v claude') - 1]).toBe('◌')
+  await $.command.run(typed('show icon'))
 
-  // A very long name is cut to one line's worth, and a great many are held to a limit.
+  // A very long name is cut to one line's worth. A great many are held to a limit, and Idle shows only the first few.
   app.answer = () => listed(...Array.from({ length: 200 }, (_, at) => awayRow(`${'wide '.repeat(100)}${at}`, `c${at}`, 'cloud', 'idle')))
   await later()
   const crowd = await texts()
-  expect(crowd).toContain(`In the cloud · ${AWAY_MAX} ⌄`)
+  expect(crowd).toContain(`Idle · ${AWAY_MAX + 1} ⌄`)
+  expect(crowd.filter(text => text === 'Cloud').length).toBe(4)
   expect(crowd.every(text => text.length <= 400)).toBe(true)
 
   // The tool answers with an error, refuses, throws, or answers junk: the part goes, and the rest of the board stays.
@@ -5259,7 +5266,7 @@ test('the board lists cloud sessions in a folded part of their own, asks for the
     app.answer = answer
     await later()
     const after = await texts()
-    expect([what, after.some(text => /here again|In the cloud/.test(text)), after.includes('notes-web')]).toEqual([what, false, true])
+    expect([what, after.some(text => /here again|^Cloud$/.test(text)), after.includes('notes-web')]).toEqual([what, false, true])
   }
   // An empty list from a tool that answers means Claude Code can list. A tool that is gone, as on an older version, does not.
   app.answer = () => listed()
@@ -5276,7 +5283,7 @@ test('the board lists cloud sessions in a folded part of their own, asks for the
   app.answer = () => listed(awayRow('back in time', 'f2', 'cloud', 'busy'))
   clock -= 10 * AWAY_MS
   await tick()
-  expect(await texts()).toContain('In the cloud · 1 · 1 working ⌄')
+  expect(await texts()).toContain('back in time')
 
   // A slow answer holds up neither the check-in nor the board, and a second look doesn't ask twice.
   let finish: (value: unknown) => void = () => {}
@@ -5285,7 +5292,7 @@ test('the board lists cloud sessions in a folded part of their own, asks for the
   await later()
   await later()
   expect(app.calls).toBe(asked + 1)
-  expect(await texts()).toContain('In the cloud · 1 · 1 working ⌄')
+  expect(await texts()).toContain('back in time')
   finish(listed(awayRow('slow one', 'f3', 'cloud', 'idle')))
   await settle()
   expect(await texts()).toContain('slow one')

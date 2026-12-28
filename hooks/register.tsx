@@ -569,19 +569,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
 }
 // ---- End of the card's own part. ----
 
-// What a row of the part for the cloud says after where it runs. No group's name says it for them.
-const AWAY_SAYS = { waiting: 'needs you', busy: 'working', idle: 'idle' } as const
-// What the folded title says of them: how many, how many of those are at work, and at full strength how many need the person.
-function awayTitle(list: Away[]): { text: string; alert: string } {
-  const waits = list.filter(row => row.status === 'waiting').length
-  const works = list.filter(row => row.status === 'busy').length
-
-  return { text: `${list.every(row => row.where === CLOUD) ? 'In the cloud' : 'Beyond this computer'} · ${list.length}${works > 0 ? ` · ${works} working` : ''}`, alert: waits > 0 ? ` · ${waits} ${waits === 1 ? 'needs' : 'need'} you` : '' }
-}
-
 // What was pressed on this session's board. Every group starts open, a long Idle group starts cut, and
-// the parts for other apps and for the cloud start folded.
-const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false, isElsewhereOpen: false, isAwayOpen: false }, { shape: 'view-2' })
+// the part for other apps starts folded.
+const view = atom({ plugin: 'peacock', key: 'view' } as const, { folded: [], isAllIdle: false, isElsewhereOpen: false }, { shape: 'view-1' })
 // The oldest Claude Code seen to draw a button that holds a Box. 2.1.333, the oldest supported, refuses it.
 const CARDS_SINCE = '2.1.358'
 const hasCards = async ($: EngineInterface): Promise<boolean> => {
@@ -2607,7 +2597,7 @@ export const register: Register = on => {
     const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
-    const { folded, isAllIdle, isElsewhereOpen, isAwayOpen } = await read($, view)
+    const { folded, isAllIdle, isElsewhereOpen } = await read($, view)
     // The groups hold the sessions of the app this board is in. The rest can't be opened from here, so they have a part of
     // their own, below. One that Claude Code doesn't list, or lists without
     // saying where it runs, stays in the groups.
@@ -2756,6 +2746,22 @@ export const register: Register = on => {
         </Button>
       )
     }
+    // A session in the cloud or on another computer is in the same groups as the rest. No project is known for it, so a
+    // small cloud is where the icon would be, and where it runs is where the project's name would be. It can't be opened
+    // from here, and Claude Code's list has no time for it.
+    const awayLine = (row: Away) => (
+      <Box key={`away-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom}>
+        <Box justifyContent="center" flexShrink={0} minWidth={room}>
+          <Text dimColor={row.status !== 'waiting'}>{!icons ? MARKS[rank(row)] : row.where === CLOUD ? '☁' : '·'}</Text>
+        </Box>
+        <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
+          <Text wrap="truncate-end">{row.name}</Text>
+          <Text dimColor wrap="truncate-end">{row.where}</Text>
+        </Box>
+      </Box>
+    )
+    const anyLine = (row: Row | Away) => ('where' in row ? awayLine(row) : line(row))
+    const farOf = (status: Away['status']) => far.rows.filter(row => row.status === status)
     // What the rows can't say goes below them, so the sessions come first: that nothing is colored while paused, that a
     // session runs an older version with nothing to show, that a press of the button worked when no row can show it, and
     // which sessions the board lists.
@@ -2770,7 +2776,7 @@ export const register: Register = on => {
         : isCloud
           ? 'Every session open on this cloud computer.'
           : far.rows.length > 0
-            ? 'Every session open on this computer, and your cloud sessions. No threads of a Claude project.'
+            ? 'Every session open on this computer, and your cloud sessions, which can\'t say when they need you. No threads of a Claude project.'
             : far.canList
               ? 'Every session open on this computer. Cloud sessions show while Remote Control is on here.'
               : 'Every session open on this computer. None from the cloud.',
@@ -2811,7 +2817,7 @@ export const register: Register = on => {
     }
     // More space between the groups than between the rows, so it's clear where each starts and ends. A folded group still says
     // how many it holds.
-    const group = (title: string, members: Row[], shown = members) => {
+    const group = (title: string, members: (Row | Away)[], shown = members) => {
       const isOpen = !folded.includes(title)
       const head = `${title} · ${members.length}`
       const more = isAllIdle ? 'Show less' : `Show more · ${members.length - shown.length}`
@@ -2826,7 +2832,7 @@ export const register: Register = on => {
           />
           {isOpen && (
             <Box flexDirection="column" gap={rowGap}>
-              {shown.map(line)}
+              {shown.map(anyLine)}
               {(shown.length < members.length || isAllIdle && title === 'Idle' && members.length > IDLE_MAX + 1) && (
                 <Box justifyContent="center">
                   <Button key="board-more" label={more} onPress={async () => void (await update($, view, now => ({ ...now, isAllIdle: !now.isAllIdle })))} />
@@ -2840,9 +2846,10 @@ export const register: Register = on => {
     const waiting = near.filter(row => rank(row) === 0)
     const waitsElsewhere = elsewhere.filter(row => rank(row) === 0).length
     // The last to finish is first, so what "Show more" holds back is the oldest. The board's own session always shows.
-    const idle = near.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a))
+    // Those beyond this computer come after its own: an idle one in the cloud can be days old.
+    const idle: (Row | Away)[] = [...near.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a)), ...farOf('idle')]
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
-    const ownAt = idle.findIndex(row => row.id === sessionId)
+    const ownAt = idle.findIndex(row => !('where' in row) && row.id === sessionId)
     const shownIdle = isCut ? idle.filter((_, at) => at === ownAt || at < (ownAt < IDLE_MAX ? IDLE_MAX : IDLE_MAX - 1)) : idle
 
     return (
@@ -2855,25 +2862,26 @@ export const register: Register = on => {
           </Box>
           {isAsking && <Text dimColor>Shows what each session is doing or asking. Saved in a file on this computer while the session is open.</Text>}
           {/* The rows of other apps don't open. While they show, the arrow tells which ones do. */}
-          {canOpenRows && <Text dimColor>{isElsewhereOpen && elsewhere.length > 0 ? 'Click a session with an → to open it on the right' : 'Click a session to open it on the right'}</Text>}
+          {canOpenRows && <Text dimColor>{(isElsewhereOpen && elsewhere.length > 0) || far.rows.length > 0 ? 'Click a session with an → to open it on the right' : 'Click a session to open it on the right'}</Text>}
         </Box>
-        {list.length === 0 && (
+        {list.length + far.rows.length === 0 && (
           <Box paddingX={EDGE}>
             <Text dimColor>No sessions are open yet.</Text>
           </Box>
         )}
         {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
-        {waiting.length > 0 && (
+        {waiting.length + farOf('waiting').length > 0 && (
           <Box flexDirection="column" gap={titleGap}>
             <Box paddingX={EDGE} paddingY="xs">
-              <Text bold>{`Needs you · ${waiting.length}`}</Text>
+              <Text bold>{`Needs you · ${waiting.length + farOf('waiting').length}`}</Text>
             </Box>
             <Box flexDirection="column" gap={rowGap}>
               {waiting.map(line)}
+              {farOf('waiting').map(awayLine)}
             </Box>
           </Box>
         )}
-        {group('Working', near.filter(row => rank(row) === 1))}
+        {group('Working', [...near.filter(row => rank(row) === 1), ...farOf('busy')])}
         {group('Idle', idle, shownIdle)}
         {elsewhere.length > 0 && (
           <Box flexDirection="column" gap={titleGap}>
@@ -2888,33 +2896,6 @@ export const register: Register = on => {
             {isElsewhereOpen && (
               <Box flexDirection="column" gap={rowGap}>
                 {elsewhere.map(line)}
-              </Box>
-            )}
-          </Box>
-        )}
-        {far.rows.length > 0 && (
-          <Box flexDirection="column" gap={titleGap}>
-            {/* Folded, like the part for other apps: these can't be opened from here, and an idle one can be days old. */}
-            <Title
-              id="board-away"
-              {...awayTitle(far.rows)}
-              isOpen={isAwayOpen}
-              onPress={() => update($, view, now => ({ ...now, isAwayOpen: !now.isAwayOpen }))}
-            />
-            {isAwayOpen && (
-              <Box flexDirection="column" gap={rowGap}>
-                {far.rows.map(row => (
-                  <Box key={`away-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom}>
-                    {/* No project is known for these, so the mark is for the status, as it is with icons hidden. */}
-                    <Box justifyContent="center" flexShrink={0} minWidth={room}>
-                      <Text dimColor={row.status !== 'waiting'}>{MARKS[rank(row)]}</Text>
-                    </Box>
-                    <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
-                      <Text wrap="truncate-end">{row.name}</Text>
-                      <Text dimColor wrap="truncate-end">{`${row.where} · ${AWAY_SAYS[row.status]}`}</Text>
-                    </Box>
-                  </Box>
-                ))}
               </Box>
             )}
           </Box>

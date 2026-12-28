@@ -18,7 +18,6 @@ Sessions are in groups:
 - **Working:** sessions where Claude is busy. Click the title to fold the group.
 - **Idle:** sessions with nothing to do, the last to finish first. With more than six, **Show more** shows the rest. This group folds too.
 - **In other apps:** sessions in another app than the one you're in, such as a terminal or VS Code. It starts folded, and its title says if one needs you. Open it, and each row says where to find that session.
-- **In the cloud:** your [cloud sessions](#see-your-cloud-sessions). It starts folded, and its title says how many are working.
 
 Each row shows the session's title, its project, and how long since its status changed. To set a title, type `/rename` in that session.
 
@@ -32,9 +31,9 @@ You need Claude Code 2.1.358 or later. Sessions in other apps can't be opened fr
 
 ## See your cloud sessions
 
-Turn on Remote Control in the session the board is in: type `/remote-control`. The board then lists your cloud sessions under **In the cloud**, and your sessions on other computers that have Remote Control on.
+Turn on Remote Control in the session the board is in: type `/remote-control`. The board then lists your cloud sessions too, under **Working** and **Idle** with the rest. Each has a ☁ and the word **Cloud** below its title. A session on another computer that has Remote Control on says **Another computer**.
 
-Each row shows the session's title and whether it is working or idle. These rows can't be opened from the board, and they don't say when a session needs you.
+These rows can't be opened from the board. A cloud session that waits for you is listed as idle: Claude Code's list doesn't say when one needs you.
 
 Threads of a Claude project aren't listed: Claude Code doesn't list them to a mod.
 
