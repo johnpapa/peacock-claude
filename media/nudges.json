@@ -1,0 +1,17 @@
+{
+  "name": "Peacock for Claude",
+  "icon": "../.claude-plugin/icon.png",
+  "command": "/peacock show nudges",
+  "footer": ["Free and open source. Install it from:", "github.com/johnpapa/peacock-claude"],
+  "who": "Peacock for Claude, a free mod for Claude Code",
+  "optional": "Nudges are optional. Turn them on with:",
+  "scenes": [
+    {"image": "nudge-arrives.svg", "caption": "Another Claude Code session is waiting on you.", "view": [0, -214, 2420], "seconds": 1.5, "at": -1.5},
+    {"image": "nudge-arrives.svg", "caption": "Another Claude Code session is waiting on you.", "view": [466, 850, 780], "seconds": 2.8, "at": 0, "spot": [482, 990, 750, 114]},
+    {"image": "nudge-arrives.svg", "caption": "A nudge tells you which session,", "view": [466, 850, 780], "seconds": 1.8, "spot": [700, 1012, 525, 48], "at": 9},
+    {"image": "nudge-arrives.svg", "caption": "and what it's asking.", "view": [466, 850, 780], "seconds": 1.5, "spot": [530, 1053, 436, 48], "at": 9},
+    {"image": "nudge-arrives.svg", "caption": "In the desktop app, click it to open that session on the right.", "view": [466, 850, 780], "seconds": 2.7, "spot": [482, 990, 750, 114], "at": 9},
+    {"image": "nudge-arrives.svg", "caption": "Busy? Ignore it, or hide it with the ✕.", "view": [440, 620, 1540], "seconds": 2.4, "glide": 0.7, "spot": [1890, 1002, 72, 68], "at": 9},
+    {"end": true, "seconds": 2.3}
+  ]
+}
