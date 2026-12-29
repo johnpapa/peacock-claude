@@ -7,6 +7,20 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Added
 
 - **A new install starts in blue:** every project has a color right away, so there is something to see before you type a command. One line above the message box says how to give a project its own. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one you clear. ([#179](https://github.com/johnpapa/peacock-claude/pull/179))
+- **Each session's model, on the board:** its name follows the project's, such as `shop · Opus 5.6`. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **Each session's estimated cost, on the board:** check **Show estimated cost** at the bottom of the board. It is off to begin with. Costs are Claude Code's estimates, not your bill. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+
+### Changed
+
+- **The board always says what each session is doing or asking.** It used to wait for you to press **Show details**, and that button is gone. Each open session saves that line on your computer. If you hid details before, they stay hidden, and `/peacock hide details` still turns them off and deletes what was saved. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **Nudges have their own on and off,** apart from the board's details. They start off on a new install: `/peacock show nudges` turns them on. If you see nudges now, you keep them. With details hidden, a nudge says only that a session needs your answer or permission. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- With details hidden, a row no longer says "Needs your input", because its group already does. Every row with a second line has the thin line from its icon. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- The board's tab in the side panel says "Peacock for Claude". ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **The board names the app your other sessions are in:** the title at the bottom says **In Terminal · 1** or **In Terminal and VS Code · 3**, so you know where to look without opening it. It said **In other apps** for all of them, and still does for three or more apps. In a narrow panel, "1 needs you" is no longer split across two lines. ([#176](https://github.com/johnpapa/peacock-claude/issues/176))
+
+### Fixed
+
+- After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 
 - **Cloud sessions, on the board:** with Remote Control on in the session the board is in, the board lists your cloud sessions, and your sessions on other computers, under **Working** and **Idle** with the rest. Each has a ☁ and the word **Cloud** below its title. The names come from Claude Code's own list of sessions, and none are saved. That list doesn't say when a cloud session needs you. Threads of a Claude project aren't listed yet: Claude Code doesn't list them to a mod. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
 

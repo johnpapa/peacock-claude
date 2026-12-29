@@ -26,13 +26,11 @@ You need Peacock for Claude [installed](../README.md#install) and two projects.
 
    In the desktop app, click the other session to open it on the right.
 
-4. **Show what each session is doing.** Press **Show details** on the board, or type:
+4. **Turn on nudges,** which tell you when another session needs you. Type:
 
    ```text
-   /peacock show details
+   /peacock show nudges
    ```
-
-   Each open session then saves one line about what it is doing, [on your computer only](privacy.md).
 
 To try it, ask Claude in the first project to ask you a question with three choices, then switch to the second. The board moves the first session to **Needs you** and shows the question. A [nudge](nudges.md) above the message box says so too.
 

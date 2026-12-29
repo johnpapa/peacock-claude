@@ -6,7 +6,7 @@ The board lists every Claude Code session open on your computer, with the ones t
 /peacock board
 ```
 
-It opens in the side panel, under **Peacock**.
+It opens in the side panel, under **Peacock for Claude**.
 
 ![The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal](screenshots/board.png)
 
@@ -17,9 +17,19 @@ Sessions are in groups:
 - **Needs you:** sessions waiting for your answer or permission, the longest wait first.
 - **Working:** sessions where Claude is busy. Click the title to fold the group.
 - **Idle:** sessions with nothing to do, the last to finish first. With more than six, **Show more** shows the rest. This group folds too.
-- **In other apps:** sessions in another app than the one you're in, such as a terminal or VS Code. It starts folded, and its title says if one needs you. Open it, and each row says where to find that session.
+- **In other apps:** sessions in another app than the one you're in. The title names one app or two, such as **In Terminal** or **In Terminal and VS Code**. It says **In other apps** for more. The group starts folded, and its title says if one needs you. Open it, and each row says where to find that session. **Terminal** means any terminal, including the one inside VS Code or a JetBrains IDE.
 
 Each row shows the session's title, its project, and how long since its status changed. To set a title, type `/rename` in that session.
+
+Each row also names the session's model, such as Opus 5.6. In a narrow panel the model gives way to the rest.
+
+## Show what each session costs
+
+Check **Show estimated cost** at the bottom of the board. It starts off, and applies to every session on your computer.
+
+Each row then shows what its session has cost so far. A new amount shows within 15 seconds, and `/clear` starts it over.
+
+Costs are Claude Code's estimates at list price, not your bill. On a Pro or Max plan, use within the plan isn't charged this way.
 
 ## Open a session
 
@@ -41,14 +51,14 @@ The names come from Claude Code's own list, the one `/list-agents` shows. Claude
 
 ## See what each session is doing
 
-Press **Show details** on the board, or type `/peacock show details`. Each row that is working or waiting then says more:
+Each row that is working or waiting says more:
 
 - Asks: Which database should the app use?
 - Asks to run a command: publish the package to npm
 - Step 4 of 7: Fixing the login tests
 - Editing notes.md
 
-Details are off at first, because each session saves that line [on your computer](privacy.md). To turn them off and delete what was saved, type `/peacock hide details`. [Nudges](nudges.md) need details on.
+Each session saves that line [on your computer](privacy.md) while it's open. To turn it off and delete what was saved, type `/peacock hide details`. `/peacock show details` turns it back on.
 
 ## If a session or its details are missing
 
@@ -58,7 +68,8 @@ Find what you see:
 | --- | --- |
 | A session isn't listed | It runs from a script, such as `claude -p`, or it's a thread of a Claude project |
 | No cloud sessions are listed | Remote Control is off in the session the board is in. Type `/remote-control` |
-| A row has no details | It's idle, or it needs `/reload-plugins`. A note on the board names those |
+| A row has no details | It's idle, you hid details, or it needs `/reload-plugins`. A note on the board names those |
+| A row has no model or cost | It runs without Peacock for Claude, it runs in the cloud, or it needs `/reload-plugins`. A new session has no cost yet |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
 | A closed session is still there | It crashed. It goes away when you next start Claude Code |
