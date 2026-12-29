@@ -540,7 +540,66 @@ test('when a session file is missing, damaged or changed, the board loses only t
   }
 })
 
-const PLACE = /(Terminal|VS Code|Background|Desktop app|Another app)/
+test('the title over the sessions in other apps names the app, or two of them', async ($, on) => {
+  const store = engine(on)
+  let files: Record<string, string> = {}
+  const file = (sessionId: string, more: object) => JSON.stringify({ sessionId, startedAt: 1_000, cwd: '/work/plain', kind: 'interactive', status: 'idle', statusUpdatedAt: 880_000, ...more })
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  on('fs.stat', () => {
+    throw new Error('ENOENT')
+  })
+  disk = path => files[path.slice('/home/ada/.claude/sessions/'.length)]
+  await $.session.start({ cwd: '/work/notes-web', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('board'))
+
+  const cli = { entrypoint: 'cli' }
+  const code = { entrypoint: 'claude-vscode' }
+  const desktop = { entrypoint: 'claude-desktop' }
+  const back = { entrypoint: 'cli', kind: 'bg' }
+  const odd = { entrypoint: 'claude-somewhere' }
+  const title = async (here: object, others: object[], press = false): Promise<string | undefined> => {
+    files = Object.fromEntries([file('s-1', here), ...others.map((more, at) => file(`o-${at}`, more))].map((text, at) => [`${at + 1}.json`, text]))
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    if (press) {
+      await board.press({ key: 'board-elsewhere' })
+    }
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text).find(text => text.startsWith('In '))
+    await board.unmount()
+
+    return found
+  }
+
+  expect(await title(desktop, [cli])).toBe('In Terminal · 1 ›')
+  expect(await title(desktop, [code, code])).toBe('In VS Code · 2 ›')
+  // The order is always the same, whichever session comes first.
+  expect(await title(desktop, [cli, code, cli])).toBe('In Terminal and VS Code · 3 ›')
+  expect(await title(desktop, [code, { ...cli, status: 'busy' }, cli])).toBe('In Terminal and VS Code · 3 ›')
+  expect(await title(desktop, [back])).toBe('In the background · 1 ›')
+  expect(await title(desktop, [back, cli])).toBe('In other apps · 2 ›')
+  expect(await title(desktop, [odd])).toBe('In another app · 1 ›')
+  // They may be two different apps.
+  expect(await title(desktop, [odd, odd])).toBe('In other apps · 2 ›')
+  expect(await title(desktop, [odd, cli])).toBe('In other apps · 2 ›')
+  // An app named like something every object has is only an app this version doesn't know.
+  expect(await title(desktop, [{ entrypoint: 'constructor' }])).toBe('In another app · 1 ›')
+  // From a terminal, the desktop app is one of the others.
+  expect(await title(cli, [desktop, cli])).toBe('In the desktop app · 1 ›')
+  expect(await title(cli, [desktop, code])).toBe('In VS Code and the desktop app · 2 ›')
+  expect(await title(code, [desktop, cli])).toBe('In Terminal and the desktop app · 2 ›')
+  expect(await title(cli, [desktop, code, back])).toBe('In other apps · 3 ›')
+  // Three it could name would be too long.
+  expect(await title(odd, [cli, code, desktop])).toBe('In other apps · 3 ›')
+  expect(await title(desktop, [])).toBeUndefined()
+  // Opened, it stays open when what it says changes.
+  expect(await title(desktop, [cli], true)).toBe('In Terminal · 1 ⌄')
+  expect(await title(desktop, [cli, code])).toBe('In Terminal and VS Code · 2 ⌄')
+  expect(await title(desktop, [{ ...cli, status: 'waiting' }])).toBe('In Terminal · 1 ·\u00a01\u00a0needs\u00a0you ⌄')
+  expect(JSON.stringify([...store])).not.toContain('Terminal')
+})
+
+// Where a row says its session runs. The title over those rows names apps too, and isn't meant here.
+const PLACE = /^(?!In ).*?(Terminal|VS Code|Background|Desktop app|Another app)/
 
 test('the board lists the open sessions that don\'t run Peacock for Claude too, under what each needs', async ($, on) => {
   const store = engine(on)
@@ -603,7 +662,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   // The project's icon, the title, for how long, the project and what it needs.
   expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 5)).toEqual(['★', 'Add refunds', '2m', 'shop', 'Needs your permission'])
   // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
-  expect(shown.filter(text => PLACE.test(text) || text.startsWith('In other apps'))).toEqual([])
+  expect(shown.filter(text => PLACE.test(text) || text.startsWith('In '))).toEqual([])
 
   // One that runs anywhere else is in the part for other apps, closed to begin with. Its line says when one needs you.
   const placed = async (more: object) => {
@@ -614,7 +673,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   files['3.json'] = session('o-wait', { cwd: '/work/shop', name: 'Add refunds', nameSource: 'auto', status: 'waiting', waitingFor: 'permission prompt', entrypoint: 'claude-vscode' })
   const closed = await texts()
   expect(names(closed)).toEqual(['Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
-  expect(closed).toContain('In other apps · 1 · 1 needs you ›')
+  expect(closed).toContain('In VS Code · 1 ·\u00a01\u00a0needs\u00a0you ›')
   // Open, the row says what it needs and, after the project's name, where to find it.
   const opened = await texts('board-elsewhere')
   expect(opened.slice(opened.indexOf('★'), -1)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', 'Needs your permission'])
@@ -630,7 +689,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(names(await texts())).toContain('shop')
   await placed({ entrypoint: 'claude-somewhere' })
   // Not waiting: its status is said, because no group's name says it.
-  expect(await texts()).toEqual(expect.arrayContaining(['In other apps · 1 ⌄', '\u00a0· Another app · idle']))
+  expect(await texts()).toEqual(expect.arrayContaining(['In another app · 1 ⌄', '\u00a0· Another app · idle']))
 
   // In the desktop app it is the other way around: its own sessions are in the groups, and the terminal's are not.
   files['1.json'] = session('s-1', { entrypoint: 'claude-desktop', hostSessionId: 'local_0' })
@@ -638,14 +697,14 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   files['4.json'] = session('o-busy', { status: 'waiting', entrypoint: 'claude-vscode' })
   files['5.json'] = session('o-win', { cwd: 'C:\\work\\win-app', entrypoint: 'claude-desktop', hostSessionId: 'local_5' })
   const swapped = await texts()
-  expect(names(swapped.slice(0, swapped.indexOf('In other apps · 3 · 2 need you ⌄')))).toEqual(['Idle', 'notes-web', 'win-app'])
+  expect(names(swapped.slice(0, swapped.indexOf('In Terminal and VS Code · 3 ·\u00a02\u00a0need\u00a0you ⌄')))).toEqual(['Idle', 'notes-web', 'win-app'])
   // With no title, the second line is where and in what state.
   expect(swapped.filter(text => PLACE.test(text)).sort()).toEqual(['Terminal · idle', 'VS Code', '\u00a0· Terminal'])
   // Pressed again, it closes, and a session file that is gone leaves its session where the board can't be wrong about it.
   delete files['2.json']
   const shut = await texts('board-elsewhere')
   expect(names(shut)).toEqual(['Idle', 'notes-web', 'win-app', 'docs-site'])
-  expect(shut).toContain('In other apps · 2 · 2 need you ›')
+  expect(shut).toContain('In Terminal and VS Code · 2 ·\u00a02\u00a0need\u00a0you ›')
   files['1.json'] = session('s-1', {})
   files['2.json'] = session('s-2', { cwd: '/work/docs-site' })
   files['5.json'] = session('o-win', { cwd: 'C:\\work\\win-app' })
