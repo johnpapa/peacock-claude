@@ -40,10 +40,12 @@ Peacock for VS Code does this for editor windows and has more than 4.5 million i
 
 ## What it does
 
-Each part has its own page in the docs:
+Start with the first two. Each part also has its own page in the docs:
 
 | | |
 | --- | --- |
+| **[Every command](docs/commands.md)** | One list of everything you can type |
+| **[What's on by default](docs/defaults.md)** | What is on or off when you install it |
 | **[Colors](docs/colors.md)** | A color and an icon for each project, remembered in every session |
 | **[The board](docs/board.md)** | Every open session in one list, with the ones that need you first |
 | **[Nudges](docs/nudges.md)** | A line above the message box when another session needs you |
@@ -125,7 +127,9 @@ Every project starts in blue. To give one its own color, open a session in it an
 
 Or type `/peacock pick` to click a color, or `/peacock auto on` to color every project for you.
 
-Every other command is on [one page](docs/commands.md), or type `/peacock help`.
+Most of the rest is off until you turn it on: see [what's on by default](docs/defaults.md).
+
+For the rest, see [the list of every command](docs/commands.md), or type `/peacock help`.
 
 **Next: [Get started](docs/getting-started.md)** sets up two projects, the board, and nudges in four steps.
 

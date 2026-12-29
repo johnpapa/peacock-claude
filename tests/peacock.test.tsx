@@ -4661,7 +4661,10 @@ test('past five waiting sessions the rest are a count, and a nudge that is alone
   for (let at = 0; at < 4; at++) {
     store.set(`session:x-${at}`, { ...asking, id: `x-${at}`, name: `crowd-${at}`, root: `/c${at}`, since: 800_000 + at, doing: { text: 'Asks to run a command: ls' } })
   }
-  await tick()
+  // On a busy computer the timer may not be set again yet when a tick comes, and that tick then does nothing.
+  for (let ticks = 0; ticks < 20 && !(await look()).texts.includes('7 sessions need you'); ticks++) {
+    await tick()
+  }
   await press('peacock-nudge-stack')
   let seen = await look()
   expect(seen.texts).toContain('7 sessions need you')

@@ -2,6 +2,8 @@
 
 Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude. `/preen` is a shorter name for `/peacock`.
 
+To see what starts on or off, read [what's on by default](defaults.md).
+
 After a change, the reply says what it did and shows the status. It shows right away in the session you type it in, and within 15 seconds in others.
 
 ## Color
