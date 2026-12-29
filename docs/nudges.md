@@ -6,7 +6,7 @@ A nudge is a line above the message box that says another session needs you, so 
 /peacock show nudges
 ```
 
-This also turns on [the board's details](board.md#see-what-each-session-is-doing), which nudges are made from. If those are already on, so are nudges, unless you turned them off.
+Nudges start off. Once on, they work in every project.
 
 ![A nudge above the message box, in a project with a red panda. It says a session in ai-ready asks which snack you want. A small red panda sits beside the words, and the large one beside the message box. In dark mode the small one says psst!, and in light mode it is quiet](screenshots/nudge.png)
 
@@ -18,6 +18,8 @@ This also turns on [the board's details](board.md#see-what-each-session-is-doing
 | --- | --- |
 | Asks a question | Asks: Which database should the app use? |
 | Waits for permission | Asks to run a command: npm install |
+
+If you hid [the board's details](board.md#see-what-each-session-is-doing), a nudge says only **Needs your input** or **Needs your permission**.
 
 Only sessions that wait on you nudge. One that has finished its reply doesn't.
 
