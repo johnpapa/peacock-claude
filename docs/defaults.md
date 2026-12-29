@@ -14,14 +14,15 @@ This is how a new install starts. To see what's on now, type:
 | **`accent`:** your color on links, slash commands, switches, and buttons | `/peacock hide accent` |
 | **`band`:** the row above the message box | `/peacock hide band` |
 | **`icon`:** the project's icon | `/peacock hide icon` |
+| **[Details](board.md#see-what-each-session-is-doing):** what each session is doing, on the board | `/peacock hide details` |
 | **[Plain words](commands.md#ask-in-plain-words):** Claude runs a command when you ask for it | `/peacock ask off` |
 
 ## Off
 
-| What | To turn it on, type |
+| What | To turn it on |
 | --- | --- |
-| **[Details](board.md#see-what-each-session-is-doing):** what each session is doing, on the board | `/peacock show details` |
-| **[Nudges](nudges.md):** a line when another session needs you. They also start when you turn details on | `/peacock show nudges` |
+| **[Nudges](nudges.md):** a line when another session needs you | `/peacock show nudges` |
+| **[Estimated cost](board.md#show-what-each-session-costs):** what each session has cost so far, on the board | Check **Show estimated cost** at the bottom of the board |
 | **[Pet](backdrops-and-pets.md#pets):** an animal beside the message box. Starts at bold | `/peacock pet cat` |
 | **[Backdrop](backdrops-and-pets.md#backdrops):** a scene behind the chat. Starts at soft | `/peacock backdrop bubbles` |
 | **`outline`:** a border around the band | `/peacock show outline` |
@@ -35,6 +36,6 @@ This is how a new install starts. To see what's on now, type:
 
 A color, a pet, or a backdrop you pick is for one project. Everything else here covers every project.
 
-[The board](board.md) needs no setup: `/peacock board` opens it at any time.
+[The board](board.md) needs no setup: `/peacock board` opens it at any time. It always shows each session's model.
 
 If you used Peacock for Claude before projects started in blue, yours don't turn blue. Sessions in the cloud don't either.

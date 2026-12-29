@@ -214,12 +214,12 @@ export const PLACES = {
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   pet: 'a pet beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
   beside: 'a small marker beside the prompt: the project\'s icon in its color, and its name where there is room',
-  nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card; quiet until the board\'s details are on, which /peacock show nudges turns on',
+  nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card',
 } as const
 
 export type Place = keyof typeof PLACES
 
-export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon', 'nudges']
+export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon']
 
 export const isPlace = (word: string): word is Place => own(PLACES, word)
 
@@ -262,4 +262,25 @@ export function nearest(typed: string, options: readonly string[]): string | und
     .sort((a, b) => a.edits - b.edits)
 
   return close.length > 0 && close[0]!.edits < (close[1]?.edits ?? Infinity) ? close[0]!.option : undefined
+}
+
+/**
+ * A model's name as people say it: "claude-opus-5-6[1m]" is "Opus 5.6". One that isn't written that way is given back as it is.
+ */
+export function modelName(id: string): string {
+  const found = /(?:^|[./])claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?=$|[-@:[])/i.exec(id)
+  // The older order, as in claude-3-5-sonnet-20241022.
+  const older = /(?:^|[./])claude-(\d{1,2})(?:-(\d{1,2}))?-([a-z]+)(?=$|[-@:[])/i.exec(id)
+  const [family, major, minor] = found !== null ? [found[1]!, found[2]!, found[3]] : older !== null ? [older[3]!, older[1]!, older[2]] : []
+
+  return family === undefined ? id : `${family.charAt(0).toUpperCase()}${family.slice(1).toLowerCase()} ${major}${minor === undefined ? '' : `.${minor}`}`
+}
+
+/** An amount in US dollars: "$2.10", "$1,204.00". Under half a cent is "<$0.01", and nothing at all is undefined. */
+export function dollars(amount: number | undefined): string | undefined {
+  if (amount === undefined || !Number.isFinite(amount) || amount <= 0) {
+    return undefined
+  }
+
+  return amount < 0.005 ? '<$0.01' : `$${amount.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`
 }

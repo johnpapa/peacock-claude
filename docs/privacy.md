@@ -10,16 +10,17 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
   - Each project's folder path, with its color, icon, backdrop, and pet
   - Your places and favorites
   - Whether projects start in blue, and whether the line about it still shows
-  - Whether details are on, whether Peacock for Claude is paused, and whether Claude can run it
+  - Whether the board shows details and costs, whether nudges are on, whether Peacock for Claude is paused, and whether Claude can run it
   - A list of choices already copied from another copy's file, only while that file can't be read. It can include the folder path of a project you cleared
-- **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show details.
-- **What each session is doing:** only with the board's details on. The same line then also holds one of these:
+- **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show details and costs. It names the session's model.
+- **What each session is doing:** unless you turn it off with `/peacock hide details`. The same line also holds one of these:
   - Claude's question and its possible answers
   - The name of the step, file, or tool in use, or the site being read
   - Claude's short description of a command or an agent
 
   It never holds the command itself, a file's folder or contents, or your messages. It is removed when the session ends or you turn details off.
-- **Nudges** save nothing of their own. They read the lines above.
+- **Each session's estimated cost:** only while **Show estimated cost** is checked on the board. The same line then also holds the amount in dollars. It is removed when the session ends or you uncheck the box.
+- **Nudges** save only whether they're on. They read the lines above.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
 
@@ -35,7 +36,8 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state, or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices another copy saved. It brings those over. It reads only files whose names start with `peacock_`, and never changes them.
-- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question, or asks for permission. Only with the board's details on, it saves one line made from that. It only watches: it never answers, changes, or blocks a call.
+- **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question, or asks for permission. Unless you hid the board's details, it saves one line made from that. It only watches: it never answers, changes, or blocks a call.
+- **The model and the cost.** It asks Claude Code for this session's model and, only with **Show estimated cost** checked, its cost so far. Claude Code works out the cost.
 - **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
 - **Open sessions.** While the board is open, it reads the small files Claude Code keeps in `~/.claude/sessions`, one for each open session: its folder, title, start time, status, what it waits for, and where it runs. That is how the board lists sessions that don't run Peacock for Claude. To find a session's project, it checks which folder above it has a `.git`. It never changes those files and saves none of what it reads.
 - **Whether it is new here.** Before it saves anything, it looks in the same folder for a file from any copy. If there is none, projects start in blue.
