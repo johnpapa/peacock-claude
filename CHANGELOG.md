@@ -4,6 +4,15 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- **A new install starts in blue:** every project has a color right away, so there is something to see before you type a command. One line above the message box says how to give a project its own. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one you clear. ([#179](https://github.com/johnpapa/peacock-claude/pull/179))
+
+### Docs
+
+- The README shows how to install Peacock for Claude right under the first pictures, then the board, then the pets. Its docs table is now one line, and how to develop is in a new [`CONTRIBUTING.md`](CONTRIBUTING.md). ([#177](https://github.com/johnpapa/peacock-claude/pull/177))
+- A [`media`](media/README.md) folder holds the scenes and drawings behind the board and nudges videos, so they can be remade. It changes nothing in the mod. ([#178](https://github.com/johnpapa/peacock-claude/pull/178))
+
 ## v0.7.0, 2026-12-27
 
 ### Added

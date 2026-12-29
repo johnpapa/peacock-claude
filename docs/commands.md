@@ -16,7 +16,7 @@ Each project has one color. These set it:
 | `/peacock pick` | Opens a list of every color and your favorites, to click |
 | `/peacock surprise` | Picks a random color. Type it again for another |
 | `/peacock auto on` | Gives every project a color and icon, worked out from its folder. The ones you set keep yours |
-| `/peacock auto off` | Only the projects you set have a color. This is how it starts |
+| `/peacock auto off` | Only the projects you set have a color. The [starting blue](colors.md#choose-a-color) goes too |
 | `/peacock auto` | Says whether that is on |
 
 ## Icon
@@ -106,7 +106,7 @@ Pick by how much you want to undo:
 | Command | What it does | What it keeps |
 | --- | --- | --- |
 | `/peacock pause` | Makes Claude look as it did before, in every project | Everything. `/peacock resume` brings it back |
-| `/peacock clear` | Forgets this project's color, icon, backdrop, and pet | Your places, your favorites, and every other project |
+| `/peacock clear` | Forgets this project's color, icon, backdrop, and pet, and leaves it with no color | Your places, your favorites, and every other project |
 | `/peacock clear all` | Deletes what is saved for every project, and pauses. Can't be undone | Only whether Claude can run commands for you |
 
 Both `clear` commands ask first. So does deleting a favorite, or replacing one with another color.

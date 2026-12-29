@@ -78,7 +78,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
-    ['/peacock auto on', 'give every project a color and icon without asking, worked out from its folder. Off to begin with: a project has no color until you set one'],
+    ['/peacock auto on', 'give every project a color and icon without asking, worked out from its folder. Off to begin with'],
     ['/peacock auto off', 'only the projects you set have a color'],
   ]],
   ['Icon', [
@@ -633,16 +633,16 @@ const NAME_KEEPS = 6
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
-type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string }
+type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string; /** The person cleared it on a new install: it has no color, not even the one projects start with. */ isCleared?: true }
 
 // What the person set for a project, in words, so that clear asks about all it will delete. Each saved field has its
 // word here: a new field without one doesn't type-check.
-const SAVED_AS: Record<keyof Saved, string> = { color: 'color', glyph: 'icon', scene: 'backdrop', strength: 'backdrop', pet: 'pet', petStrength: 'pet' }
+const SAVED_AS: Record<Exclude<keyof Saved, 'isCleared'>, string> = { color: 'color', glyph: 'icon', scene: 'backdrop', strength: 'backdrop', pet: 'pet', petStrength: 'pet' }
 
 function savedWords(saved: Saved): string[] {
   // A cat or dog saved as the scene, from when they were scenes, is a pet and its strength is the pet's.
   const wasScene = typeof saved.scene === 'string' && isPet(saved.scene)
-  const words = (Object.keys(SAVED_AS) as (keyof Saved)[]).filter(field => saved[field] !== undefined).map(field => (wasScene && SAVED_AS[field] === 'backdrop' ? 'pet' : SAVED_AS[field]))
+  const words = (Object.keys(SAVED_AS) as (keyof typeof SAVED_AS)[]).filter(field => saved[field] !== undefined).map(field => (wasScene && SAVED_AS[field] === 'backdrop' ? 'pet' : SAVED_AS[field]))
 
   return [...new Set(words)]
 }
@@ -698,7 +698,14 @@ function edit($: EngineInterface, key: string, change: (now: unknown) => unknown
 }
 
 /** Change some of what is saved for a project and keep the rest. */
-const editLook = ($: EngineInterface, key: string, change: Saved): Promise<void> => edit($, key, now => ({ ...(now as Saved | undefined), ...change }))
+async function editLook($: EngineInterface, key: string, change: Saved): Promise<void> {
+  await edit($, key, now => ({ ...(now as Saved | undefined), ...change }))
+
+  // They know how to pick a color now, whichever way they did.
+  if (change.color !== undefined) {
+    await endHint($)
+  }
+}
 
 /** Turn places on or off and keep the others as they are. */
 const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): Promise<void> =>
@@ -711,7 +718,7 @@ const editPlaces = ($: EngineInterface, change: (places: Place[]) => Place[]): P
   })
 
 // The choices that cover every project, next to each project's own under look:<folder>.
-const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details']
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details', 'start']
 const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
 // Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
 const isSound = (key: string, value: unknown): boolean =>
@@ -732,11 +739,14 @@ async function lookAt($: EngineInterface, root: string): Promise<Look> {
   const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
   const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
 
-  // A project has a color once the person sets one for it, or when they turned automatic looks on. Until then it is
-  // plain: no color is drawn for it anywhere. An icon they chose still shows, and brings no color nobody picked.
-  const isPlain = color === undefined && !(await isAuto($))
+  // A project has a color once the person sets one for it, when they turned automatic looks on, or from the start on a new
+  // install. Without any of those it is plain: no color is drawn for it anywhere. An icon they chose still shows, and
+  // brings no color nobody picked.
+  const isBare = color === undefined && !(await isAuto($))
+  const isStart = isBare && saved.isCleared !== true && (await hasStart($))
+  const isPlain = isBare && !isStart
 
-  return { name: nameOf(root), root, color: color ?? auto.color, glyph: glyph ?? auto.glyph, ...(isPlain ? { isPlain: true as const, ...(glyph === undefined ? {} : { hasIcon: true as const }) } : {}) }
+  return { name: nameOf(root), root, color: color ?? (isStart ? START_COLOR : auto.color), ...(isStart ? { isStart: true as const } : {}), glyph: glyph ?? auto.glyph, ...(isPlain ? { isPlain: true as const, ...(glyph === undefined ? {} : { hasIcon: true as const }) } : {}) }
 }
 
 const levelOf = (saved: unknown): Strength => (typeof saved === 'string' && isStrength(saved) ? saved : DEFAULT_STRENGTH)
@@ -995,7 +1005,13 @@ async function bringOver($: EngineInterface): Promise<void> {
     .sort((a, b) => b.mtimeMs - a.mtimeMs)
   // A file that can't be read is tried again the next time. Until then this remembers the files that were read and the
   // choices already settled here, so nothing the person has cleared since comes back.
-  const settled = new Set<unknown>([...(await $.store.keys()), ...(Array.isArray(brought) ? brought : [])])
+  const mine = await $.store.keys()
+  const settled = new Set<unknown>([...mine, ...(Array.isArray(brought) ? brought : [])])
+
+  // The starting color comes over only to a copy that has nothing yet: in one already in use, projects would turn blue.
+  if (mine.length > 0) {
+    settled.add('start')
+  }
   let isWhole = true
 
   // This copy's own file is in the list too. Everything in it is already settled, so it adds nothing.
@@ -1026,6 +1042,47 @@ async function bringOver($: EngineInterface): Promise<void> {
   const isFile = (name: unknown): boolean => files.some(file => file.name === name)
 
   await $.store.set('brought', isWhole ? true : [...settled].filter(one => isFile(one) || isChoice(String(one))))
+}
+
+// On a new install every project starts in this color, so there is something to see before anything is set.
+const START_COLOR = COLORS['blue']!
+
+// Marks a new install, under 'start': true while the line that says how to pick a color shows, false once it is gone for
+// good. Nothing is saved for someone who already uses Peacock for Claude, so none of their projects turn blue. It is new
+// only when this copy has saved nothing and no copy has a file, not even an empty one. When that can't be told, it is not
+// new. In the cloud every session has a computer of its own and would look new each time, so none is.
+async function markNew($: EngineInterface): Promise<void> {
+  if ((await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true' || (await $.store.keys()).length > 0) {
+    return
+  }
+  const folder = await storeFolder($)
+
+  if (folder === undefined) {
+    return
+  }
+  // Claude Code makes the folder when a plugin first saves something, so on a new computer it isn't there yet.
+  const files = await $.fs.list(folder).catch(error => {
+    if (/\bENOENT\b/.test(String(error))) {
+      return []
+    }
+    throw error
+  })
+
+  if (!files.some(file => /^peacock_.+\.json$/.test(file.name))) {
+    await $.store.set('start', true)
+  }
+}
+
+// Whether projects start in blue here. Choosing automatic colors, on or off, takes its place.
+async function hasStart($: EngineInterface): Promise<boolean> {
+  return typeof (await $.store.get('start')) === 'boolean' && (await $.store.get('auto')) === undefined
+}
+
+// The line that says how to pick a color has done its job, in every project.
+async function endHint($: EngineInterface): Promise<void> {
+  if ((await $.store.get('start')) === true) {
+    await $.store.set('start', false)
+  }
 }
 
 // Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
@@ -1396,7 +1453,7 @@ function petSpot(scene: Pet): Spot {
   return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + clear, pane, ...panel } : { isAway: true }
 }
 
-const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root), await readFavorites($)])
+const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, current.isStart === true, await $.store.get('start'), await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root), await readFavorites($)])
 
 async function apply($: EngineInterface): Promise<Look> {
   const current = await resolveLook($)
@@ -1434,7 +1491,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const { scenery, guest } = await readDrawn($, current.root, lit)
   const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
   const lines = [
-    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${icons ? `${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}` : ''}`,
+    `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${current.isStart ? ', the color every project starts with' : ''}${icons ? `${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}` : ''}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     ...((await hasDetails($)) ? ['- Board details: on; /peacock hide details turns them off'] : []),
@@ -1455,8 +1512,11 @@ async function statusBlock($: EngineInterface): Promise<string> {
 // drawn without one. In bold and with a sign, so it isn't read past.
 const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, or \`/peacock pick\` to choose from a list. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
 
+// Whether a place draws the project's color. An icon shows without one, and nudges have none.
+const needsColor = (place: Place): boolean => place !== 'icon' && place !== 'nudges'
+
 // Puts that line above a reply. Not while Peacock is paused or every place is off: then a color wouldn't show either.
-const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).some(place => place !== 'icon' && place !== 'nudges') ? `${noColor(await isIcons($))}\n\n${text}` : text })
+const flagged = async ($: EngineInterface, text: string): Promise<{ text: string }> => ({ text: (await resolveLook($)).isPlain && (await readPlaces($)).some(needsColor) ? `${noColor(await isIcons($))}\n\n${text}` : text })
 
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => flagged($, `${did}\n\n${await statusBlock($)}`)
@@ -1507,7 +1567,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (current.isPlain) {
       return flagged($, `To give every project a color without asking, use /peacock auto on.\n\n${HELP}`)
     }
-    return { text: `${await iconBefore($, current)}${project}: color ${current.color}.\n\n${HELP}` }
+    return { text: `${await iconBefore($, current)}${project}: color ${current.color}${current.isStart ? ', the one every project starts with. Choose its own with /peacock pick' : ''}.\n\n${HELP}` }
   }
 
   if (verb === 'status') {
@@ -1540,7 +1600,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const word = value.trim().toLowerCase()
 
     if (word === '') {
-      return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, worked out from its folder. /peacock auto off turns them off.' : 'Automatic colors are off: a project has a color only once you set one. /peacock auto on gives every project a color and icon.' }
+      return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, worked out from its folder. /peacock auto off turns them off.' : `Automatic colors are off: ${(await hasStart($)) ? 'a project is blue until you set its color' : 'a project has a color only once you set one'}. /peacock auto on gives every project a color and icon.` }
     }
     if (word !== 'on' && word !== 'off') {
       return { text: `Peacock doesn't know "auto ${value.trim()}". Use /peacock auto on or /peacock auto off.` }
@@ -1601,27 +1661,35 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if (verb === 'clear') {
     const mine = savedWords(saved)
 
-    if (mine.length === 0) {
+    if (mine.length === 0 && !current.isStart) {
       return { text: `There is nothing to clear: you have set nothing for ${project}.` }
     }
-    if (!(await sure($, `Forget everything you set for ${current.name}: its ${mine.join(', ').replace(/, ([^,]*)$/, ' and $1')}?${(await isAuto($)) ? ' Its color and icon will be the automatic ones.' : ''} It cannot be undone.`, 'Clear this project'))) {
+    const question =
+      mine.length === 0
+        ? `Clear the blue ${current.name} started with? It will have no color until you set one.`
+        : `Forget everything you set for ${current.name}: its ${mine.join(', ').replace(/, ([^,]*)$/, ' and $1')}?${(await isAuto($)) ? ' Its color and icon will be the automatic ones.' : current.isStart ? ' The blue it started with goes too.' : ''} It cannot be undone.`
+
+    if (!(await sure($, question, 'Clear this project'))) {
       return { text: 'Nothing was cleared.' }
     }
     // The yes was about what the question named. If another session changed it since, nothing is deleted.
     let isSame = true
+    // On a new install a project with nothing saved is blue, so that this one was cleared has to be saved.
+    const cleared: Saved | undefined = (await $.store.get('start')) === undefined ? undefined : { isCleared: true }
     await edit($, key, now => {
       isSame = JSON.stringify(now ?? {}) === JSON.stringify(saved)
 
-      return isSame ? undefined : now
+      return isSame ? cleared : now
     })
 
     if (!isSame) {
       return { text: `Nothing was cleared: what is set for ${project} changed while the question was open. Run /peacock clear again to see what it would forget now.` }
     }
+    await endHint($)
     const fresh = await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${await iconBefore($, fresh)}${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
+    return done($, mine.length === 0 ? `${project} has no color now. Every other project is unchanged.` : `Everything you set for ${project} is forgotten${fresh.isPlain ? ', so it has no color now' : `, and it has its automatic look again: ${await iconBefore($, fresh)}${fresh.color}`}. Your places and favorites are shared by every project, so they are kept.`)
   }
 
   if (verb === 'color') {
@@ -1960,6 +2028,8 @@ export const register: Register = on => {
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
+    // Before anything else is saved: what is saved is how it tells.
+    await markNew($).catch(() => undefined)
     // A file that can't be read is left for the next session to try.
     await bringOver($).catch(() => undefined)
     await movePets($).catch(error => $.ui.log(`peacock: pets not carried over: ${String(error)}`))
@@ -2265,6 +2335,47 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap="sm" backgroundColor="transparent">
         {await nudgeCards($, e, list, await $.clock.now(), e.props.bodyColumns)}
+        {await next(e)}
+      </Box>
+    )
+  })
+
+  // On a new install, one line above the band says how to pick a color, until they pick one or press its X. It shows only
+  // while there is blue to see. It wraps in a narrow window, so the command is never cut.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const current = await read($, look)
+
+    if (current?.isStart !== true || e.props.hasSurvey || e.props.isCollapsed || (await $.store.get('start')) !== true || !(await readPlaces($)).some(needsColor)) {
+      return next(e)
+    }
+    const { Box, Button, Text } = $.ui.resolve(e)
+    // As on a nudge: a small padded button where the app can draw one, not its framed one.
+    const isCard = e.surface === 'desktop' && (await hasCards($))
+    const dismiss = async (): Promise<void> => {
+      await endHint($)
+      await $.ui.invalidate('ui.render')
+    }
+
+    return (
+      <Box flexDirection="column" gap="sm" backgroundColor="transparent">
+        <Box gap="sm" alignItems="flex-start">
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Text>
+              Projects start in blue. Type <Text bold>/peacock pick</Text> to give this one its own color.
+            </Text>
+          </Box>
+          <Box flexShrink={0}>
+            <Button key="peacock-start-hide" plain label="Dismiss" {...(isCard ? {} : { dimColor: true })} onPress={dismiss}>
+              {isCard ? (
+                <Box paddingX={EDGE} alignItems="center">
+                  <Text dimColor>✕</Text>
+                </Box>
+              ) : (
+                '✕'
+              )}
+            </Button>
+          </Box>
+        </Box>
         {await next(e)}
       </Box>
     )

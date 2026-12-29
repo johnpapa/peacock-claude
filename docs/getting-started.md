@@ -2,13 +2,13 @@
 
 You need Peacock for Claude [installed](../README.md#install) and two projects.
 
-1. **Color the first project.** Open a session in it and type:
+1. **Color the first project.** Every project starts in blue. Open a session in this one and type:
 
    ```text
-   /peacock blue
+   /peacock green
    ```
 
-   A row appears above the message box with the project's icon in blue, its name, and its status.
+   The row above the message box shows the project's icon in green, its name, and its status.
 
 2. **Color the second one.** Open a session there and type:
 

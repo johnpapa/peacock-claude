@@ -17,7 +17,7 @@ Still stuck? See Claude Code's [mod troubleshooting page](https://code.claude.co
 
 Check these three:
 
-- **The project has no color.** Until it does, only an icon or a pet shows. Type `/peacock green`.
+- **The project has no color,** as after `/peacock clear`. Until it does, only an icon or a pet shows. Type `/peacock green`.
 - **Peacock for Claude is paused.** Type `/peacock resume`.
 - **The app doesn't draw it.** See [where it works](../README.md#where-it-works).
 

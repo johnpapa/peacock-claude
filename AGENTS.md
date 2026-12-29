@@ -12,6 +12,7 @@ Peacock for Claude is a Claude Code mod (plugin name `peacock`). It gives each p
 - `types/index.d.ts`: the `$.state` contract.
 - `tests/peacock.test.tsx`: the tests.
 - `docs/`: the guides, one page for each feature.
+- `media/`: what it takes to remake the videos. The videos themselves go on the release, never in the repository.
 
 ## Naming
 
