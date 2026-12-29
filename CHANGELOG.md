@@ -25,6 +25,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
+- [Contributing](CONTRIBUTING.md) has a short note about AI help, and [`AGENTS.md`](AGENTS.md) says that commits name people, not AI tools. ([#188](https://github.com/johnpapa/peacock-claude/pull/188))
 - A new page, [What's on by default](docs/defaults.md), lists everything that is on or off when you install Peacock for Claude, with the command to change each one. The README and [the docs](docs/README.md) now list it and [Commands](docs/commands.md) first, and the docs are in groups. ([#186](https://github.com/johnpapa/peacock-claude/pull/186))
 - The README shows how to install Peacock for Claude right under the first pictures, then the board, then the pets. Its docs table is now one line, and how to develop is in a new [`CONTRIBUTING.md`](CONTRIBUTING.md). ([#177](https://github.com/johnpapa/peacock-claude/pull/177))
 - A [`media`](media/README.md) folder holds the scenes and drawings behind the board and nudges videos, so they can be remade. It changes nothing in the mod. ([#178](https://github.com/johnpapa/peacock-claude/pull/178))

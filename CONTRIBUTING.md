@@ -2,6 +2,8 @@
 
 Found a bug or have an idea? Open an [issue](https://github.com/johnpapa/peacock-claude/issues). To change the code or the docs, read [AGENTS.md](AGENTS.md) first: it has the rules for branches, pull requests and the changelog, for people and agents.
 
+Maintained with a little help from AI.
+
 ## Develop
 
 From a clone of this repository, check the plugin:
