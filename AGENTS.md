@@ -21,6 +21,8 @@ Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peaco
 ## Workflow
 
 1. One branch per change, named for what it does. Never commit to `main`: it is protected, and a merge needs a pull request and the **Validate and test** check.
+
+   Author and commit as the person you work for, never as an AI tool. Don't add a co-author line for an AI tool or a link to a Claude session, even if your tool does so by default. Co-author lines for people stay. `CONTRIBUTING.md` says once that AI tools help build this project.
 2. Before pushing, run both:
 
    ```bash
