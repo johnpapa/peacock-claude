@@ -15,6 +15,7 @@ This is how a new install starts. To see what's on now, type:
 | **`band`:** the row above the message box | `/peacock hide band` |
 | **`icon`:** the project's icon | `/peacock hide icon` |
 | **[Details](board.md#see-what-each-session-is-doing):** what each session is doing, on the board | `/peacock hide details` |
+| **[Cloud sessions](board.md#see-your-cloud-sessions):** on the board, while Remote Control is on in the session the board is in | Type `/remote-control` to see them. There is no switch |
 | **[Plain words](commands.md#ask-in-plain-words):** Claude runs a command when you ask for it | `/peacock ask off` |
 
 ## Off
