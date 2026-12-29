@@ -214,12 +214,12 @@ export const PLACES = {
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   pet: 'a pet beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
   beside: 'a small marker beside the prompt: the project\'s icon in its color, and its name where there is room',
-  nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card; quiet until the board\'s details are on, which /peacock show nudges turns on',
+  nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card',
 } as const
 
 export type Place = keyof typeof PLACES
 
-export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon', 'nudges']
+export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon']
 
 export const isPlace = (word: string): word is Place => own(PLACES, word)
 
