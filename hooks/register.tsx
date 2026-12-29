@@ -874,13 +874,38 @@ type Listed = {
 // Where a session runs, in the words the board uses. The docs don't list these values, so one that isn't here still gets a name.
 const DESKTOP = 'Desktop app'
 const TERMINAL = 'Terminal'
+const BACKGROUND = 'Background'
 const APPS = new Map<unknown, string>([
   ['cli', TERMINAL],
   ['claude-vscode', 'VS Code'],
   ['claude-desktop', DESKTOP],
 ])
 const whereOf = (kind: unknown, entrypoint: unknown): string | undefined =>
-  kind === 'bg' || kind === 'background' ? 'Background' : typeof entrypoint === 'string' ? (APPS.get(entrypoint) ?? 'Another app') : undefined
+  kind === 'bg' || kind === 'background' ? BACKGROUND : typeof entrypoint === 'string' ? (APPS.get(entrypoint) ?? 'Another app') : undefined
+
+// The same words as they read in a title. The order is the order they are named in.
+const IN_TITLE = new Map([
+  [TERMINAL, 'Terminal'],
+  ['VS Code', 'VS Code'],
+  [DESKTOP, 'the desktop app'],
+])
+
+/** The title over the sessions in other apps, from where each one runs. It names one app or two; more would be too long. */
+function elsewhereTitle(wheres: (string | undefined)[]): string {
+  const kinds = new Set(wheres)
+  const named = [...IN_TITLE].filter(([where]) => kinds.has(where)).map(([, words]) => words)
+  // Two sessions in apps the board doesn't know may be in two different ones.
+  const place =
+    named.length === kinds.size && named.length <= 2
+      ? named.join(' and ')
+      : kinds.size === 1 && kinds.has(BACKGROUND)
+        ? 'the background'
+        : wheres.length === 1
+          ? 'another app'
+          : 'other apps'
+
+  return `In ${place} · ${wheres.length}`
+}
 
 const STATUSES: readonly unknown[] = ['waiting', 'busy', 'idle']
 const WHY_MAX = 40
@@ -3015,11 +3040,12 @@ export const register: Register = on => {
         {group('Idle', idle, shownIdle)}
         {elsewhere.length > 0 && (
           <Box flexDirection="column" gap={titleGap}>
-            {/* Folded, the title still says when one of them waits, so none waits unseen. */}
+            {/* Folded, the title still says when one of them waits, so none waits unseen. A narrow panel moves those words to the next
+                line together. */}
             <Title
               id="board-elsewhere"
-              text={`In other apps · ${elsewhere.length}`}
-              alert={waitsElsewhere === 0 ? '' : ` · ${waitsElsewhere} ${waitsElsewhere === 1 ? 'needs' : 'need'} you`}
+              text={elsewhereTitle(elsewhere.map(row => labels.get(row.id)?.where))}
+              alert={waitsElsewhere === 0 ? '' : ` ·\u00a0${waitsElsewhere}\u00a0${waitsElsewhere === 1 ? 'needs' : 'need'}\u00a0you`}
               isOpen={isElsewhereOpen}
               onPress={() => update($, view, now => ({ ...now, isElsewhereOpen: !now.isElsewhereOpen }))}
             />

@@ -17,7 +17,7 @@ Sessions are in groups:
 - **Needs you:** sessions waiting for your answer or permission, the longest wait first.
 - **Working:** sessions where Claude is busy. Click the title to fold the group.
 - **Idle:** sessions with nothing to do, the last to finish first. With more than six, **Show more** shows the rest. This group folds too.
-- **In other apps:** sessions in another app than the one you're in, such as a terminal or VS Code. It starts folded, and its title says if one needs you. Open it, and each row says where to find that session.
+- **In other apps:** sessions in another app than the one you're in. The title names one app or two, such as **In Terminal** or **In Terminal and VS Code**. It says **In other apps** for more. The group starts folded, and its title says if one needs you. Open it, and each row says where to find that session. **Terminal** means any terminal, including the one inside VS Code or a JetBrains IDE.
 
 Each row shows the session's title, its project, and how long since its status changed. To set a title, type `/rename` in that session.
 
