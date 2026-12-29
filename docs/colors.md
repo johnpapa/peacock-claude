@@ -44,22 +44,22 @@ These are built in, and each one shows clearly in light and dark mode:
 
 ## Choose where it shows
 
-A place is a part of the app that can take the color. Turn one on with `/peacock show <place>` and off with `/peacock hide <place>`. Your choice covers every project.
+A place is a part of the app that can take the color. Turn one on with `/peacock show <place>` and off with `/peacock hide <place>`. Your choice covers every project. See [which are on by default](defaults.md).
 
-| Place | What it changes | At first |
-| --- | --- | --- |
-| `accent` | Links, slash commands, switches, and buttons | On |
-| `band` | The row above the message box: icon, project, status, time, and the color's hex value. A narrow window drops the hex value first | On |
-| `icon` | The project's icon, everywhere. Off, the project's name takes the color | On |
-| `nudges` | No color: a line above the message box [when another session needs you](nudges.md) | Off |
-| `outline` | A border around the band. Needs `band` on | Off |
-| `messages` | Your message bubbles. In the terminal, a bar beside them | Off |
-| `border` | A border around your message bubbles | Off |
-| `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop | Off |
-| `headings` | Headings in Claude's replies | Off |
-| `tools` | The rows for tool calls, such as reading a file | Off |
-| `beside` | The icon and project name beside the message box | Off |
-| `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) | Off |
+| Place | What it changes |
+| --- | --- |
+| `accent` | Links, slash commands, switches, and buttons |
+| `band` | The row above the message box: icon, project, status, time, and the color's hex value. A narrow window drops the hex value first |
+| `icon` | The project's icon, everywhere. Off, the project's name takes the color |
+| `nudges` | No color: a line above the message box [when another session needs you](nudges.md) |
+| `outline` | A border around the band. Needs `band` on |
+| `messages` | Your message bubbles. In the terminal, a bar beside them |
+| `border` | A border around your message bubbles |
+| `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop |
+| `headings` | Headings in Claude's replies |
+| `tools` | The rows for tool calls, such as reading a file |
+| `beside` | The icon and project name beside the message box |
+| `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) |
 
 The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `outline`, `messages`, and `beside`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `outline`.
 
