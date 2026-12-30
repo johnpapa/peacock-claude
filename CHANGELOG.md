@@ -33,11 +33,17 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
-- **Runs from a script stay off the board.** `claude -p` and the Agent SDK each showed up as a session, for up to a minute after they ended too. The same goes for a run that Claude starts from the desktop app. A session you close right after a reply no longer stays on the board either. (#PR)
+<<<<<<< HEAD
+- **Runs from a script stay off the board.** `claude -p` and the Agent SDK each showed up as a session, for up to a minute after they ended too. The same goes for a run that Claude starts from the desktop app. A session you close right after a reply no longer stays on the board either. ([#219](https://github.com/johnpapa/peacock-claude/pull/219))
+=======
+- **A new install always gets its automatic colors.** If the session's status changed while Peacock for Claude was still starting for the first time, the install could be taken for an old one, with no automatic colors, ever. This never showed in real first runs. ([#214](https://github.com/johnpapa/peacock-claude/pull/214))
+>>>>>>> origin/main
 - **Turning on only `footer` keeps your app theme.** So does `border`, a pet or a backdrop on its own, or `backdrop` with none picked. Each used to replace your theme with default grays and blue. ([#209](https://github.com/johnpapa/peacock-claude/pull/209))
 - **`/peacock show` and `/peacock hide` work while Peacock for Claude is paused:** the change is saved and shows when you resume, and the reply says so. They used to answer that it is paused and forget what you asked for. ([#197](https://github.com/johnpapa/peacock-claude/pull/197))
 - `/peacock pet` and `/peacock backdrop` work while paused in the same way. ([#199](https://github.com/johnpapa/peacock-claude/pull/199))
+- **A nudge you hid stays hidden until that session waits for something new.** It used to come back after your computer slept, and when you typed `/peacock hide activity` or turned nudges off and on. ([#211](https://github.com/johnpapa/peacock-claude/pull/211))
 - After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **No part of a password in a web address shows on the board.** When Claude read a page whose address has a login in it, and the password had an `@`, the part after the `@` showed on the board and was saved on your computer. Now only the site is named, or just "a page" when the site isn't clear. ([#212](https://github.com/johnpapa/peacock-claude/pull/212))
 - The **Peacock status** titles further up the conversation change with your project's color, like your messages and Claude's headings. They used to keep the color they were printed in. The dot, hex value and icon under each one still show what was set at the time. ([#190](https://github.com/johnpapa/peacock-claude/pull/190))
 - One of the tests for nudges no longer fails now and then on a busy computer. It changes nothing in the mod. ([#187](https://github.com/johnpapa/peacock-claude/pull/187))
 
