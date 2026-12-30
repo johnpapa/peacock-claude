@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
-import { AWAY_MAX, AWAY_MS, awayIn } from '../hooks/cloud'
+import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -5643,4 +5643,23 @@ test('the board lists cloud sessions in the same groups as the rest, marked as c
   await later()
   expect(app.calls).toBe(closedAt)
   expect(JSON.stringify([...store.entries()])).not.toMatch(/copilot|N8N|Laptop|slow one|back in time|here again|wide/)
+})
+
+test('one cloud session always shows before "Show more", in place of the oldest that would have, and never of the board\'s own', () => {
+  const few = (rows: string[], own: string) => firstFew(rows, rows.indexOf(own), 5, row => row.startsWith('cloud'))
+  const here = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+  // None from the cloud: the first five, as before, or four and the board's own when it is further down.
+  expect(few(here, 'a')).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(few(here, 'g')).toEqual(['a', 'b', 'c', 'd', 'g'])
+  expect(few(here, 'nobody')).toEqual(['a', 'b', 'c', 'd', 'e'])
+  // Some from the cloud, all held back: the first of them takes the last place. Still five rows.
+  expect(few([...here, 'cloud-1', 'cloud-2'], 'a')).toEqual(['a', 'b', 'c', 'd', 'cloud-1'])
+  expect(few([...here, 'cloud-1', 'cloud-2'], 'g')).toEqual(['a', 'b', 'c', 'g', 'cloud-1'])
+  expect(few([...here, 'cloud-1'], 'e')).toEqual(['a', 'b', 'c', 'e', 'cloud-1'])
+  expect(few([...here, 'cloud-1'], 'nobody')).toEqual(['a', 'b', 'c', 'd', 'cloud-1'])
+  // One already among the first five: nothing moves.
+  expect(few(['a', 'b', 'cloud-1', 'cloud-2', 'cloud-3', 'cloud-4', 'cloud-5'], 'a')).toEqual(['a', 'b', 'cloud-1', 'cloud-2', 'cloud-3'])
+  // Only cloud sessions and the board's own.
+  expect(few(['a', ...Array.from({ length: 9 }, (_, at) => `cloud-${at}`)], 'a')).toEqual(['a', 'cloud-0', 'cloud-1', 'cloud-2', 'cloud-3'])
+  expect(few([], 'a')).toEqual([])
 })

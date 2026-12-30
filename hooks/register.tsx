@@ -7,7 +7,7 @@ import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, openBeside, readOpened } from './open'
-import { CLOUD, lookAway, readAway, resetAway } from './cloud'
+import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
@@ -3034,11 +3034,12 @@ export const register: Register = on => {
     const waiting = near.filter(row => rank(row) === 0)
     const waitsElsewhere = elsewhere.filter(row => rank(row) === 0).length
     // The last to finish is first, so what "Show more" holds back is the oldest. The board's own session always shows.
-    // Those beyond this computer come after its own: an idle one in the cloud can be days old.
+    // Those beyond this computer come after its own: an idle one in the cloud can be days old. One of them always shows,
+    // so nobody has to press "Show more" to learn that the cloud is listed.
     const idle: (Row | Away)[] = [...near.filter(row => rank(row) === 2).sort((a, b) => finished(b) - finished(a)), ...farOf('idle')]
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
     const ownAt = idle.findIndex(row => !('where' in row) && row.id === sessionId)
-    const shownIdle = isCut ? idle.filter((_, at) => at === ownAt || at < (ownAt < IDLE_MAX ? IDLE_MAX : IDLE_MAX - 1)) : idle
+    const shownIdle = isCut ? firstFew(idle, ownAt, IDLE_MAX, row => 'where' in row) : idle
 
     return (
       <Box flexDirection="column" gap={groupGap}>

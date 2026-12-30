@@ -116,3 +116,21 @@ export async function lookAway($: EngineInterface): Promise<void> {
     await update($, away, () => next).catch(() => undefined)
   }
 }
+
+/**
+ * The rows that show before "Show more": the first few, the board's own session wherever it is, and at least one from
+ * beyond this computer when there is one, in place of the last of the others. They keep their order.
+ */
+export function firstFew<T>(rows: T[], ownAt: number, max: number, isAway: (row: T) => boolean): T[] {
+  const kept = new Set(rows.map((_, at) => at).filter(at => at === ownAt || at < (ownAt < max ? max : max - 1)))
+  const awayAt = rows.findIndex(isAway)
+  if (awayAt >= 0 && ![...kept].some(at => isAway(rows[at] as T))) {
+    const last = [...kept].filter(at => at !== ownAt).at(-1)
+    if (last !== undefined && kept.size > 1) {
+      kept.delete(last)
+    }
+    kept.add(awayAt)
+  }
+
+  return rows.filter((_, at) => kept.has(at))
+}
