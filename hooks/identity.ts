@@ -86,12 +86,22 @@ export const parseColor = (text: string): string | undefined => {
 // The longest emoji joins about ten code points. A letter can carry any number of marks, so there has to be an end.
 const LONGEST_ICON = 16
 
-/** One visible character, which for an emoji such as 👩‍💻 can be several joined ones, or two code points; undefined otherwise. */
+// Something to see: a letter, number, sign or emoji, or one of a font's own characters, such as the Apple logo. The
+// blanks that count as letters or signs, such as U+3164 and the empty braille cell, are left out.
+const VISIBLE = /(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{P}\p{S}\p{Co}\p{Extended_Pictographic}]/u
+
+/** One visible character, which for an emoji such as 👩‍💻 can be several joined ones; undefined otherwise. */
 export const parseGlyph = (text: string): string | undefined => {
   const word = text.trim()
-  const { length } = [...word]
 
-  return (length >= 1 && length <= 2) || (length <= LONGEST_ICON && [...new Intl.Segmenter().segment(word)].length === 1) ? word : undefined
+  return VISIBLE.test(word) && [...word].length <= LONGEST_ICON && [...new Intl.Segmenter().segment(word)].length === 1 ? word : undefined
+}
+
+/** An icon as it was saved. Two characters, such as ab, could be saved before, so they still show. */
+export const savedGlyph = (text: string): string | undefined => {
+  const word = text.trim()
+
+  return parseGlyph(word) ?? (VISIBLE.test(word) && [...word].length === 2 ? word : undefined)
 }
 
 /**

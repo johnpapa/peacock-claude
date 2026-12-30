@@ -27,10 +27,15 @@ const about = (text: unknown): string => {
 // A file by its name alone: the folders say little on a row, and can hold a name the person keeps private.
 const file = (path: unknown): string => oneLine(typeof path === 'string' ? path.split(/[\\/]/).filter(part => part !== '').at(-1) : '', 60) || 'a file'
 
+// A web address by its site alone. A login can come before the site, and its password can hold any character, so the site is
+// what follows the last @. Where it can't be told from a part of the login, no site is named.
 const site = (url: unknown): string => {
-  const host = /^https?:\/\/(?:[^/?#@]*@)?([^/?#:]+)/i.exec(typeof url === 'string' ? url.trim() : '')?.[1]
+  const [, start = '', rest = ''] = /^https?:\/\/([^/\\?#]*)(.*)$/is.exec(typeof url === 'string' ? url.trim() : '') ?? []
+  const host = /^([\p{L}\p{M}\p{N}._-]+|\[[\da-f:.]+\])(?::\d*)?$/iu.exec(start.slice(start.lastIndexOf('@') + 1))?.[1]
+  // With an @ further on, as in "ada:p@ss/word@site.com", the login may not have ended yet. A plain site name is trusted.
+  const isUnsure = rest.includes('@') && !/^[^@:]+\.[^@:]+$/.test(start)
 
-  return host === undefined ? '' : ` on ${oneLine(host, 60)}`
+  return host === undefined || isUnsure ? '' : ` on ${oneLine(host, 60)}`
 }
 
 /**
