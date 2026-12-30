@@ -12,7 +12,7 @@ Each project has one color. These set it:
 
 | Command | What it does |
 | --- | --- |
-| `/peacock <name>` | Sets this project's color: `red`, `orange`, `brown`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, or `olive`. See [the colors](colors.md#choose-a-color) |
+| `/peacock <name>` | Sets this project's color: `red`, `orange`, `brown`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `olive`, or `slate`. See [the colors](colors.md#choose-a-color) |
 | `/peacock <#hex>` | Sets any six-digit color, such as `/peacock #b5179e` |
 | `/peacock color <name or #hex>` | The same as the two above |
 | `/peacock pick` | Opens a list of every color and your favorites, to click |

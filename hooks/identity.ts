@@ -13,14 +13,15 @@ export const COLORS: Record<string, string> = {
   purple: '#9a45cf',
   pink: '#e0529c',
   olive: '#808000',
+  slate: '#64748b',
 }
 
 // A name that was replaced and still works when typed. Amber looked brown, so it is called brown now.
 const RENAMED: Record<string, string> = { amber: 'brown' }
 
-// The colors automatic looks pick from, by position. Scarlet was removed, and red holds its place: a shorter list would
-// give almost every automatic project a different color.
-const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'red', 'olive']
+// The colors automatic looks pick from, by position, each once. Slate has the place of scarlet, which is gone. Another
+// order or length would give almost every automatic project a different color.
+const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'slate', 'olive']
 
 export const GLYPHS = ['◆', '●', '▲', '■', '★', '◇', '○', '△', '□', '☆']
 
@@ -191,13 +192,15 @@ export const contrast = (a: string, b: string): number => {
 
 // How far apart a color's strongest and weakest parts are, from 0 to 1. Below this it looks gray, and its hue means little.
 const GRAY_BELOW = 0.06
+// A color less saturated than this, such as slate, gets tints as much quieter: at full strength slate's would be blue's.
+const DULL_BELOW = 0.4
 
 /** The color's hue at a saturation and lightness of your choosing: how a tint is made. A gray has no hue, so its tint is gray too. */
 export const tone = (hex: string, s: number, l: number): `#${string}` => {
   const [hue, own, light] = toHsl(hex)
   const chroma = own * (1 - Math.abs(2 * light - 1))
 
-  return toHex(hue, s * Math.min(1, chroma / GRAY_BELOW), l)
+  return toHex(hue, s * Math.min(1, chroma / GRAY_BELOW, own / DULL_BELOW), l)
 }
 
 /** The places Peacock can show a project's color. Accent, band, icon and border are on by default. */

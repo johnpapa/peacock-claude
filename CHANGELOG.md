@@ -6,6 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
+- **Slate, a twelfth color:** a blue-gray, `#64748b`. Type `/peacock slate`, or click it in `/peacock pick`. ([#PR](https://github.com/johnpapa/peacock-claude/pull/PR))
 - **`/peacock reset` goes back to how Peacock for Claude starts:** only `accent`, `band`, `icon` and `border` on, in every project, and no backdrop or pet in this one. Colors, icons and favorites are kept. It asks first, and its reply gives the commands that undo it. ([#193](https://github.com/johnpapa/peacock-claude/issues/193))
 - **On a new install, each project gets a color automatically:** one of the built-in colors, worked out from its folder, so you can tell projects apart before you type a command. Two projects can get the same one. A line above the message box says how to choose another. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one that started in blue. `/peacock auto on` turns it on. ([#179](https://github.com/johnpapa/peacock-claude/pull/179), [#203](https://github.com/johnpapa/peacock-claude/pull/203))
 - **Each session's model, on the board:** its name follows the project's, such as `shop · Opus 5.6`. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
@@ -13,6 +14,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
+- **Automatic colors use each built-in color once.** Red was in their list twice, so it came up twice as often. Slate has the second spot. If you use automatic colors, about 1 in 12 of your projects changes from red to slate. To keep one red, type `/peacock red` in it. ([#PR](https://github.com/johnpapa/peacock-claude/pull/PR))
+- A color of your own that is close to gray gets quieter message bubbles and page, and a quieter ground behind its backdrop. They were stronger than the color itself. ([#PR](https://github.com/johnpapa/peacock-claude/pull/PR))
 - **A new install starts with `border` on:** a line in the project's color around the band and your messages. If you already use Peacock for Claude, nothing changes until you type `/peacock show border` or `/peacock reset`. In the cloud it still starts off. ([#202](https://github.com/johnpapa/peacock-claude/pull/202))
 - **`beside` is now `footer`:** the project's icon and name at the bottom right, next to the message box. Turn it on with `/peacock show footer`. If you had `beside` on, `footer` is on. ([#200](https://github.com/johnpapa/peacock-claude/pull/200))
 - **`border` now covers both lines:** the one around the band and the one around your messages, turned on and off together with `/peacock show border` and `/peacock hide border`. `outline` was the line around the band and is no longer a place. If you had either one on, `border` is on, so you may see a line you didn't have before. ([#198](https://github.com/johnpapa/peacock-claude/pull/198))
