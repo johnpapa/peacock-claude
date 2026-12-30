@@ -204,7 +204,7 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
-  icon: 'the project\'s icon, wherever it shows: the band, the board and beside the prompt; when off, the project\'s name takes the color instead',
+  icon: 'the project\'s icon, wherever it shows: the band, the board and the footer; when off, the project\'s name takes the color instead',
   messages: 'your own message bubbles in the chat',
   border: 'a line in the project\'s color around the band and around your own message bubbles',
   page: 'the page behind the chat, lightly tinted',
@@ -212,11 +212,19 @@ export const PLACES = {
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   pet: 'a pet beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
-  beside: 'a small marker beside the prompt: the project\'s icon in its color, and its name where there is room',
+  footer: 'the project\'s icon in its color, and its name where there is room, at the bottom right, next to the message box',
   nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card',
 } as const
 
 export type Place = keyof typeof PLACES
+
+/** Places that are gone, each with the place that took over. A list saved with the old one has the new one on. */
+export const FORMER = { outline: 'border', beside: 'footer' } as const satisfies Record<string, Place>
+
+/** The former place a typed word names, in the singular or the plural and in any capitals. */
+export function formerOf(typed: string): keyof typeof FORMER | undefined {
+  return (Object.keys(FORMER) as (keyof typeof FORMER)[]).find(word => word === typed.toLowerCase().replace(/s$/, ''))
+}
 
 export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon']
 

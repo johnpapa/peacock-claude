@@ -39,7 +39,7 @@ It turns off [nudges](nudges.md) and every other place that starts off, in every
 | **`page`:** a light tint behind the conversation | `/peacock show page` |
 | **`headings`:** your color on headings in Claude's replies | `/peacock show headings` |
 | **`tools`:** your color on the rows for tool calls | `/peacock show tools` |
-| **`beside`:** the icon and project name beside the message box | `/peacock show beside` |
+| **`footer`:** the icon and project name at the bottom right, next to the message box | `/peacock show footer` |
 | **Automatic colors:** a different color for each project, chosen for you | `/peacock auto on` |
 
 A color, a pet, or a backdrop you pick is for one project. Everything else here covers every project.
