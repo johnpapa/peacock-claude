@@ -776,13 +776,11 @@ const chosenColor = (saved: unknown): string | undefined => {
   return typeof color === 'string' ? parseColor(color) : undefined
 }
 
-// The empty folder the desktop app starts a session in before it moves it to the project. It is no project.
-const isSpare = (root: string): boolean => /[\\/]\.claude[^\\/]*[\\/]spares[\\/]spare-[^\\/]+$/.test(root)
+// The empty folder the desktop app starts a session in before it moves it to the project, such as
+// ~/.claude/spares/spare-jusJK2. It is no project.
+const isSpare = (root: string): boolean => /[\\/]spares[\\/]spare-[A-Za-z0-9]{6}$/.test(root)
 
-/**
- * The color of every project known here, by folder: the one the person set, or else the automatic one. A folder that is
- * gone, such as a deleted worktree, holds no color. What is saved for it stays, in case it comes back.
- */
+/** The color of every project known here, by folder: the one the person set, or else the automatic one. */
 async function readTaken($: EngineInterface): Promise<Map<string, Taken>> {
   const [chosen, given, guessed] = [new Map<string, Taken>(), new Map<string, Taken>(), new Map<string, Taken>()]
   const now = await $.clock.now()
@@ -813,13 +811,33 @@ async function readTaken($: EngineInterface): Promise<Map<string, Taken>> {
       }
     }
   }
-  const known = [...new Map([...guessed, ...given, ...chosen])].filter(([root]) => !isSpare(root))
-  const isGone = await Promise.all(known.map(([root]) => $.fs.stat(root).then(() => false, error => /\bENOENT\b/.test(String(error)))))
 
-  return new Map(known.filter((_, index) => !isGone[index]))
+  return new Map([...guessed, ...given, ...chosen].filter(([root]) => !isSpare(root)))
 }
 
-const freeFor = (root: string, taken: Map<string, Taken>): string => freeColor(root, [...taken].filter(([other]) => other !== root).map(([, { color }]) => color))
+/** The colors of every project but this one. */
+const colorsBeside = (root: string, taken: Map<string, Taken>): string[] => [...taken].filter(([other]) => other !== root).map(([, { color }]) => color)
+
+// How long a folder may take to say it is there. One on a drive that is offline can take forever, and counts as there.
+const FOLDER_MS = 1_000
+
+/**
+ * A free color for a project. Only when every color is taken does it look at which projects still have their folder: a
+ * deleted one, such as a worktree, no longer holds its color. A drive that is unplugged looks the same, so not sooner.
+ */
+async function freeHere($: EngineInterface, root: string, taken: Map<string, Taken>): Promise<string> {
+  const colors = colorsBeside(root, taken)
+  const color = freeColor(root, colors)
+
+  if (!colors.includes(color)) {
+    return color
+  }
+  const isLate = new Promise<false>(resolve => void $.clock.after(FOLDER_MS, () => resolve(false)))
+  const known = [...taken]
+  const isGone = await Promise.all(known.map(([one]) => Promise.race([isLate, $.fs.stat(one).then(() => false, error => /\bENOENT\b/.test(String(error)))])))
+
+  return freeColor(root, colorsBeside(root, new Map(known.filter((_, index) => !isGone[index]))))
+}
 
 // How long after a project got its color it is looked at once more. By then a save that had to wait has landed or failed.
 const SETTLE_MS = 5_000
@@ -839,7 +857,7 @@ async function giveColor($: EngineInterface, root: string): Promise<string> {
   if (given !== undefined && (given.isNew !== true || (await $.clock.now()) - given.at < SETTLE_MS)) {
     return given.color
   }
-  let color = given?.color ?? freeFor(root, await readTaken($))
+  let color = given?.color ?? (await freeHere($, root, await readTaken($)))
 
   if (isSpare(root)) {
     return color
@@ -858,7 +876,7 @@ async function giveColor($: EngineInterface, root: string): Promise<string> {
       const mine = at
       const taken = await readTaken($)
       const isTaken = [...taken].some(([other, one]) => other !== root && one.color === color && one.at !== undefined && (one.at < mine || (one.at === mine && other < root)))
-      const next = isTaken ? freeFor(root, taken) : color
+      const next = isTaken ? await freeHere($, root, taken) : color
 
       if (next === color) {
         if (given?.at === mine) {
@@ -1157,17 +1175,18 @@ const listedColors = new Map<string, string>()
 async function readOthers($: EngineInterface, all: Map<string, Listed>, seen: Row[]): Promise<Row[]> {
   const others: Row[] = []
   // Nothing is saved for a project that is only listed: it shows the color it would get. Read once, and only if needed.
-  // It is remembered in this session, so that a row keeps its color when another one closes.
+  // It is remembered in this session, so that a row keeps its color when another one closes, until a project takes it.
   let taken: Map<string, Taken> | undefined
   const autoColor = async (root: string): Promise<string> => {
-    const known = readGiven(await $.store.get(`${GIVEN}${root}`))?.color ?? listedColors.get(root)
+    const known = readGiven(await $.store.get(`${GIVEN}${root}`))?.color
 
     if (known !== undefined) {
       return known
     }
-    taken ??= new Map([...[...listedColors].map(([one, color]) => [one, { color }] as const), ...(await readTaken($))])
-    const color = freeFor(root, taken)
-    taken.set(root, { color })
+    taken ??= await readTaken($)
+    const before = listedColors.get(root)
+    const others = new Map([...[...listedColors].map(([one, color]) => [one, { color }] as const), ...taken])
+    const color = before !== undefined && !colorsBeside(root, taken).includes(before) ? before : freeColor(root, colorsBeside(root, others))
     listedColors.set(root, color)
 
     return color
@@ -1188,6 +1207,20 @@ function inOrder(list: Row[], now: number): Row[] {
   const start = (row: Row): number => (row.status !== 'waiting' ? 0 : elapsedText(row.since, now) === undefined ? Infinity : row.since!)
 
   return [...list].sort((a, b) => rank(a) - rank(b) || (start(a) === start(b) ? 0 : start(a) - start(b)) || a.name.localeCompare(b.name))
+}
+
+// Whether an automatic color from another copy is one a project here has, with others free. That project then gets a free
+// one when it opens.
+async function isGivenHere($: EngineInterface, key: string, value: unknown): Promise<boolean> {
+  const color = key.startsWith(GIVEN) ? readGiven(value)?.color : undefined
+
+  if (color === undefined) {
+    return false
+  }
+  const root = key.slice(GIVEN.length)
+  const colors = colorsBeside(root, await readTaken($))
+
+  return colors.includes(color) && !colors.includes(freeColor(root, colors))
 }
 
 // Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
@@ -1238,7 +1271,7 @@ async function bringOver($: EngineInterface): Promise<void> {
       continue
     }
     for (const [key, value] of Object.entries(theirs)) {
-      if (!settled.has(key) && isChoice(key) && isSound(key, value)) {
+      if (!settled.has(key) && isChoice(key) && isSound(key, value) && !(await isGivenHere($, key, value))) {
         await $.store.set(key, value)
         settled.add(key)
       }
