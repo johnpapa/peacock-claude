@@ -286,15 +286,15 @@ test('show and hide choose where the color goes', async ($, on) => {
   expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'messages', 'page', 'no-nudges'])
   expect(inputs().light['bg-user-message']).toMatch(/^#[0-9a-f]{6}$/)
 
-  // The outline is a border on the band, off until asked for.
+  // The border draws a line around the band too, off until asked for.
   const plain = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await plain.find({ type: 'Box' }))?.props.borderColor).toBeUndefined()
   await plain.unmount()
-  await $.command.run(typed('show outline'))
+  await $.command.run(typed('show border'))
   const framed = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect((await framed.find({ type: 'Box' }))?.props.borderColor).toMatch(/^#[0-9a-f]{6}$/)
   await framed.unmount()
-  await $.command.run(typed('hide outline'))
+  await $.command.run(typed('hide border'))
 
   await $.command.run(typed('hide band'))
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -1324,6 +1324,79 @@ test('border draws a border in the color around your own bubbles', async ($, on)
   expect((painted.at(-1) as { style?: unknown }).style).toEqual({ UserMessage: { borderColor: COLORS.green, borderWidth: 1 } })
 })
 
+// Whether the band has a line around it, and your messages, in the desktop app.
+const lines = async ($: TestEngine): Promise<{ band: unknown; messages: unknown }> => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const band = (await ui.find({ type: 'Box' }))?.props.borderColor
+  await ui.unmount()
+
+  return { band, messages: (painted.at(-1) as { style?: { UserMessage?: { borderColor?: unknown } } } | null | undefined)?.style?.UserMessage?.borderColor }
+}
+
+test('border turns the lines around the band and your messages on and off together, and leaves the band hidden if it is', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+  await $.command.run(typed('show border'))
+  expect(await lines($)).toEqual({ band: COLORS.green, messages: COLORS.green })
+  await $.command.run(typed('pause'))
+  expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+  await $.command.run(typed('resume'))
+  await $.command.run(typed('hide band'))
+  expect(await lines($)).toEqual({ band: undefined, messages: COLORS.green })
+  await $.command.run(typed('show band'))
+  await $.command.run(typed('hide border'))
+  expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+})
+
+for (const had of [['outline'], ['border'], ['outline', 'border']]) {
+  test(`a list saved with ${had.join(' and ')} has border on, and hiding it or a reset turns it off for good`, async ($, on) => {
+    const store = engine(on)
+    store.set('look:/work/notes-web', { color: COLORS.green })
+    const saved = ['accent', 'band', ...had, 'no-nudges']
+    store.set('places', saved)
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+    expect(await lines($)).toEqual({ band: COLORS.green, messages: COLORS.green })
+    expect((await $.command.run(typed('status'))).text).toContain('- Places on: accent, band, icon, border\n')
+    // Another change keeps it on, and saves it under its new name only.
+    await $.command.run(typed('show page'))
+    expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'page', 'no-nudges'])
+
+    for (const off of ['hide border', 'hide all', 'reset']) {
+      store.set('places', saved)
+      await $.command.run(typed(off))
+      expect(store.get('places')).not.toContain('outline')
+      expect(store.get('places')).not.toContain('border')
+      expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+    }
+  })
+}
+
+test('outline is no longer a place: typing it changes nothing and gives the command to type', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('show page'))
+  const before = store.get('places')
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+
+  for (const [args, answer] of [
+    ['show outline', 'show border'],
+    ['hide OUTLINES', 'hide border'],
+    ['show outline messages', 'show border messages'],
+    ['hide border outline', 'hide border'],
+  ] as const) {
+    expect(await run(args)).toBe(`The line around the band is part of border now, with the one around your messages. Type /peacock ${answer}.`)
+  }
+  // Beside a word nobody knows, it is one of the words put right.
+  expect(await run('show outline mesages')).toMatch(/Did you mean \/peacock show border messages\?/)
+  expect(store.get('places')).toEqual(before)
+  // It isn't listed or offered anywhere.
+  for (const args of ['show', 'help', 'status', 'show nonsense']) {
+    expect(await run(args)).not.toMatch(/outline/i)
+  }
+})
+
 test('the backdrop is off until a scene is picked, then rides with the colors, soft to begin with', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -1652,7 +1725,7 @@ test('/peacock status says what is set right now', async ($, on) => {
   expect(text).not.toContain('Peacock:')
   expect(text).not.toContain('Project:')
   expect(text).toContain('- Places on: accent, band, icon, page')
-  expect(text).toContain('- Places off: outline, messages, border, headings, tools')
+  expect(text).toContain('- Places off: messages, border, headings, tools')
 
   await $.command.run(typed('pause'))
   expect((await $.command.run(typed('status'))).text).toContain('- Peacock: paused')
@@ -1764,7 +1837,7 @@ for (const mode of ['light', 'dark'] as const) {
   test(`in ${mode} mode, every built-in color is drawn as chosen and its words can be read`, async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-    await $.command.run(typed('show outline messages border page headings tools'))
+    await $.command.run(typed('show messages border page headings tools'))
     const set = (): Record<string, string> => (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs[mode]!
 
     for (const [name, color] of Object.entries(COLORS)) {
@@ -2070,7 +2143,7 @@ test('in a narrow window the band stays one line inside its border: the color co
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
-  await $.command.run(typed('show outline'))
+  await $.command.run(typed('show border'))
   await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
 
   type Part = { type: string; text: string; props: Record<string, unknown>; children: Part[] }
@@ -3364,7 +3437,7 @@ test('reset leaves only the places it starts with and this project without a bac
   store.set('look:/work/other', other)
   store.set('favorites', { brand: '#b5179e' })
 
-  for (const args of ['green', 'icon ★', 'show outline messages nudges', 'backdrop firefly bold', 'pet redpanda', 'hide band']) {
+  for (const args of ['green', 'icon ★', 'show border messages nudges', 'backdrop firefly bold', 'pet redpanda', 'hide band']) {
     await run(args)
   }
   const before = [store.get(key), store.get('places'), store.get('nudges')]
@@ -3376,7 +3449,7 @@ test('reset leaves only the places it starts with and this project without a bac
   } finally {
     saysYes = true
   }
-  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off outline, messages, backdrop, pet and nudges and turns on band, in every project. It also forgets the backdrop and pet of notes-web. Colors, icons and favorites are kept.')
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off messages, border, backdrop, pet and nudges and turns on band, in every project. It also forgets the backdrop and pet of notes-web. Colors, icons and favorites are kept.')
   expect([store.get(key), store.get('places'), store.get('nudges')]).toEqual(before)
 
   const reply = await run('reset')
@@ -3637,7 +3710,7 @@ test('an icon in a project with no color shows without turning on a color', asyn
   expect(painted.every(one => one === null)).toBe(true)
 
   // The band and the marker show the icon and the name, with no color, no dot and no hex value.
-  await $.command.run(typed('show beside outline messages'))
+  await $.command.run(typed('show beside border messages'))
   const BESIDE = { plugin: 'peacock', component: 'BesidePrompt', surface: 'desktop', props: { maxColumns: 40, floatRows: 0, floatColumns: 40, isWorking: false, view: {} } } as never
   for (const place of [{ ...BAND, surface: 'desktop' } as never, { ...BAND, surface: 'terminal' } as never, BESIDE]) {
     const ui = await $.ui.mount(place)
@@ -3746,7 +3819,7 @@ test('hide all turns every place off and show all turns every place on, in every
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
-  const every = ['accent', 'band', 'icon', 'outline', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'beside', 'nudges']
+  const every = ['accent', 'band', 'icon', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'beside', 'nudges']
   await run('blue')
   await run('show messages page')
 

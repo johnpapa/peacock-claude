@@ -831,10 +831,12 @@ async function movePets($: EngineInterface): Promise<void> {
 const NO_ICON = 'no-icon'
 // Nudges were once on to begin with, but drew nothing until the board's details were turned on, and this mark hid them.
 const NO_NUDGES = 'no-nudges'
+// The line around the band was once a place of its own. It is part of border now, so a list saved with either has border on.
+const WAS_OUTLINE = 'outline'
 
 function placesIn(saved: unknown, isNudging: boolean): Place[] {
   const isOn = (place: Place): boolean =>
-    place === 'nudges' ? isNudging : !Array.isArray(saved) ? DEFAULT_PLACES.includes(place) : place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place)
+    place === 'nudges' ? isNudging : !Array.isArray(saved) ? DEFAULT_PLACES.includes(place) : place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place) || (place === 'border' && saved.includes(WAS_OUTLINE))
 
   return (Object.keys(PLACES) as Place[]).filter(isOn)
 }
@@ -1938,8 +1940,16 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
+    const wasOutline = (word: string): boolean => /^outlines?$/i.test(word)
+
+    if (unknown.length > 0 && unknown.every(wasOutline)) {
+      const words = [...new Set(rest.map(word => placeOf(word) ?? 'border'))]
+
+      return { text: `The line around the band is part of border now, with the one around your messages. Type /peacock ${verb} ${words.join(' ')}.` }
+    }
+
     if (unknown.length > 0) {
-      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'activity', 'details'])).filter(word => word !== undefined).map(word => (word === 'details' ? 'activity' : word))
+      const meant = unknown.map(word => (wasOutline(word) ? 'border' : nearest(word, [...Object.keys(PLACES), 'activity', 'details']))).filter(word => word !== undefined).map(word => (word === 'details' ? 'activity' : word))
 
       return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
@@ -2613,12 +2623,12 @@ export const register: Register = on => {
     const lasted = elapsedText(now.since, await read($, checkedAt))
     // The message box itself keeps the app's look, so the border goes on the row that sits on it.
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
-    const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
+    const border = places.includes('border') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
 
     // One line that never crosses its border. What doesn't fit wraps to a line below, which is out of sight: the color's
     // value first, then the time. After that the name is cut, and what the session needs only once the name is short.
     return (
-      <Box gap="sm" alignItems="center" backgroundColor="transparent" {...outline}>
+      <Box gap="sm" alignItems="center" backgroundColor="transparent" {...border}>
         <Box flexGrow={1} flexShrink={1} minWidth={0} height={1} overflow="hidden" flexWrap="wrap" alignItems="center" columnGap="sm" rowGap={1}>
           <Box flexShrink={1} minWidth={0} alignItems="center" gap="sm">
             {icons && color !== undefined && !takesColor(current.glyph) && (
