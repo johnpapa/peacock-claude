@@ -38,6 +38,11 @@ export async function readOpened($: EngineInterface): Promise<Opened | null> {
   return last === null || last.state === 'done' || (last.state === 'opened' && (await $.clock.now()) - last.at > OPENED_MS) ? null : last
 }
 
+/** Ends what an earlier load of the mod left showing: a reload keeps the row's words but loses the wait that would change them. A failure stays. */
+export async function dropLeftover($: EngineInterface): Promise<void> {
+  await update($, opened, (current): Opened | null => (current?.state === 'opening' || current?.state === 'opened' ? { ...current, state: 'done', text: '' } : current))
+}
+
 export async function openBeside($: EngineInterface, id: string, appId: string, name: string): Promise<void> {
   const last = await read($, opened)
 
