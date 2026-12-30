@@ -4312,6 +4312,37 @@ test('what a session is doing starts with a verb or a clear state', () => {
   expect(say(busy, [{ description: 'a', status: 'running' }, { description: 'b', status: 'waiting' }])).toBe('Waiting on 2 agents')
 })
 
+test('no part of a login in a web address is shown', () => {
+  const read = (url: string): string | undefined => phrase('WebFetch', { url })?.what
+  for (const login of ['ada:my@pass', 'ada:@pass@', 'ada@work.com:pass', 'ada:my%40pass', 'ada:pass word', 'ada:pa\nss', 'ada:p:a:s:s', 'pass', ':pass', 'ada:pässwörd🔑']) {
+    expect(read(`https://${login}@docs.example.com:8080/x?token=1#pass`)).toBe('a page on docs.example.com')
+    expect(read(`  HTTP://${login}@docs.example.com  `)).toBe('a page on docs.example.com')
+  }
+  // A password with one of these ends the address early, so what is left can't be trusted to be a site.
+  for (const mark of ['/', '\\', '?', '#']) {
+    for (const login of [`ada:pa${mark}ss`, `ada:my@pa${mark}ss`, `ada:my@pa.ss${mark}w`, `ada:12${mark}34`, `ada.b:12${mark}34`, `pa${mark}ss`, `ada:pa${mark}s@s`, `ada:p@a${mark}\ns`]) {
+      expect(read(`https://${login}@docs.example.com/x`)).toBe('a page')
+    }
+  }
+  for (const url of ['https://', 'https://ada:pass@', 'https://@', 'https://ada:pass', 'https:///ada:pass@x.com', 'https://ada%3Apass%40x.com', 'ftp://ada:pass@x.com', `https://ada:${'@'.repeat(100_000)}`]) {
+    expect(read(url)).toBe('a page')
+  }
+  // An @ further on is common in an address with no login, and the site still shows.
+  expect(read('https://www.npmjs.com/package/@types/node')).toBe('a page on www.npmjs.com')
+  expect(read('https://example.com?to=ada@example.org')).toBe('a page on example.com')
+  expect(read('http://localhost:3000/a')).toBe('a page on localhost')
+  expect(read('http://[::1]:3000/a')).toBe('a page on [::1]')
+  expect(read('https://münchen.example')).toBe('a page on münchen.example')
+  // The line that is saved, while it is read and while permission is asked.
+  const activity = new Activity()
+  const input = { url: 'https://ada:my@pass@docs.example.com' }
+  activity.start()
+  activity.call('c', 'WebFetch', input)
+  expect(activity.now({ status: 'busy' })).toEqual({ text: 'Reading a page on docs.example.com' })
+  activity.ask('WebFetch', input)
+  expect(activity.now({ status: 'waiting' })).toEqual({ text: 'Asks to read a page on docs.example.com' })
+})
+
 test('an idle session says what became of the last message', () => {
   const activity = new Activity()
   const idle = (): string => activity.now({ status: 'idle' }).text
