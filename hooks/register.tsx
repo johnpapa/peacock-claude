@@ -1532,6 +1532,9 @@ async function paintPlain($: EngineInterface, current: Look): Promise<void> {
   await $.theme.set({ backdrop: { scene: sceneName({ guest, color: PLAIN_PET }), ...(glass === undefined ? {} : { glass }) } })
 }
 
+// The places that take their color from the theme's colors.
+const TINTED: Place[] = ['accent', 'messages', 'page', 'headings', 'tools']
+
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
   try {
@@ -1542,10 +1545,12 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     }
     const places = await readPlaces($)
     const c = current.color
-    // The band and the icon are drawn by the mod, not by the theme.
-    const inApp = places.some(place => place !== 'band' && place !== 'icon' && place !== 'nudges')
+    const { scenery, guest } = await readDrawn($, current.root, places)
+    // Colors replace the person's whole app theme, so they go only with a place that needs them. The border, a backdrop and a
+    // pet do without. The band, the icon, the footer and nudges are drawn by the mod, not by the theme.
+    const isTinted = places.some(place => TINTED.includes(place))
 
-    if (!inApp) {
+    if (!isTinted && !places.includes('border') && scenery === undefined && guest === undefined) {
       await $.theme.clear()
 
       return
@@ -1621,9 +1626,6 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     if (places.includes('border')) {
       style.UserMessage = { ...style.UserMessage, borderColor: hex, borderWidth: 1 }
     }
-    // The backdrop rides in the same call as the colors: a later call replaces the whole theme.
-    const { scenery, guest } = await readDrawn($, current.root, places)
-
     // A pet by itself is a backdrop to the app too. The solid color is the page's as it looks there, so it doesn't show.
     // Claude's replies get it for the tool rows alone too: the app gives them this color by its name in any case.
     if ((scenery !== undefined || guest !== undefined) && (style.Heading !== undefined || style.ToolUse !== undefined)) {
@@ -1644,12 +1646,14 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     // The frost follows the scene, which sits behind the words. A pet by itself sets it.
     const level = (scenery ?? guest)?.strength
     const glass = level === undefined ? undefined : GLASS[level]
+    // The backdrop rides in the same call as the colors: a later call replaces the whole theme.
     const backdrop = level === undefined ? {} : { backdrop: { scene: sceneName({ ...(scenery && { scenery }), ...(guest && { guest }), color: c }), ...(glass === undefined ? {} : { glass }) } }
-    // A build that doesn't take a style or a backdrop throws: step down to what it takes.
+    const colors = isTinted ? { colors: theme } : {}
+    // A build that doesn't take a style or a backdrop throws: step down to what it takes, and with nothing left, to the app's own look.
     await $.theme
-      .set({ colors: theme, ...(styled ? { style } : {}), ...backdrop })
-      .catch(() => $.theme.set({ colors: theme, ...backdrop }))
-      .catch(() => $.theme.set({ colors: theme }))
+      .set({ ...colors, ...(styled ? { style } : {}), ...backdrop })
+      .catch(() => $.theme.set({ ...colors, ...backdrop }))
+      .catch(() => (isTinted ? $.theme.set(colors) : $.theme.clear()))
   } catch (error) {
     $.ui.log(`peacock: color not set: ${String(error)}`)
   }
