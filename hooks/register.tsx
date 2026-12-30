@@ -157,18 +157,22 @@ const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: '
 // ---- The card above the message box: another session that waits on the person speaks up here, with its project's pet.
 // It has its own on and off. It is drawn from what the sessions already save for the board: what each needs in full while the
 // board's details are on, and otherwise only that it needs an answer or a permission.
-const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-2' })
+const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-3' })
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
 const ASK_MS = 3_000
-// What the person hid here. Gone when the session ends, and each is asked about again only if it waits anew.
-const hidden = new Set<string>()
+// What the person hid here, by the session that waits. Gone when this session ends, or once that one is seen to work, rest or
+// wait anew. One that can't be seen for a while, as after the computer slept, is still hidden when it is back.
+const hidden = new Map<string, Ask['wait']>()
+
+// Whether two looks at a session saw it wait for the same thing. What it asks counts where both looks could tell.
+const isSameWait = (a: Ask['wait'], b: Ask['wait']): boolean =>
+  a.question !== undefined && b.question !== undefined && (a.question !== null || b.question !== null) ? a.question === b.question : a.since === b.since
 
 // Reads the other sessions' lines from the store, and draws again when who waits has changed.
 async function watchAsks($: EngineInterface): Promise<void> {
   const found: Ask[] = []
   const was = await read($, asks)
-  const seenKeys: string[] = []
 
   if (sessionId !== '' && (await readPlaces($)).includes('nudges')) {
     const now = await $.clock.now()
@@ -189,27 +193,36 @@ async function watchAsks($: EngineInterface): Promise<void> {
       }
       const doing = isDetailed ? readDoing(row.doing) : undefined
 
+      if (row.status !== 'waiting') {
+        hidden.delete(row.id)
+      }
       // Only what the board lists under "Needs you": a session that waits. One that has only finished doesn't nudge. One whose
       // question is on its way isn't told of twice.
       if (row.status !== 'waiting' || (isDetailed && doing === undefined && row.canTell === true)) {
         continue
       }
       const question = doing?.question
-      const hideKey = `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`
+      const wait: Ask['wait'] = {
+        ...(typeof row.since === 'number' ? { since: row.since } : {}),
+        ...(doing === undefined ? {} : { question: question?.id ?? null }),
+      }
+      const hid = hidden.get(row.id)
 
-      seenKeys.push(hideKey)
-
-      if (hidden.has(hideKey)) {
+      if (hid !== undefined && isSameWait(hid, wait)) {
+        // What it asks may be told only now, with the board's activity turned on.
+        hidden.set(row.id, { ...hid, ...wait })
         continue
       }
+      hidden.delete(row.id)
       labels ??= await readListed($).catch(() => new Map())
       const { title, started, appId } = labels.get(row.id) ?? {}
       const label = title === undefined || title === '' ? started : title
       const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
 
       found.push({
-        key: hideKey,
+        key: `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`,
         from: row.id,
+        wait,
         name: oneLine(row.name, 60),
         ...(label === undefined ? {} : { title: label }),
         ...(hasColor ? { color: row.color } : {}),
@@ -228,13 +241,6 @@ async function watchAsks($: EngineInterface): Promise<void> {
 
   if (found.length < 2) {
     isStackOpen = false
-  }
-  // A hide is kept only while what it hid still waits, so the list can't grow without end.
-  const waitingNow = new Set(seenKeys)
-  for (const key of hidden) {
-    if (!waitingNow.has(key)) {
-      hidden.delete(key)
-    }
   }
   // A pet that has called out long enough rests, and a card that is gone is forgotten.
   const shownNow = new Set(found.map(ask => ask.key))
@@ -267,7 +273,7 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
     const all = await read($, asks)
 
     for (const one of all) {
-      hidden.add(one.key)
+      hidden.set(one.from, one.wait)
     }
     if (all.length > 0) {
       $.ui.toast(all.length === 1 ? `Hidden here. ${all[0]!.name} is still waiting for you.` : `Hidden here. ${all.length} sessions are still waiting for you.`)
@@ -291,7 +297,7 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
 
     return
   }
-  hidden.add(ask.key)
+  hidden.set(ask.from, ask.wait)
   $.ui.toast(`Hidden here. ${ask.name} is still waiting for you.`)
   await watchAsks($)
   await $.ui.invalidate('ui.render')
@@ -1314,6 +1320,41 @@ async function markNew($: EngineInterface): Promise<void> {
     await startOver($)
   }
 }
+
+// What must come before this session saves anything, because what is saved is how a new install, or a new copy, is told.
+async function prepare($: EngineInterface): Promise<void> {
+  await markNew($).catch(() => undefined)
+  // A file that can't be read is left for the next session to try.
+  await bringOver($).catch(() => undefined)
+  await movePets($).catch(error => $.ui.log(`peacock: pets not carried over: ${String(error)}`))
+}
+
+// How long a status or a command waits for that. A drive that is offline can take forever.
+const PREPARE_MS = 5_000
+// Every look at what is saved so far, and the same with that limit.
+let prepared: Promise<void> | undefined
+let preparedInTime: Promise<void> | undefined
+
+/** Look at what is saved, after any look that is still going. */
+function startPrepare($: EngineInterface): Promise<void> {
+  const all = prepared === undefined ? prepare($) : prepared.then(() => prepare($))
+  prepared = all
+  preparedInTime = Promise.race([all, new Promise<void>(resolve => void $.clock.after(PREPARE_MS, () => resolve()))])
+
+  return all
+}
+
+// The session's status, or a command, can come while the session is still starting, or even before. Whichever comes first
+// starts the look, and the others wait for it.
+const ready = async ($: EngineInterface): Promise<void> => {
+  if (preparedInTime === undefined) {
+    void startPrepare($)
+  }
+  await preparedInTime
+}
+
+// How many times a session ended here, so that what waited meanwhile saves nothing for it.
+let ends = 0
 
 // What a new install saves. The places are saved too, so that one can start with more on than someone who never chose any.
 async function startOver($: EngineInterface): Promise<void> {
@@ -2425,11 +2466,7 @@ export const register: Register = on => {
     })
     // The app keeps each command's hint for the session; ask it to read them again so a renamed or new command shows its own.
     await $.ui.invalidate('command.describe')
-    // Before anything else is saved: what is saved is how it tells.
-    await markNew($).catch(() => undefined)
-    // A file that can't be read is left for the next session to try.
-    await bringOver($).catch(() => undefined)
-    await movePets($).catch(error => $.ui.log(`peacock: pets not carried over: ${String(error)}`))
+    await startPrepare($)
     // Without a version the status shows just its title.
     version = await readVersion($).catch(() => '')
     // A session starts out idle, from now. One that already has a start time, as after an update of the mod, keeps it.
@@ -2445,14 +2482,19 @@ export const register: Register = on => {
   })
 
   on('session.state', async ($, e, next) => {
+    const before = ends
     const at = await $.clock.now()
     // The time starts over only when the status itself changes, not when the same one is reported again.
     if (e.status !== 'waiting') {
       activity.answered()
     }
     await update($, status, was => ({ status: e.status, ...(e.waitingFor === undefined ? {} : { waitingFor: e.waitingFor }), since: was.status === e.status ? (was.since ?? at) : at }))
-    // A full look, not only a check-in: the session may have moved to its project since the last one.
-    await sync($).catch(error => $.ui.log(String(error)))
+    await ready($)
+
+    if (ends === before) {
+      // A full look, not only a check-in: the session may have moved to its project since the last one.
+      await sync($).catch(error => $.ui.log(String(error)))
+    }
 
     return next(e)
   })
@@ -2526,6 +2568,8 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
+    ends += 1
+
     if (sessionId !== '') {
       await $.store.delete(`session:${sessionId}`).catch(() => undefined)
     }
@@ -2588,6 +2632,8 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'peacock' }, async ($, e) => {
+    await ready($)
+
     // A command is the person writing here too. The app doesn't send it as a message, so it is counted here.
     if (!(await read($, spoken))) {
       await update($, spoken, () => true)
@@ -2606,6 +2652,8 @@ export const register: Register = on => {
       return { deny: 'Only the person can run /peacock ask and /peacock clear all: ask them to type it.' }
     }
     const turn = last.then(async () => {
+      await ready($)
+
       if (!(await isAsk($))) {
         if (!(await sure($, 'Let Claude run Peacock for Claude when you ask in plain words? You have this turned off. Yes turns it on in every project and makes the change you asked for.', 'Turn it on'))) {
           return { deny: 'Nothing was changed: the person has this off and did not turn it on. Don\'t try again unless they ask. They can type /peacock ask on.' }
