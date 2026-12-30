@@ -42,6 +42,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
+- [`AGENTS.md`](AGENTS.md) says that nothing on GitHub links to a Claude project, thread or session, and to keep updates short. ([#206](https://github.com/johnpapa/peacock-claude/pull/206))
 - [Troubleshooting](docs/troubleshooting.md#a-project-shows-another-projects-color) says how to remove a color that shows in a Claude project where you didn't set one. ([#189](https://github.com/johnpapa/peacock-claude/issues/189))
 - [Contributing](CONTRIBUTING.md) has a short note about AI help, and [`AGENTS.md`](AGENTS.md) says that commits name people, not AI tools. ([#188](https://github.com/johnpapa/peacock-claude/pull/188))
 - A new page, [What's on by default](docs/defaults.md), lists everything that is on or off when you install Peacock for Claude, with the command to change each one. The README and [the docs](docs/README.md) now list it and [Commands](docs/commands.md) first, and the docs are in groups. ([#186](https://github.com/johnpapa/peacock-claude/pull/186))
