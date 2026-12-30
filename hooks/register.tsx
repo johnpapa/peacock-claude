@@ -119,8 +119,8 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
-    ['/peacock show details', 'on the board, say what each working session is doing and what each waiting one asks. On to begin with'],
-    ['/peacock hide details', 'stop that, and delete what was saved for it'],
+    ['/peacock show activity', 'on the board, say what each working session is doing and what each waiting one asks. On to begin with'],
+    ['/peacock hide activity', 'stop that, and delete what was saved for it'],
     ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
     ['/peacock help', 'this list'],
@@ -587,8 +587,10 @@ const hasCards = async ($: EngineInterface): Promise<boolean> => {
 // this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
 const EDGE = 1
 
-// What a row says when its session must be reloaded to show more: the first that fits.
-const RELOADS = ['↻ /reload-plugins', '↻ reload', '↻']
+// What a row says when its session still runs the code from before an update, so it has less to show: the first that fits.
+// What to do about it is said once, below the rows.
+const BEHIND = ['older version', 'older']
+const BEHIND_NOTE = 'Older version: type /reload-plugins in that session to update it.'
 
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
 const IDLE_MAX = 5
@@ -1210,7 +1212,8 @@ async function retell($: EngineInterface): Promise<void> {
 }
 
 // Details aren't a place, but /peacock show and hide take them too, in the singular as well.
-const isDetails = (word: string): boolean => /^details?$/i.test(word)
+// The word is activity. Details was its name before, and still works.
+const isDetails = (word: string): boolean => /^(activity|activities|details?)$/i.test(word)
 
 // Turn the board's details on or off, for every session. Off deletes what is saved at once.
 async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
@@ -1598,7 +1601,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${current.isStart ? ', the color every project starts with' : ''}${icons ? `${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}` : ''}`,
     // Said only when it is on: off is how Peacock starts.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
-    ...((await hasDetails($)) ? [] : ['- Board details: off; /peacock show details turns them on']),
+    ...((await hasDetails($)) ? [] : ['- Board activity: off; /peacock show activity turns it on']),
     // Said only when it is off: on is how it starts.
     ...((await isAsk($)) ? [] : ['- Ask Claude: off; /peacock ask on turns it on']),
     // Said only when it is paused: otherwise the colors on screen already say it is on.
@@ -1820,15 +1823,15 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if ((verb === 'show' || verb === 'hide') && rest.some(isDetails)) {
     // Details are on or off for the board, not a place for the color, so they are not mixed.
     if (!rest.every(isDetails)) {
-      return { text: `Details are part of the board, not a place for the color. Nothing changed: run /peacock ${verb} details by itself.` }
+      return { text: `Activity is part of the board, not a place for the color. Nothing changed: run /peacock ${verb} activity by itself.` }
     }
     await setDetails($, verb === 'show')
 
     return done(
       $,
       verb === 'show'
-        ? 'The board now shows details: what each working session is doing and what each waiting one asks. They are saved only on this computer, while a session is open. /peacock hide details turns them off.'
-        : 'The board no longer shows details, and what was saved for them is deleted, in every session. /peacock show details turns them on again.',
+        ? 'The board now shows activity: what each working session is doing and what each waiting one asks. It is saved only on this computer, while a session is open. /peacock hide activity turns it off.'
+        : 'The board no longer shows activity, and what was saved for it is deleted, in every session. /peacock show activity turns it on again.',
     )
   }
 
@@ -1851,7 +1854,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
     if (unknown.length > 0) {
-      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'details'])).filter(word => word !== undefined)
+      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'activity'])).filter(word => word !== undefined)
 
       return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
@@ -2262,7 +2265,7 @@ export const register: Register = on => {
           : words[0] === 'auto'
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'a color for every project' : 'only the projects you set' }))
             : words[0] === 'show' || words[0] === 'hide'
-            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...(words.length === 2 ? starts(['all', 'details']).map(word => ({ text: word, description: word === 'all' ? 'every place' : 'on the board, what each session is doing or asking' })) : [])]
+            ? [...starts(Object.keys(PLACES)).map(place => ({ text: place, description: PLACES[place as Place] })), ...(words.length === 2 ? starts(['all', 'activity']).map(word => ({ text: word, description: word === 'all' ? 'every place' : 'on the board, what each session is doing or asking' })) : [])]
             : words[0] === 'backdrop' && words.length === 2
             ? [...starts(Object.keys(SCENES)).map(scene => ({ text: scene, description: SCENES[scene as Scene] })), ...starts(['strength', 'off']).map(word => ({ text: word, description: word === 'strength' ? 'soft, medium or bold' : 'no backdrop' }))]
             : words[0] === 'pet' && words.length === 2
@@ -2734,6 +2737,7 @@ export const register: Register = on => {
     // How many letters fit beside the icon, before the arrow. Where the app doesn't say how wide the board is, all do.
     const columns = e.props.bodyColumns
     const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - room - 2 - (canOpenRows ? ARROW_ROOM + 2 : 0) : Infinity
+    const isOlder = (row: Row): boolean => (isCost && !row.canPrice) || (isDetailed && rank(row) < 2 && row.doing === undefined && !row.canTell)
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
@@ -2775,11 +2779,10 @@ export const register: Register = on => {
       const cost = isCost ? dollars(row.cost) : undefined
       const costRoom = cost === undefined ? 0 : cost.length + 2
       const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
-      // A session on an older version has no model or cost to show, or no details. Its row says how to get them, where the
-      // model would be: the command to type there, or less of it in a narrow board.
-      const isBehind = (isCost && !row.canPrice) || (isDetailed && rank(row) < 2 && row.doing === undefined && !row.canTell)
+      // A session on an older version has no model or cost to show, or no details. Its row says why, where the model would be.
+      const isBehind = isOlder(row)
       const fits = (text: string): boolean => words.length + (words === '' ? 0 : 3) + text.length + costRoom <= width
-      const model = isBehind ? RELOADS.find(fits) : row.model !== undefined && fits(row.model) ? row.model : undefined
+      const model = isBehind ? BEHIND.find(fits) : row.model !== undefined && fits(row.model) ? row.model : undefined
       const isCostBelow = cost !== undefined && words !== '' && Math.min(words.length, NAME_KEEPS + (title === undefined || after === undefined ? 0 : after.length + 1)) + costRoom > width
       const hasSecond = words !== '' || model !== undefined || cost !== undefined
       // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
@@ -2922,9 +2925,10 @@ export const register: Register = on => {
     const anyLine = (row: Row | Away) => ('where' in row ? awayLine(row) : line(row))
     const farOf = (status: Away['status']) => far.rows.filter(row => row.status === status)
     // Below the rows is only what no row can say, and it is rare: that nothing is colored while paused, and that the board
-    // has only the sessions that check in. A session to reload says so on its own row.
+    // has only the sessions that check in. A row can say that its session is on an older version, and how to update one is here, once.
     const notes = [
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
+      ...((isElsewhereOpen ? list : near).some(isOlder) ? [BEHIND_NOTE] : []),
       ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
     ]
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that

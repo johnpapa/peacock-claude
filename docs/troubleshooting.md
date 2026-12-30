@@ -21,7 +21,7 @@ Check these three:
 - **Peacock for Claude is paused.** Type `/peacock resume`.
 - **The app doesn't draw it.** See [where it works](../README.md#where-it-works).
 
-For the board and nudges, see [If a session or its details are missing](board.md#if-a-session-or-its-details-are-missing) and [If no nudge shows](nudges.md#if-no-nudge-shows).
+For the board and nudges, see [If a session or its activity is missing](board.md#if-a-session-or-its-activity-is-missing) and [If no nudge shows](nudges.md#if-no-nudge-shows).
 
 ## Your colors are gone after a restart
 
