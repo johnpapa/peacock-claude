@@ -47,4 +47,4 @@ A color, a pet, or a backdrop you pick is for one project. Everything else here 
 
 [The board](board.md) needs no setup: `/peacock board` opens it at any time. It always shows each session's model.
 
-If you used Peacock for Claude before projects started in blue, yours don't turn blue. Sessions in the cloud don't either.
+If you used Peacock for Claude before projects started in blue, yours don't turn blue. Sessions in the cloud don't either. To start over in blue, type `/peacock clear all`, which deletes everything you saved, in every project.
