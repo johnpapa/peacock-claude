@@ -46,10 +46,12 @@ export type Row = Look & Status & { id: string; at: number; canTell?: true; doin
 
 /** Another session that waits on the person, as the card above the message box shows it. Kept in this session only, never saved. */
 export type Ask = {
-  /** What Hide remembers: the session, and the question or the moment it began to wait. */
+  /** Tells one nudge from another: the session, and the question or the moment it began to wait. */
   key: string
   /** The session that waits. */
   from: string
+  /** What Hide remembers: when it began to wait, and its question's id. Null when it asks none, missing when it can't be told. */
+  wait: { since?: number; question?: string | null }
   name: string
   /** The session's title, where it has one. */
   title?: string

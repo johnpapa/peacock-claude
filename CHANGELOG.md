@@ -34,9 +34,11 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Fixed
 
 - A row on the board no longer gets stuck on "Opening" when Peacock for Claude reloads, as after an update, while the app is still answering. ([#216](https://github.com/johnpapa/peacock-claude/pull/216))
+- **A new install always gets its automatic colors.** If the session's status changed while Peacock for Claude was still starting for the first time, the install could be taken for an old one, with no automatic colors, ever. This never showed in real first runs. ([#214](https://github.com/johnpapa/peacock-claude/pull/214))
 - **Turning on only `footer` keeps your app theme.** So does `border`, a pet or a backdrop on its own, or `backdrop` with none picked. Each used to replace your theme with default grays and blue. ([#209](https://github.com/johnpapa/peacock-claude/pull/209))
 - **`/peacock show` and `/peacock hide` work while Peacock for Claude is paused:** the change is saved and shows when you resume, and the reply says so. They used to answer that it is paused and forget what you asked for. ([#197](https://github.com/johnpapa/peacock-claude/pull/197))
 - `/peacock pet` and `/peacock backdrop` work while paused in the same way. ([#199](https://github.com/johnpapa/peacock-claude/pull/199))
+- **A nudge you hid stays hidden until that session waits for something new.** It used to come back after your computer slept, and when you typed `/peacock hide activity` or turned nudges off and on. ([#211](https://github.com/johnpapa/peacock-claude/pull/211))
 - After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - The **Peacock status** titles further up the conversation change with your project's color, like your messages and Claude's headings. They used to keep the color they were printed in. The dot, hex value and icon under each one still show what was set at the time. ([#190](https://github.com/johnpapa/peacock-claude/pull/190))
 - One of the tests for nudges no longer fails now and then on a busy computer. It changes nothing in the mod. ([#187](https://github.com/johnpapa/peacock-claude/pull/187))
