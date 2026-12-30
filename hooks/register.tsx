@@ -2,11 +2,11 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
-import { appIdOf, canOpen, openBeside, readOpened } from './open'
+import { appIdOf, canOpen, dropLeftover, openBeside, readOpened } from './open'
 import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
 import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
@@ -907,7 +907,7 @@ async function lookAt($: EngineInterface, root: string, autoColor: (root: string
 
   // A saved value is used only when it is a color or an icon: anything else falls back to the automatic one.
   const color = chosenColor(saved)
-  const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
+  const glyph = typeof saved.glyph === 'string' ? savedGlyph(saved.glyph) : undefined
 
   // A project has a color once the person sets one for it, while automatic looks are on, or where projects start in blue.
   // Without any of those it is plain: no color is drawn for it anywhere. An icon they chose still shows, and
@@ -2412,7 +2412,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const glyph = parseGlyph(value)
 
     if (glyph === undefined) {
-      return { text: 'Give one character, such as /peacock icon ★' }
+      return { text: 'Give one character or emoji, such as /peacock icon ★' }
     }
     await editLook($, key, { glyph })
     await apply($)
@@ -2460,6 +2460,7 @@ export const register: Register = on => {
     activity = new Activity()
     wasChosen = undefined
     resetAway()
+    await dropLeftover($)
     // One command with two names: /preen is the short one, so it shares the description and the hint.
     await $.command.register({
       name: 'peacock',
