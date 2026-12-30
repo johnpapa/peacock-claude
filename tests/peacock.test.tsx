@@ -4496,6 +4496,35 @@ test("an agent's plan stays right while both work on it", () => {
   again.set('3', 'completed', 'p')
   expect(again.say()).toBe('Step 2 of 3: Part 2')
 
+  // The session sends the agent to do the step it started: the row keeps that step.
+  again.set('2', 'in_progress', 'p')
+  expect(again.say()).toBe('Step 2 of 3: Part 2')
+  // The whole plan is done, so what the agent adds next is its own again.
+  again.set('2', 'completed', 'p')
+  again.set('4', 'completed')
+  again.create('5', 'p')
+  again.activity.end('answer')
+  expect(again.activity.now({ status: 'idle' }).text).toBe('Finished, ready for your next message')
+  again.activity.start()
+  again.set('5', 'in_progress')
+  expect(again.say()).toBe('Step 1 of 1: Part 5')
+
+  // Lists finished earlier stay out of the count, though Claude Code still lists their steps.
+  const old = plan()
+  old.create('1')
+  old.set('1', 'completed')
+  old.create('2')
+  old.set('2', 'in_progress')
+  old.create('3', 'p')
+  old.set('3', 'completed', 'p')
+  old.create('4', 'p')
+  const all = [{ id: '1', subject: 'a', status: 'completed' }, { id: '2', subject: 'b', status: 'in_progress' }, { id: '3', subject: 'c', status: 'completed' }, { id: '4', subject: 'd', status: 'pending' }]
+  old.list(all)
+  expect(old.say()).toBe('Step 1 of 1: Part 2')
+  // One opened again counts again.
+  old.list(all.map(task => (task.id === '1' ? { ...task, status: 'pending' } : task)))
+  expect(old.say()).toBe('Step 1 of 2: Part 2')
+
   // What the session's own look at the list says wins over what was seen before it.
   const listed = plan()
   for (const id of ['1', '2', '3']) {

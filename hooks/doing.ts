@@ -88,8 +88,9 @@ export function questionIn(id: string, input: unknown): Doing['question'] {
   return { id, text, options, ...(first.multiSelect === true ? { multi: true as const } : {}), ...(rest.length === 0 ? {} : { more: rest.length }) }
 }
 
-// `agent` is the agent that added the step, and `isAgents` says that agent is also the one working on it now.
-type Task = { name: string; status: string; agent?: string; isAgents?: boolean }
+// `agent` is the agent that added the step, and `isAgents` says that agent is also the one that started it.
+// `isOld` marks a step of an earlier list, all done. It is kept because Claude Code still lists it.
+type Task = { name: string; status: string; agent?: string; isAgents?: boolean; isOld?: boolean }
 const isTaskStatus = (status: unknown): status is string => status === 'pending' || status === 'in_progress' || status === 'completed'
 
 /** What this session has seen itself do. It is kept in memory only: `now` makes the line that is saved. */
@@ -182,15 +183,23 @@ export class Activity {
 
   // The steps that count as the session's: its own, and those of an agent whose plan it carries out.
   private own(): [string, Task][] {
-    return [...this.tasks].filter(([, task]) => task.agent === undefined || this.plans.has(task.agent))
+    return [...this.tasks].filter(([, task]) => task.isOld !== true && (task.agent === undefined || this.plans.has(task.agent)))
+  }
+
+  // Sets these steps aside if all are done, and says whether they were.
+  private retire(steps: [string, Task][]): boolean {
+    const isDone = steps.every(([, task]) => task.status === 'completed')
+
+    if (isDone) {
+      steps.forEach(([id, task]) => this.tasks.set(id, { ...task, isOld: true }))
+    }
+
+    return isDone
   }
 
   // A new list starts once every step of the last one is done.
   private startOver(): void {
-    const own = this.own()
-
-    if (own.every(([, task]) => task.status === 'completed')) {
-      own.forEach(([id]) => this.tasks.delete(id))
+    if (this.retire(this.own())) {
       this.plans.clear()
       this.isPartial = false
     }
@@ -205,15 +214,13 @@ export class Activity {
     if (agent === undefined && tool === 'TaskList' && Array.isArray(result.tasks)) {
       const was = this.tasks
       this.isPartial = false
-      this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { ...was.get(String(task.id)), name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
+      this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { ...was.get(String(task.id)), ...(task.status === 'completed' ? {} : { isOld: false }), name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
     }
     if (tool === 'TaskCreate' && fields(result.task).id !== undefined) {
-      const theirs = [...this.tasks].filter(([, task]) => task.agent === agent)
-
-      if (agent === undefined) {
+      if (agent === undefined || this.plans.has(agent)) {
         this.startOver()
-      } else if (!this.plans.has(agent) && theirs.every(([, task]) => task.status === 'completed')) {
-        theirs.forEach(([id]) => this.tasks.delete(id))
+      } else {
+        this.retire([...this.tasks].filter(([, task]) => task.agent === agent))
       }
       this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending', ...(agent === undefined ? {} : { agent }) })
     }
@@ -239,9 +246,11 @@ export class Activity {
         this.plans.add(was.agent)
       }
       const next = { ...was, name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
+      next.isOld = next.isOld === true && next.status === 'completed'
+
       // The step started last is the one to show, so it goes to the end.
       if (status === 'in_progress') {
-        next.isAgents = agent !== undefined && agent === was?.agent
+        next.isAgents = agent !== undefined && agent === was?.agent && (was.status !== 'in_progress' || was.isAgents === true)
         this.tasks.delete(id)
       }
       this.tasks.set(id, next)
