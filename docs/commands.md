@@ -17,7 +17,7 @@ Each project has one color. These set it:
 | `/peacock color <name or #hex>` | The same as the two above |
 | `/peacock pick` | Opens a list of every color and your favorites, to click |
 | `/peacock surprise` | Picks a random color. Type it again for another |
-| `/peacock auto on` | Gives every project a color and icon, worked out from its folder. The ones you set keep yours. On from the start on a new install |
+| `/peacock auto on` | Gives every project a color and icon. No two projects get the same color while there are any left. The ones you set keep yours. On from the start on a new install |
 | `/peacock auto off` | Only the projects you set have a color |
 | `/peacock auto` | Says whether that is on |
 

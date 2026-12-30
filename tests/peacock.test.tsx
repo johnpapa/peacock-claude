@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
+import { autoLook, COLORS, freeColor, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
@@ -30,6 +30,8 @@ let clock = 1_000_000
 let whileAsked: () => void = () => {}
 // Whether saving fails, as on a full disk.
 let refusesSaves = false
+// What another session saves just as this one saves a key.
+let whileSaving: (key: string) => void = () => {}
 // Every line the mod wrote to the chat.
 const logs: string[] = []
 // Every toast the mod showed.
@@ -170,6 +172,7 @@ const engine = (on: TestOn) => {
     if (refusesSaves) {
       throw new Error('ENOSPC')
     }
+    whileSaving(e.key)
     store.set(e.key, e.value)
 
     return { value: undefined }
@@ -6293,4 +6296,258 @@ test('activity is the word for what each session is doing, and details still wor
   expect((await $.command.run(typed('hide activity band'))).text).toContain('run /peacock hide activity by itself')
   expect((await $.command.run(typed('hide activty'))).text).toContain('Did you mean /peacock hide activity?')
   expect(store.get('details')).toBe(true)
+})
+
+// Opens a session in a folder and gives back the color its project shows.
+const colorIn = async ($: TestEngine, root: string): Promise<string> => {
+  movedFrom = root
+  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
+
+  return / \((#[0-9a-f]{6})\)|Color: (#[0-9a-f]{6})/.exec((await $.command.run(typed('status'))).text ?? '')?.slice(1).find(Boolean) ?? 'none'
+}
+// Folders whose own automatic color is this one, so that they clash.
+const clashing = (color: string, count: number): string[] =>
+  Array.from({ length: 2_000 }, (_, i) => `/work/clash-${i}`).filter(root => autoLook(root).color === color).slice(0, count)
+
+test('a free color is the folder\'s own, then the next one nobody has, then one the fewest have', () => {
+  const root = '/work/notes-web'
+  const taken: string[] = []
+  expect(freeColor(root, [])).toBe(autoLook(root).color)
+  // Colors that aren't built in take none of the places.
+  expect(freeColor(root, ['#123456', 'junk'])).toBe(autoLook(root).color)
+  for (let i = 0; i < 12; i += 1) taken.push(freeColor(root, taken))
+  expect([...taken].sort()).toEqual(Object.values(COLORS).sort())
+  expect(freeColor(root, taken)).toBe(autoLook(root).color)
+  expect(freeColor(root, [...taken, autoLook(root).color])).toBe(taken[1]!)
+})
+
+test('twelve projects that would share one automatic color each get their own, and keep it', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  const roots = clashing(COLORS.red!, 13)
+  const got: string[] = []
+  for (const root of roots) got.push(await colorIn($, root))
+  expect(got[0]).toBe(COLORS.red)
+  expect([...got.slice(0, 12)].sort()).toEqual(Object.values(COLORS).sort())
+  // With every color taken, a repeat is fine.
+  expect(got[12]).toBe(COLORS.red)
+  // Opened again in another order, each has the color it had, also after automatic colors were off for a while.
+  await $.command.run(typed('auto off'))
+  expect(await colorIn($, roots[5]!)).toBe('none')
+  await $.command.run(typed('auto on'))
+  for (const at of [12, 3, 7, 0, 11]) expect(await colorIn($, roots[at]!)).toBe(got[at]!)
+  // Nothing of it counts as the person's own choice.
+  expect([...store.keys()].some(key => key.startsWith('look:'))).toBe(false)
+})
+
+test('an automatic color passes over one the person picked elsewhere, and a project that had one keeps it', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  const [a, b, c, d] = clashing(COLORS.teal!, 4) as [string, string, string, string]
+  store.set(`look:${a}`, { color: COLORS.teal })
+  store.set('auto', true)
+  const second = await colorIn($, b)
+  expect(second).not.toBe(COLORS.teal)
+  // Picking the color b already has takes it from nobody.
+  await colorIn($, c)
+  await $.command.run(typed(second))
+  expect(await colorIn($, b)).toBe(second)
+  // A project that takes a color of its own leaves its automatic one to the next, and gets a free one when cleared.
+  await $.command.run(typed('#123456'))
+  await colorIn($, c)
+  await $.command.run(typed('#654321'))
+  expect(await colorIn($, d)).toBe(second)
+  await colorIn($, b)
+  await $.command.run(typed('clear'))
+  const cleared = await colorIn($, b)
+  expect([COLORS.teal, second, 'none']).not.toContain(cleared)
+})
+
+test('two projects opened at the same moment do not end up with one color', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine, rival] = clashing(COLORS.pink!, 2) as [string, string]
+  try {
+    for (const [at, isKept] of [[clock - 1, false], [clock + 1, true]] as const) {
+      for (const key of [...store.keys()]) if (key !== 'auto') store.delete(key)
+      // The other session saves the same color at the same moment, a little before this one or a little after.
+      whileSaving = key => {
+        if (key === `given:${mine}` && !store.has(`given:${rival}`)) store.set(`given:${rival}`, { color: COLORS.pink, at })
+      }
+      expect((await colorIn($, mine)) === COLORS.pink, String(at)).toBe(isKept)
+      expect((store.get(`given:${mine}`) as { color: string }).color === COLORS.pink).toBe(isKept)
+    }
+  } finally {
+    whileSaving = () => {}
+  }
+})
+
+test('automatic colors count projects an older version left, and survive damaged ones and a full disk', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine, pets, open, plain] = clashing(COLORS.green!, 4) as [string, string, string, string]
+  // A project already in use before colors were saved keeps the one it had when nobody else has it.
+  expect(await colorIn($, mine)).toBe(COLORS.green)
+  const row = (root: string, more: object) => ({ id: root, at: clock, name: 'x', root, color: COLORS.green, glyph: '★', status: 'idle', ...more })
+  for (const [key, value, isUsed] of [
+    [`look:${pets}`, { pet: 'cat' }, true],
+    [`session:${open}`, row(open, {}), true],
+    [`session:${plain}`, row(plain, { isPlain: true }), false],
+    [`session:${open}`, row(open, { at: clock - 600_000 }), false],
+    [`given:${pets}`, { color: 'nope', at: 1 }, false],
+    [`given:${pets}`, null, false],
+    [`given:${pets}`, { color: COLORS.green }, true],
+    [`session:${open}`, { id: 'x', at: 1 }, false],
+    [`look:${pets}`, null, true],
+  ] as const) {
+    for (const one of [...store.keys()]) if (one !== 'auto') store.delete(one)
+    store.set(key, value)
+    expect((await colorIn($, mine)) !== COLORS.green, `${key} ${JSON.stringify(value)}`).toBe(isUsed)
+  }
+  // Its own damaged color is replaced.
+  store.set(`given:${mine}`, { color: 5 })
+  expect(await colorIn($, mine)).toMatch(/^#/)
+  expect(typeof (store.get(`given:${mine}`) as { color: unknown }).color).toBe('string')
+
+  store.delete(`given:${mine}`)
+  try {
+    refusesSaves = true
+    movedFrom = mine
+    expect((await $.command.run(typed('status'))).text).toMatch(/Color: \w+ \(#/)
+  } finally {
+    refusesSaves = false
+  }
+})
+
+test('the temporary folder the desktop app starts in takes no color from the projects', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  await colorIn($, '/home/me/.claude/spares/spare-jusJK2')
+  expect([...store.keys()].filter(key => key.startsWith('given:'))).toEqual([])
+  const row = [...store].find(([key]) => key.startsWith('session:'))![1] as { color: string }
+  const [root] = clashing(row.color, 1) as [string]
+  store.set('session:other', { ...row, id: 'other', root: 'C:\\me\\.claude\\spares\\spare-aB3dE6' })
+  expect(await colorIn($, root)).toBe(row.color)
+})
+
+test('clear all forgets the automatic colors too, and a second copy brings them over', async ($, on) => {
+  const store = engine(on)
+  const [first, second] = clashing(COLORS.olive!, 2) as [string, string]
+  copies(on, { 'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ auto: true, [`given:${first}`]: { color: COLORS.pink, at: 5 }, [`given:${second}`]: 'junk' }) } })
+  expect(await colorIn($, first)).toBe(COLORS.pink)
+  expect(store.has(`given:${second}`)).toBe(false)
+  store.set('given:/work/old', { color: COLORS.olive, at: 1 })
+  await $.command.run(typed('clear all'))
+  expect([...store.keys()].filter(key => key.startsWith('given:'))).toEqual([`given:${first}`])
+  expect(await colorIn($, first)).toBe(COLORS.olive)
+})
+
+test('the board gives a listed project no saved color, and not one another project has', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine, one, two] = clashing(COLORS.cyan!, 3) as [string, string, string]
+  const listed = (id: string, cwd: string): string => JSON.stringify({ sessionId: id, name: id, startedAt: 1_000, cwd, kind: 'interactive', entrypoint: 'cli', status: 'idle' })
+  const files: Record<string, string> = { '9.json': listed('s-1', mine), '1.json': listed('o-1', one), '2.json': listed('o-2', two), '3.json': listed('o-3', two) }
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  on('fs.stat', (_, e) => ((e as { path: string }).path.endsWith('/.git') ? { deny: 'ENOENT' } : { value: { kind: 'dir', size: 1, mtimeMs: 1, isLink: false } }) as never)
+  on('ui.panes', () => ({ value: [{ id: 'peacock-board', title: 'Peacock', isPlaced: true }] }) as never)
+  disk = path => files[path.slice('/home/ada/.claude/sessions/'.length)]
+  expect(await colorIn($, mine)).toBe(COLORS.cyan)
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const icons = (await board.findAll({ type: 'Text' })).filter(node => [mine, one, two].some(root => autoLook(root).glyph === node.text)).map(node => node.props.color)
+  await board.unmount()
+  // Two sessions of one project share its color, and the three projects have three.
+  expect(icons.length).toBe(4)
+  expect(new Set(icons).size).toBe(3)
+  expect([...store.keys()].filter(key => key.startsWith('given:'))).toEqual([`given:${mine}`])
+  // When one closes, the other keeps its color.
+  delete files['1.json']
+  const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const kept = (await again.findAll({ type: 'Text' })).filter(node => [mine, two].some(root => autoLook(root).glyph === node.text)).map(node => node.props.color)
+  await again.unmount()
+  expect(new Set(kept)).toEqual(new Set([icons.find(color => color === COLORS.cyan), ...icons.filter((color, at) => icons.indexOf(color) !== at)]))
+  // A project that takes its color for good, picked or automatic, keeps it, and the listed one moves on.
+  const other = kept.find(color => color !== COLORS.cyan) as string
+  store.set('look:/work/elsewhere', { color: other })
+  const last = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await drawsIn(last, other)).toBe(false)
+  await last.unmount()
+})
+
+test('a color two projects got at once is settled at a later check-in, and then stays', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine, rival, third] = clashing(COLORS.pink!, 3) as [string, string, string]
+  const saved = (): { color: string; isNew?: true } => store.get(`given:${mine}`) as never
+  expect(await colorIn($, mine)).toBe(COLORS.pink)
+  expect(saved().isNew).toBe(true)
+  // The other's save was slow: it got the color first and wasn't there yet when this one looked.
+  store.set(`given:${rival}`, { color: COLORS.pink, at: clock - 1 })
+  clock += 15_000
+  await tick()
+  const settled = saved().color
+  expect(settled).not.toBe(COLORS.pink)
+  clock += 15_000
+  await tick()
+  expect(saved()).toEqual({ color: settled, at: clock - 15_000 })
+  // From now on nothing changes it.
+  store.set(`given:${third}`, { color: settled, at: 1 })
+  clock += 15_000
+  await tick()
+  expect(await colorIn($, mine)).toBe(settled)
+})
+
+test('a color picked while the automatic one is being saved leaves none behind', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  await $.session.start(start)
+  store.delete('given:/work/notes-web')
+  await Promise.all([$.command.run(typed('status')), claudeRuns($, 'teal'), $.command.run(typed('status'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.teal })
+  expect(store.has('given:/work/notes-web')).toBe(false)
+})
+
+test('once every color is taken a deleted folder holds none, but one that is there or does not answer does', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine] = clashing(COLORS.brown!, 1) as [string]
+  let asked = 0
+  let answer: () => unknown = () => ({ deny: 'ENOENT: no such file' })
+  on('fs.stat', (_, e) => {
+    asked += 1
+
+    return ((e as { path: string }).path === '/work/has-pink' ? answer() : { value: { kind: 'dir', size: 1, mtimeMs: 1, isLink: false } }) as never
+  })
+  const wait = (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout
+  on('clock.after', () => new Promise(resolve => wait(() => resolve({ value: undefined } as never), 50)))
+  for (const [name, color] of Object.entries(COLORS)) store.set(`given:/work/has-${name}`, { color, at: 1 })
+  expect(await colorIn($, mine)).toBe(COLORS.pink)
+  // It keeps what is saved for it, in case it comes back.
+  expect(store.has('given:/work/has-pink')).toBe(true)
+  for (const other of [() => ({ deny: 'EACCES' }), () => new Promise(() => {})]) {
+    store.delete(`given:${mine}`)
+    answer = other
+    expect(await colorIn($, mine)).toBe(COLORS.brown)
+  }
+  // With a color free, no folder is looked at: one on a drive that is unplugged keeps its color.
+  store.delete(`given:${mine}`)
+  store.delete('given:/work/has-teal')
+  asked = 0
+  expect(await colorIn($, mine)).toBe(COLORS.teal)
+  expect(asked).toBe(0)
+  await colorIn($, '/work/spares/spare-parts')
+  expect(store.has('given:/work/spares/spare-parts')).toBe(true)
+})
+
+test('two copies\' automatic colors come together without two projects in one color', async ($, on) => {
+  const store = engine(on)
+  const [first, second] = clashing(COLORS.olive!, 2) as [string, string]
+  copies(on, {
+    'peacock_new-1.json': { mtimeMs: 2, text: JSON.stringify({ auto: true, [`given:${first}`]: { color: COLORS.red, at: 5 } }) },
+    'peacock_old-2.json': { mtimeMs: 1, text: JSON.stringify({ [`given:${second}`]: { color: COLORS.red, at: 4 } }) },
+  })
+  expect(await colorIn($, first)).toBe(COLORS.red)
+  expect(await colorIn($, second)).toBe(COLORS.olive)
 })

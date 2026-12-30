@@ -4,7 +4,7 @@ Each project has one color. You choose the color for the project, and the parts 
 
 ## Choose a color
 
-On a new install, each project gets one of the built-in colors automatically. It's worked out from the project's folder, so every session there has the same one. Two projects can get the same color: choose another for one of them.
+On a new install, each project gets one of the built-in colors automatically. It's one that none of your other projects has, and the project keeps it. Every session there has the same one. Once all twelve are taken, two projects can share a color: choose another for one of them.
 
 A line above the message box says how to choose. It goes away for good when you choose a color or press **✕**.
 

@@ -1,5 +1,5 @@
-// The automatic color and icon for a project, worked out from its folder path
-// so the same project always looks the same. Used while automatic looks are on, as they are on a new install.
+// The automatic color and icon for a project, worked out from its folder path. Used while automatic looks are on, as they
+// are on a new install. A color another project has is passed over, so the one a project got is saved for it.
 
 export const COLORS: Record<string, string> = {
   red: '#d02a38',
@@ -43,6 +43,18 @@ export const inReply = (name: string): string => name.replace(/[\\`*[\]<~]/g, '\
 
 export const nameOf = (root: string): string =>
   root.split(/[\\/]/).filter(Boolean).pop() ?? root
+
+/**
+ * The automatic color for a project, next to the ones other projects have: the one its folder gives where nobody has it,
+ * or else the next in the list that is free. With all of them taken, one of those the fewest projects have.
+ */
+export const freeColor = (root: string, taken: readonly string[]): string => {
+  const first = hash(root) % AUTO.length
+  const choices = AUTO.map((_, index) => COLORS[AUTO[(first + index) % AUTO.length]!]!)
+  const uses = choices.map(color => taken.filter(one => one === color).length)
+
+  return choices[uses.indexOf(Math.min(...uses))]!
+}
 
 export const autoLook = (root: string): { color: string; glyph: string } => {
   const h = hash(root)
