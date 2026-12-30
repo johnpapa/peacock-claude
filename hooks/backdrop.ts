@@ -101,6 +101,11 @@ export function parseSceneName(name: string): Drawn | undefined {
   return isScene(first) && isPet(second) && isStrength(petLevel) ? { scenery: { scene: first, strength: level }, guest: { pet: second, strength: petLevel }, color } : undefined
 }
 
+// For someone who asked for less motion: these parts stop at the drawing's first frame. That frame, and not
+// `animation:none`, because some parts only look right in it: without it the bubbles all lie at the bottom of the window,
+// and the red panda has its eyes open and shut at once. The mark makes it win over a rule for a part inside a part.
+const still = (parts: string): string => `@media (prefers-reduced-motion: reduce){${parts}{animation-play-state:paused!important}}`
+
 const num = (value: number): string => (Math.round(value * 1000) / 1000).toString()
 
 // An opacity for the light and the dark mode. A light page needs a little more to show the same amount of color.
@@ -123,7 +128,7 @@ function bubbles(c: string, gain: number, isThread: boolean): { css: string; bod
   ]
   const o = pair(0.32, gain)
   const fill = pair(0.06, gain)
-  const css = `.b{fill:${c};fill-opacity:${fill.light};stroke:${c};stroke-opacity:${o.light};stroke-width:2;animation:rise 36s linear infinite}@media (prefers-color-scheme: dark){.b{fill-opacity:${fill.dark};stroke-opacity:${o.dark}}}@keyframes rise{from{transform:translateY(0);opacity:0}10%{opacity:1}85%{opacity:1}to{transform:translateY(-900px);opacity:0}}`
+  const css = `.b{fill:${c};fill-opacity:${fill.light};stroke:${c};stroke-opacity:${o.light};stroke-width:2;animation:rise 36s linear infinite}@media (prefers-color-scheme: dark){.b{fill-opacity:${fill.dark};stroke-opacity:${o.dark}}}@keyframes rise{from{transform:translateY(0);opacity:0}10%{opacity:1}85%{opacity:1}to{transform:translateY(-900px);opacity:0}}${still('.b')}`
   const body = spots.map(([x, y, r, delay]) => `<circle class="b" cx="${x}" cy="${y}" r="${r}" style="animation-delay:-${delay}s"/>`).join('')
 
   return { css, body }
@@ -147,7 +152,8 @@ function firefly(c: string, gain: number, isThread: boolean, hasPet: boolean): {
     `.lit{opacity:${glow};animation:flash 4.5s ease-in-out infinite}.ff2 .lit{animation-delay:-1.6s}.ff3 .lit{animation-delay:-3.1s}` +
     `.far{opacity:0.6}` +
     `@keyframes hover{from{transform:translate(0,0)}50%{transform:translate(-24px,-14px)}to{transform:translate(12px,-26px)}}` +
-    `@keyframes flash{0%{opacity:${glow}}40%{opacity:${glow}}55%{opacity:0.15}70%{opacity:${glow}}100%{opacity:${glow}}}`
+    `@keyframes flash{0%{opacity:${glow}}40%{opacity:${glow}}55%{opacity:0.15}70%{opacity:${glow}}100%{opacity:${glow}}}` +
+    still('.ff,.lit')
   const body =
     `<defs><radialGradient id="bloom"><stop offset="0" stop-color="#eafffb" stop-opacity="0.95"/><stop offset="0.18" stop-color="${c}" stop-opacity="0.8"/><stop offset="0.5" stop-color="${c}" stop-opacity="0.22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>` +
     `<linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6f5f3" stop-opacity="0.55"/><stop offset="1" stop-color="#9fd8d1" stop-opacity="0.12"/></linearGradient>` +
@@ -270,7 +276,9 @@ function pet(c: string, gain: number, isThread: boolean, spot: Spot, isAlone: bo
       `.eyes{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}` +
       `@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(0.08)}}` +
       shift +
-      css,
+      css +
+      // Every moving part of a pet is inside .p.
+      still('.p *'),
     body,
     corner: true,
     alone: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx - 12} ${vy - 12} ${vw + 24} ${vh + 24}">${drawing}</svg>`,
