@@ -17,8 +17,8 @@ Each project has one color. These set it:
 | `/peacock color <name or #hex>` | The same as the two above |
 | `/peacock pick` | Opens a list of every color and your favorites, to click |
 | `/peacock surprise` | Picks a random color. Type it again for another |
-| `/peacock auto on` | Gives every project a color and icon, worked out from its folder. The ones you set keep yours |
-| `/peacock auto off` | Only the projects you set have a color. The [starting blue](colors.md#choose-a-color) goes too |
+| `/peacock auto on` | Gives every project a color and icon, worked out from its folder. The ones you set keep yours. On from the start on a new install |
+| `/peacock auto off` | Only the projects you set have a color |
 | `/peacock auto` | Says whether that is on |
 
 ## Icon
@@ -109,8 +109,8 @@ Pick by how much you want to undo:
 | --- | --- | --- |
 | `/peacock pause` | Makes Claude look as it did before, in every project | Everything. `/peacock resume` brings it back, with any place, pet, or backdrop you changed while it was paused |
 | `/peacock reset` | Leaves only [the places that start on](defaults.md), in every project, and forgets this project's backdrop and pet. The reply gives the commands that undo it | Every color, icon, and favorite, and the backdrops and pets of other projects, hidden until you show them |
-| `/peacock clear` | Forgets this project's color, icon, backdrop, and pet, and leaves it with no color | Your places, your favorites, and every other project |
-| `/peacock clear all` | Deletes what is saved for every project and starts over, as on a new install: every project is [blue](colors.md#choose-a-color). Can't be undone | Only whether Claude can run commands for you |
+| `/peacock clear` | Forgets this project's color, icon, backdrop, and pet. It has its [automatic color](colors.md#choose-a-color) again, or none if you turned those off | Your places, your favorites, and every other project |
+| `/peacock clear all` | Deletes what is saved for every project and starts over, as on a new install: each project has an [automatic color](colors.md#choose-a-color). Can't be undone | Only whether Claude can run commands for you |
 
 `reset` and both `clear` commands ask first. So does deleting a favorite, or replacing one with another color.
 

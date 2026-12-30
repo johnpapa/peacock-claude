@@ -15,7 +15,7 @@ export type Look = {
   isPlain?: true
   /** Set on a plain project whose icon the person chose: the icon shows, in the app's own text color. */
   hasIcon?: true
-  /** Set on a new install while the person has chosen nothing for the project: it is drawn in the blue every project starts with. */
+  /** Set for someone who started when every project began in blue, while they have chosen nothing for the project: it stays blue. */
   isStart?: true
 }
 

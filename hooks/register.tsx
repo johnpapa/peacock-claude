@@ -80,7 +80,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
-    ['/peacock auto on', 'give every project a color and icon without asking, worked out from its folder. Off to begin with'],
+    ['/peacock auto on', 'give every project a color and icon without asking, worked out from its folder. On to begin with on a new install'],
     ['/peacock auto off', 'only the projects you set have a color'],
   ]],
   ['Icon', [
@@ -131,7 +131,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock resume', 'bring the colors back'],
     ['/peacock reset', 'go back to how it starts: only the accent, band, icon and border places on, in every project, and this project\'s backdrop and pet forgotten. Colors, icons and favorites are kept'],
     ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
-    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Every project is blue again, as on a new install; this cannot be undone'],
+    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Every project has an automatic color, as on a new install; this cannot be undone'],
   ]],
 ]
 
@@ -646,7 +646,7 @@ const NAME_KEEPS = 6
 // they read as another project's. One that needs you is at full strength, and the rest are quiet.
 const statusLook = (s: Status): { dimColor?: boolean } => (s.status === 'waiting' ? {} : { dimColor: true })
 
-type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string; /** The person cleared it on a new install: it has no color, not even the one projects start with. */ isCleared?: true }
+type Saved = { color?: string; glyph?: string; scene?: string; strength?: string; pet?: string; petStrength?: string; /** The person cleared it where projects start in blue: it has no color, not even that one. */ isCleared?: true }
 
 // What the person set for a project, in words, so that clear asks about all it will delete. Each saved field has its
 // word here: a new field without one doesn't type-check.
@@ -762,8 +762,8 @@ async function lookAt($: EngineInterface, root: string): Promise<Look> {
   const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
   const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
 
-  // A project has a color once the person sets one for it, when they turned automatic looks on, or from the start on a new
-  // install. Without any of those it is plain: no color is drawn for it anywhere. An icon they chose still shows, and
+  // A project has a color once the person sets one for it, while automatic looks are on, or where projects start in blue.
+  // Without any of those it is plain: no color is drawn for it anywhere. An icon they chose still shows, and
   // brings no color nobody picked.
   const isBare = color === undefined && !(await isAuto($))
   const isStart = isBare && saved.isCleared !== true && (await hasStart($))
@@ -1106,14 +1106,15 @@ async function bringOver($: EngineInterface): Promise<void> {
   await $.store.set('brought', isWhole ? true : [...settled].filter(one => isFile(one) || isChoice(String(one))))
 }
 
-// On a new install every project starts in this color, so there is something to see before anything is set.
+// A new install starts with automatic colors, so there is something to see before anything is set and projects can be told
+// apart. For a few days it started with every project in this color instead, and whoever started then keeps it.
 const START_COLOR = COLORS['blue']!
 
 // Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
 const inCloud = async ($: EngineInterface): Promise<boolean> => (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
 
 // Marks a new install, under 'start': true while the line that says how to pick a color shows, false once it is gone for
-// good. Nothing is saved for someone who already uses Peacock for Claude, so none of their projects turn blue. It is new
+// good. Nothing is saved for someone who already uses Peacock for Claude, so none of their projects take a color. It is new
 // only when this copy has saved nothing and no copy has a file, not even an empty one. When that can't be told, it is not
 // new. In the cloud every session has a computer of its own and would look new each time, so none is.
 async function markNew($: EngineInterface): Promise<void> {
@@ -1140,6 +1141,7 @@ async function markNew($: EngineInterface): Promise<void> {
 
 // What a new install saves. The places are saved too, so that one can start with more on than someone who never chose any.
 async function startOver($: EngineInterface): Promise<void> {
+  await $.store.set('auto', true)
   await $.store.set('start', true)
   await $.store.set('places', listOf(DEFAULT_PLACES))
 }
@@ -1147,7 +1149,8 @@ async function startOver($: EngineInterface): Promise<void> {
 // The places it starts with here. In the cloud no install is known to be new, so there they are the ones for nothing saved.
 const startPlaces = async ($: EngineInterface): Promise<Place[]> => ((await inCloud($)) ? UNSAVED_PLACES : DEFAULT_PLACES)
 
-// Whether projects start in blue here. Choosing automatic colors, on or off, takes its place.
+// Whether projects start in blue here: on an install from before automatic colors were on by default. Choosing those, on
+// or off, takes its place.
 async function hasStart($: EngineInterface): Promise<boolean> {
   return typeof (await $.store.get('start')) === 'boolean' && (await $.store.get('auto')) === undefined
 }
@@ -1159,7 +1162,8 @@ async function endHint($: EngineInterface): Promise<void> {
   }
 }
 
-// Whether every project gets a color and icon without the person setting one. Off unless they turn it on. Saved under 'auto'.
+// Whether every project gets a color and icon without the person setting one. On from the start on a new install,
+// and otherwise off unless they turn it on. Saved under 'auto'.
 async function isAuto($: EngineInterface): Promise<boolean> {
   return (await $.store.get('auto')) === true
 }
@@ -1622,7 +1626,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
   const behind = [...(scenery === undefined ? [] : [`Backdrop: ${scenery.scene}, ${scenery.strength}`]), ...(guest === undefined ? [] : [`Pet: ${petLabel(guest.pet)}, ${guest.strength}`])]
   const lines = [
     `- Color: ${current.isPlain ? 'none set for this project' : named === undefined ? current.color : `${named} (${current.color})`}${current.isStart ? ', the color every project starts with' : ''}${icons ? `${ICON_LABEL}${current.isPlain && !current.hasIcon ? 'none set' : current.glyph}` : ''}`,
-    // Said only when it is on: off is how Peacock starts.
+    // Said only when it is on: it says where a color nobody picked came from.
     ...((await isAuto($)) ? ['- Automatic colors: on for every project'] : []),
     ...((await hasDetails($)) ? [] : ['- Board activity: off; /peacock show activity turns it on']),
     // Said only when it is off: on is how it starts.
@@ -1700,7 +1704,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (current.isPlain) {
       return flagged($, `To give every project a color without asking, use /peacock auto on.\n\n${HELP}`)
     }
-    return { text: `${await iconBefore($, current)}${project}: color ${current.color}${current.isStart ? ', the one every project starts with. Choose its own with /peacock pick' : ''}.\n\n${HELP}` }
+    return { text: `${await iconBefore($, current)}${project}: color ${current.color}${current.isStart ? ', the one every project starts with. Choose its own with /peacock pick' : saved.color === undefined ? ', its automatic one. Choose another with /peacock pick' : ''}.\n\n${HELP}` }
   }
 
   if (verb === 'status') {
@@ -1741,6 +1745,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: `Peacock doesn't know "auto ${value.trim()}". Use /peacock auto on or /peacock auto off.` }
     }
     await $.store.set('auto', word === 'on')
+    // The line about picking a color speaks of how projects started, which they have now changed.
+    await endHint($)
     await apply($)
     await $.ui.invalidate('ui.render')
 
@@ -1777,7 +1783,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if (verb === 'clear' && value === 'all') {
     const isCloud = await inCloud($)
 
-    if (!(await sure($, `Clear everything Peacock has saved, in every project? That is every color, icon, backdrop and pet you chose, your places and your favorites. ${isCloud ? 'No project will have a color' : 'Every project will be blue, as on a new install'}. It cannot be undone.`, 'Clear everything'))) {
+    if (!(await sure($, `Clear everything Peacock has saved, in every project? That is every color, icon, backdrop and pet you chose, your places and your favorites. ${isCloud ? 'No project will have a color' : 'Every project will have an automatic color, as on a new install'}. It cannot be undone.`, 'Clear everything'))) {
       return { text: 'Nothing was cleared.' }
     }
     for (const one of await $.store.keys()) {
@@ -1789,15 +1795,15 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     // What was cleared here must not come back from another copy.
     await $.store.set('brought', true)
 
-    // As on a new install: blue, with the line that says how to pick a color, and the places it starts with. Not in the
-    // cloud, where nothing starts in blue.
+    // As on a new install: automatic colors, the line that says how to pick one, and the places it starts with. Not in
+    // the cloud, where nothing starts with a color.
     if (!isCloud) {
       await startOver($)
     }
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `Everything Peacock saved is cleared: every project's color, icon, backdrop and pet, your places and your favorites.${isCloud ? '' : ' Every project is blue, as on a new install. /peacock pick gives this one its own color.'}`)
+    return done($, `Everything Peacock saved is cleared: every project's color, icon, backdrop and pet, your places and your favorites.${isCloud ? '' : ' Every project has an automatic color, as on a new install. /peacock pick gives this one another.'}`)
   }
 
   if (verb === 'reset') {
@@ -1870,7 +1876,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const mine = savedWords(saved)
 
     if (mine.length === 0 && !current.isStart) {
-      return { text: `There is nothing to clear: you have set nothing for ${project}.` }
+      return { text: `There is nothing to clear: you have set nothing for ${project}.${(await isAuto($)) ? ' Its color is the automatic one. /peacock pick changes it, and /peacock auto off leaves a color only where you set one.' : ''}` }
     }
     const question =
       mine.length === 0
@@ -1882,8 +1888,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     }
     // The yes was about what the question named. If another session changed it since, nothing is deleted.
     let isSame = true
-    // On a new install a project with nothing saved is blue, so that this one was cleared has to be saved.
-    const cleared: Saved | undefined = (await $.store.get('start')) === undefined ? undefined : { isCleared: true }
+    // Where projects start in blue, one with nothing saved is blue, so that this one was cleared has to be saved.
+    const cleared: Saved | undefined = (await hasStart($)) ? { isCleared: true } : undefined
     await edit($, key, now => {
       isSame = JSON.stringify(now ?? {}) === JSON.stringify(saved)
 
@@ -2563,11 +2569,11 @@ export const register: Register = on => {
   })
 
   // On a new install, one line above the band says how to pick a color, until they pick one or press its X. It shows only
-  // while there is blue to see. It wraps in a narrow window, so the command is never cut.
+  // while there is a color to see. It wraps in a narrow window, so the command is never cut.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const current = await read($, look)
 
-    if (current?.isStart !== true || e.props.hasSurvey || e.props.isCollapsed || (await $.store.get('start')) !== true || !(await readPlaces($)).some(needsColor)) {
+    if (current === null || current.isPlain || e.props.hasSurvey || e.props.isCollapsed || (await $.store.get('start')) !== true || !(await readPlaces($)).some(needsColor)) {
       return next(e)
     }
     const { Box, Button, Text } = $.ui.resolve(e)
@@ -2583,7 +2589,9 @@ export const register: Register = on => {
         <Box gap="sm" alignItems="flex-start">
           <Box flexGrow={1} flexShrink={1} minWidth={0}>
             <Text>
-              Projects start in blue. Type <Text bold>/peacock pick</Text> to give this one its own color.
+              {current.isStart ? 'Projects start in blue. Type ' : 'This project got its color automatically. Type '}
+              <Text bold>/peacock pick</Text>
+              {current.isStart ? ' to give this one its own color.' : ' to choose another.'}
             </Text>
           </Box>
           <Box flexShrink={0}>

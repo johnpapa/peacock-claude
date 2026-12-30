@@ -1,5 +1,5 @@
 // The automatic color and icon for a project, worked out from its folder path
-// so the same project always looks the same. Used only when the person turns automatic looks on.
+// so the same project always looks the same. Used while automatic looks are on, as they are on a new install.
 
 export const COLORS: Record<string, string> = {
   red: '#d02a38',

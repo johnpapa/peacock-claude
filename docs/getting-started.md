@@ -2,7 +2,7 @@
 
 You need Peacock for Claude [installed](../README.md#install) and two projects.
 
-1. **Color the first project.** Every project starts in blue. Open a session in this one and type:
+1. **Color the first project.** Each project gets a color automatically. To choose this one's yourself, open a session in it and type:
 
    ```text
    /peacock green
