@@ -53,6 +53,8 @@ const closed: string[] = []
 // Every tool the mod listed for Claude, newest last, and whether this session refuses tools from mods.
 const tools: { name: string; description: string }[] = []
 let refusesTools = false
+// What this build's theme does not take.
+let refusedInTheme: string[] = []
 
 // Each hook here stands for the engine beneath the mod.
 type TestEngine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
@@ -98,6 +100,7 @@ const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
   clock = 1_000_000
+  refusedInTheme = []
   manifest = '{"name":"peacock","version":"9.8.7"}'
   disk = () => undefined
   on('fs.read', (_, e) => {
@@ -146,6 +149,9 @@ const engine = (on: TestOn) => {
     return { value: undefined } as never
   })
   on('theme.set', (_, e) => {
+    if (Object.keys(e).length === 0 || Object.keys(e).some(key => refusedInTheme.includes(key))) {
+      throw new Error('not in this build')
+    }
     painted.push(e)
 
     return { value: { isDrawn: true, requestId: 't' } }
@@ -1657,6 +1663,71 @@ test('footer puts the icon and name beside the prompt where they fit, and is off
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeUndefined()
   expect(await drawsIn(ui, COLORS.green)).toBe(true)
   await ui.unmount()
+})
+
+// What the theme was last sent: null for the app's own look.
+const lastTheme = (): string[] | null => (painted.at(-1) === null ? null : Object.keys(painted.at(-1) as object).sort())
+
+test('only a place that needs the theme\'s colors replaces the app theme the person chose', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/notes-web', { color: 'green' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const run = async (args: string): Promise<unknown> => $.command.run(typed(args))
+
+  // Drawn by the mod itself, or nothing to draw: a backdrop with no scene picked, a pet with none picked.
+  for (const places of ['footer', 'backdrop', 'pet', 'footer backdrop pet band icon nudges']) {
+    await run('hide all')
+    await run(`show ${places}`)
+    expect([places, lastTheme()]).toEqual([places, null])
+  }
+
+  // These draw something of their own, over the person's colors.
+  await run('hide all')
+  await run('show border footer')
+  expect(painted.at(-1)).toEqual({ style: { UserMessage: { borderColor: COLORS.green, borderWidth: 1 } } })
+  await run('hide all')
+  await run('backdrop bubbles')
+  expect(lastTheme()).toEqual(['backdrop'])
+  await run('show border')
+  expect(lastTheme()).toEqual(['backdrop', 'style'])
+  await run('hide all')
+  await run('pet cat')
+  expect(lastTheme()).toEqual(['backdrop'])
+
+  for (const place of ['accent', 'messages', 'page', 'headings', 'tools']) {
+    await run('hide all')
+    await run(`show ${place}`)
+    expect([place, lastTheme()?.includes('colors')]).toEqual([place, true])
+    // Turned off again with the footer still on: the app's own look comes back.
+    await run('show footer')
+    await run(`hide ${place}`)
+    expect([place, lastTheme()]).toEqual([place, null])
+  }
+})
+
+test('a build that takes no style or no backdrop gets what is left, and the app\'s own look when nothing is', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/notes-web', { color: 'green' })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const [without, places, left] of [
+    [['style'], 'border', null],
+    [['style', 'backdrop'], 'border backdrop', null],
+    [['style'], 'border backdrop', ['backdrop']],
+    [['style', 'backdrop'], 'accent border backdrop', ['colors']],
+  ] as const) {
+    refusedInTheme = []
+    await $.command.run(typed('backdrop bubbles'))
+    await $.command.run(typed('hide all'))
+    await $.command.run(typed('show accent'))
+    refusedInTheme = [...without]
+    await $.command.run(typed(`show ${places}`))
+
+    if (!places.includes('accent')) {
+      await $.command.run(typed('hide accent'))
+    }
+    expect([places, lastTheme()]).toEqual([places, left])
+  }
 })
 
 test('a list saved with beside has footer on, and hiding it, hide all or a reset turns it off for good', async ($, on) => {
