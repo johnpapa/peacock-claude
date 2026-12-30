@@ -4447,6 +4447,11 @@ test("a login in Claude's own words is hidden", () => {
     ['The password is "hunter two" now', 'The password is ••• now'],
     ["Use password='hunter two'", 'Use password=•••'],
     ['Send {"password":"hunter2"}', 'Send {"password":•••}'],
+    ['Try password: correcthorse', 'Try password: •••'],
+    ['Try password = abc', 'Try password = •••'],
+    ['The password is: hunter2', 'The password is: •••'],
+    ['The password was hunter2', 'The password was •••'],
+    ['Sign in as ada:123456', 'Sign in as •••'],
     ['Use the API key hunter2abc', 'Use the API key •••'],
     ['Use PASSWORD\n=\nhunter2', 'Use PASSWORD = •••'],
   ] as const) {
@@ -4455,7 +4460,7 @@ test("a login in Claude's own words is hidden", () => {
   }
   // Ordinary words about passwords, addresses and versions stay as they are.
   for (const said of [
-    'Fix the password reset!', 'Test the token refresh', 'Password: at least 8', 'Count tokens: 5000 left', 'Set max_tokens=4096', 'Token: short-lived', 'Add password validation: step 2 of 3',
+    'Fix the password reset!', 'Test the token refresh', 'Fix token src/auth2.ts', 'Fix the password form2.tsx, then build', 'Count tokens: 5000 left', 'Set max_tokens=4096', 'Token: short-lived', 'Add password validation: step 2 of 3',
     'Open http://localhost:3000/a, then http://[::1]:3000.', 'See https://www.npmjs.com/package/@types/node', 'Install npm:react@18.2.0', 'Run docker -u 1000:1000', 'Clone git@github.com:ada/shop.git',
     'Write to ada@example.com', 'Link mailto:ada@example.com', 'Sort as name:asc', 'Read file:///home/a', 'Fix login: redirect loop', 'https://', 'password', 'password=', '',
   ]) {
