@@ -21,6 +21,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Fixed
 
 - After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- The **Peacock status** titles further up the conversation change with your project's color, like your messages and Claude's headings. They used to keep the color they were printed in. The dot, hex value and icon under each one still show what was set at the time. ([#190](https://github.com/johnpapa/peacock-claude/pull/190))
 - One of the tests for nudges no longer fails now and then on a busy computer. It changes nothing in the mod. ([#187](https://github.com/johnpapa/peacock-claude/pull/187))
 
 ### Docs

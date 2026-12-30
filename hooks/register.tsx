@@ -2370,16 +2370,19 @@ export const register: Register = on => {
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it, or its words with icons hidden.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
-    const titled = (rows.find(row => row.startsWith('Places on: ')) ?? '').slice(11).split(', ').includes('headings')
+    // The title is a heading, so it follows the project's color and the headings place as they are now, like the headings in Claude's
+    // replies. The rows below it say what was set when they were printed, and keep that. Reading the look draws this again when it changes.
+    const current = await read($, look)
+    const title = current !== null && !current.isPlain && (await readPlaces($)).includes('headings') ? current.color : undefined
 
     return (
       <Box flexDirection="column" gap={1}>
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          {/* Drawn here, in the project's color, when the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
+          {/* Drawn here, in the project's color of now, while the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
           <Box flexDirection="row" gap={1}>
-            <Text bold color={titled && shade !== undefined ? readableBoth(shade) : undefined}>Peacock status</Text>
+            <Text bold color={title === undefined ? undefined : readableBoth(title)}>Peacock status</Text>
             {release !== '' && <Text dimColor>{release}</Text>}
           </Box>
           {rows.map(row => {

@@ -1110,6 +1110,73 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   await wrong.unmount()
 })
 
+test('an old status keeps what it said, and its title follows the color and the headings place', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const { text } = await $.command.run(typed('show headings'))
+  const old = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'show headings', text, isErrored: false }, surface: 'desktop' } as never)
+  const title = async () => (await old.find({ type: 'Text', text: 'Peacock status' }))?.props.color
+  // The title a status printed now has: the color, or a shade of it where the color can't be read in both modes.
+  const newest = async () => {
+    const { text: now } = await $.command.run(typed('status'))
+    const fresh = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text: now, isErrored: false }, surface: 'desktop' } as never)
+    const color = (await fresh.find({ type: 'Text', text: 'Peacock status' }))?.props.color
+    await fresh.unmount()
+
+    return color
+  }
+  const kept = async () => {
+    expect((await old.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
+    expect(await old.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()
+  }
+  expect(await title()).toBe(COLORS.green)
+
+  await $.command.run(typed('color #b42581'))
+  const pink = await title()
+  expect(pink).toBeDefined()
+  expect(pink).not.toBe(COLORS.green)
+  expect(pink).toBe(await newest())
+  await kept()
+
+  // Too pale to read in light mode: a shade of the new color, as a new status has.
+  await $.command.run(typed('color #ffff00'))
+  expect(await title()).toBeDefined()
+  expect(await title()).not.toBe('#ffff00')
+  expect(await title()).not.toBe(pink)
+
+  await $.command.run(typed('color #21b59d'))
+  const teal = await title()
+  expect(teal).toBe(await newest())
+  expect(teal).not.toBe(pink)
+  await $.command.run(typed('hide headings'))
+  expect(await title()).toBeUndefined()
+  await $.command.run(typed('show headings'))
+  expect(await title()).toBe(teal)
+  await $.command.run(typed('pause'))
+  expect(await title()).toBeUndefined()
+  await $.command.run(typed('resume'))
+  expect(await title()).toBe(teal)
+  await $.command.run(typed('clear'))
+  expect(await title()).toBeUndefined()
+  await kept()
+
+  // Changed in another session: the title follows at this one's next check.
+  store.set('look:/work/notes-web', { color: '#c9661a' })
+  await tick()
+  expect(await title()).toBe(await newest())
+  expect(await title()).toBeDefined()
+  expect(await title()).not.toBe(teal)
+  await kept()
+
+  // A damaged color reads as none.
+  store.set('look:/work/notes-web', { color: 42 })
+  await tick()
+  expect(await title()).toBeUndefined()
+  await kept()
+  await old.unmount()
+})
+
 test('the band always shows the color\'s hex value', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
