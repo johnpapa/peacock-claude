@@ -1925,14 +1925,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'show' || verb === 'hide') {
-    if (await isOff($)) {
-      return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
-    }
+    // A change made while paused is saved like any other, and draws nothing until the person resumes. The reply says so.
+    const paused = await isOff($)
+    const later = 'Peacock for Claude is paused, so nothing shows until you type /peacock resume.'
     const places = await savedPlaces($)
     const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
 
     if (rest.length === 0) {
-      return flagged($, `Where this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
+      return flagged($, `${paused ? `${later} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
     }
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
@@ -1953,10 +1953,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
     if (isAll && verb === 'hide') {
-      return done($, `Turned off every place, in every project, so nothing from Peacock for Claude shows now. Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
+      return done($, `${paused ? 'Saved: every place is off, in every project, so nothing will show after /peacock resume either.' : 'Turned off every place, in every project, so nothing from Peacock for Claude shows now.'} Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
-    return done($, `Turned ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
+    return done($, `${paused ? 'Saved: turned' : 'Turned'} ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${paused ? ` ${later}` : ''}${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
