@@ -43,6 +43,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Docs
 
+- The agent guide no longer has a release step for the closed tracking issue, and says the maintainer tries visual changes on the desktop before they merge. ([#208](https://github.com/johnpapa/peacock-claude/pull/208))
 - [`AGENTS.md`](AGENTS.md) says that nothing on GitHub links to a Claude project, thread or session, and to keep updates short. ([#206](https://github.com/johnpapa/peacock-claude/pull/206))
 - [Troubleshooting](docs/troubleshooting.md#a-project-shows-another-projects-color) says how to remove a color that shows in a Claude project where you didn't set one. ([#189](https://github.com/johnpapa/peacock-claude/issues/189))
 - [Contributing](CONTRIBUTING.md) has a short note about AI help, and [`AGENTS.md`](AGENTS.md) says that commits name people, not AI tools. ([#188](https://github.com/johnpapa/peacock-claude/pull/188))
