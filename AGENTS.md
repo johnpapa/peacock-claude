@@ -38,7 +38,7 @@ Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peaco
 4. Open the pull request with the checklist from `.github/pull_request_template.md` in its description. GitHub adds it only on the website, so copy it in when you use `gh` or the API. Tick only what is done, and keep it current as you push. For an item that doesn't apply, keep it, tick it and add `N/A:` with a short reason.
 
    For a UI change, put pictures of it in the description: before and after, in light and dark mode. Say so when one is a mockup and not the real app, and check that none shows a private project name, path or conversation. On the website, drag them in. With `gh` or the API, commit the picture to the branch, link it by that commit's id, and remove it in the next commit; that link works only if the pull request is merged with a merge commit.
-5. Wait for CI and for every item to be ticked, then merge with a merge commit and delete the branch.
+5. The maintainer tries visual changes on the desktop first. Wait for CI and for every item to be ticked, then merge with a merge commit and delete the branch.
 6. For a contributor's pull request, always thank them in a comment on it, even if the changelog does too, and add them to Contributors in the README. Before merging, check that a commit names them as author or co-author, because GitHub lists only those people. If none does, as when an AI tool made the commits, squash and merge that one. If their work goes in through another pull request, add a `Co-authored-by` line for them to a commit there.
 
 ## Try to break it
@@ -65,8 +65,7 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 2. Move the **Unreleased** lines in `CHANGELOG.md` under the new version.
 3. Validate, test and scan for secrets; merge through a pull request once CI passes.
 4. `gh release create vX.Y.Z --target main`, with notes taken from the changelog.
-5. Move the item to Done on the tracking issue, #5.
-6. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
+5. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
 
 ## Product rules
 
