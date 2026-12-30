@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, freeColor, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
-import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
+import { Activity, hideLogins, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
@@ -4421,6 +4421,102 @@ test('no part of a login in a web address is shown', () => {
   expect(activity.now({ status: 'busy' })).toEqual({ text: 'Reading a page on docs.example.com' })
   activity.ask('WebFetch', input)
   expect(activity.now({ status: 'waiting' })).toEqual({ text: 'Asks to read a page on docs.example.com' })
+})
+
+test("a login in Claude's own words is hidden", () => {
+  for (const [said, shown] of [
+    ['Clone https://ada:hunter2@git.example.com/shop.git, then build', 'Clone https://git.example.com/shop.git, then build'],
+    ['Clone (https://ada:hun@ter2@git.example.com)', 'Clone (https://git.example.com)'],
+    ['Clone https://hunter2@git.example.com.', 'Clone https://git.example.com.'],
+    ['Connect to postgres://ada:hunter2@db.example.com:5432/shop', 'Connect to postgres://db.example.com:5432/shop'],
+    ['Clear redis://:hunter2@localhost:6379', 'Clear redis://localhost:6379'],
+    // The site isn't clear, so all of the address goes.
+    ['Clone https://ada:hun/ter2@git.example.com', 'Clone https://•••'],
+    ['Clone https://hunter2/abc@git.example.com', 'Clone https://•••'],
+    ['Clone https://ada:hunter2', 'Clone https://•••'],
+    ['Copy https://a.example.com,https://ada:hunter2@b.example.com', 'Copy https://•••'],
+    ['Clone ada:hunter2@git.example.com', 'Clone •••@git.example.com'],
+    ['Connect to ada:hun@ter2@10.0.0.5', 'Connect to •••@10.0.0.5'],
+    ['Fetch it with -u ada:hunter2', 'Fetch it with -u •••'],
+    ['Sign in as ada:hunter2', 'Sign in as •••'],
+    ['Logged in to the site as ada:hunter2', 'Logged in to the site as •••'],
+    ['Run with DB_PASSWORD=hunter2 set', 'Run with DB_PASSWORD=••• set'],
+    ['Run with --password hunter2', 'Run with --password •••'],
+    ['Open https://example.com/?token=hunter2', 'Open https://example.com/?token=•••'],
+    ['Try password: hunter2', 'Try password: •••'],
+    ['The password is "hunter two" now', 'The password is ••• now'],
+    ["Use password='hunter two'", 'Use password=•••'],
+    ['Send {"password":"hunter2"}', 'Send {"password":•••}'],
+    ['Try password: correcthorse', 'Try password: •••'],
+    ['Try password = abc', 'Try password = •••'],
+    ['The password is: hunter2', 'The password is: •••'],
+    ['The password was hunter2', 'The password was •••'],
+    ['Sign in as ada:123456', 'Sign in as •••'],
+    ['Use the API key hunter2abc', 'Use the API key •••'],
+    ['Use PASSWORD\n=\nhunter2', 'Use PASSWORD = •••'],
+  ] as const) {
+    expect(oneLine(said)).toBe(shown)
+    expect(oneLine(shown)).toBe(shown)
+  }
+  // Ordinary words about passwords, addresses and versions stay as they are.
+  for (const said of [
+    'Fix the password reset!', 'Test the token refresh', 'Fix token src/auth2.ts', 'Fix the password form2.tsx, then build', 'Count tokens: 5000 left', 'Set max_tokens=4096', 'Token: short-lived', 'Add password validation: step 2 of 3',
+    'Open http://localhost:3000/a, then http://[::1]:3000.', 'See https://www.npmjs.com/package/@types/node', 'Install npm:react@18.2.0', 'Run docker -u 1000:1000', 'Clone git@github.com:ada/shop.git',
+    'Write to ada@example.com', 'Link mailto:ada@example.com', 'Sort as name:asc', 'Read file:///home/a', 'Fix login: redirect loop', 'https://', 'password', 'password=', '',
+  ]) {
+    expect(oneLine(said)).toBe(said)
+  }
+  // Cut only after it is hidden, so the end of a line never keeps the start of a password.
+  for (let before = 0; before < 100; before += 1) {
+    expect(oneLine(`${'x'.repeat(before)} https://ada:hunter2@git.example.com`, 60)).not.toMatch(/ada|hun/)
+  }
+  // A very long text takes no time worth noticing.
+  const from = Date.now()
+  for (const part of ['https://a:', 'password ', '"password":', 'a:@', 'x:', 'sign in x ', '@a.', '-u a:']) {
+    hideLogins(part.repeat(5_000))
+  }
+  expect(Date.now() - from).toBeLessThan(2_000)
+})
+
+test('no login is saved or drawn, wherever Claude wrote it', () => {
+  const login = 'https://ada:hunter2@git.example.com'
+  const activity = new Activity()
+  const seen: unknown[] = []
+  const look = (status: string, agents: { description: string; status: string }[] = []) => seen.push(activity.now({ status }, agents))
+  activity.start()
+  for (const [tool, input] of [['Bash', { description: `Clone ${login}` }], ['Agent', { description: `Read ${login}` }], ['Read', { file_path: '/a/password=hunter2' }], ['Skill', { skill: 'password=hunter2' }]] as const) {
+    activity.call('c', tool, input)
+    look('busy')
+    activity.ask(tool, input)
+    look('waiting')
+    activity.done('c', tool, input)
+  }
+  activity.call('q', 'AskUserQuestion', { questions: [{ question: `Use ${login}?`, options: [{ label: login }, { label: 'password=hunter2' }] }] })
+  look('waiting')
+  activity.answered()
+  activity.call('t', 'TodoWrite', { todos: [] })
+  activity.done('t', 'TodoWrite', { todos: [{ content: 'x', activeForm: `Cloning ${login}`, status: 'in_progress' }] })
+  look('busy')
+  activity.end('answer')
+  look('busy', [{ description: `Read ${login}`, status: 'running' }])
+  // What a session with an older version saved, and what the cloud calls a session.
+  seen.push(readDoing({ text: `Running a command: clone ${login}`, question: { id: 'q', text: `Use ${login}?`, options: [login] } }))
+  seen.push(awayIn(listed(awayRow(`Clone ${login}`, 'a1', 'cloud', 'idle'))))
+  expect(seen).toHaveLength(13)
+  expect(JSON.stringify(seen)).not.toMatch(/hunter2/)
+  expect(JSON.stringify(seen).match(/https:\/\/git\.example\.com/g)?.length).toBeGreaterThan(8)
+})
+
+test("a login in a session's title is hidden on the board", async ($, on) => {
+  engine(on)
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: [{ name: '1.json', kind: 'file', size: 1, mtimeMs: 1, isLink: false }] }) as never)
+  disk = () => JSON.stringify({ sessionId: 's-1', name: 'Clone https://ada:hunter2@git.example.com', startedAt: 1_000 })
+  await $.session.start({ cwd: '/work/notes-web', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('board'))
+  const { board, texts } = await readBoard($)
+  expect(texts).toContain('Clone https://git.example.com')
+  await board.unmount()
 })
 
 test('an idle session says what became of the last message', () => {

@@ -4,7 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Ask, Away, Look, Row, Status } from '../types'
 import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
-import { Activity, oneLine, readDoing } from './doing'
+import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, dropLeftover, openBeside, readOpened } from './open'
 import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
@@ -1124,7 +1124,7 @@ async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
         continue
       }
       // `derived` is a name made from the folder's, which says nothing the row doesn't.
-      const title = typeof name === 'string' && nameSource !== 'derived' ? [...name.replace(/[\s\p{C}]+/gu, ' ').trim()].slice(0, TITLE_MAX).join('') : ''
+      const title = typeof name === 'string' && nameSource !== 'derived' ? [...hideLogins(name.replace(/[\s\p{C}]+/gu, ' ').trim())].slice(0, TITLE_MAX).join('') : ''
       const start = new Date(startedAt)
       const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
       // A script's session (`claude -p`, the SDK) isn't one the person can go to. One that Claude started can go by an app's

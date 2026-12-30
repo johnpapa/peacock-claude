@@ -7,9 +7,52 @@ const TEXT_MAX = 160
 const OPTION_MAX = 60
 const OPTIONS_MAX = 8
 
-/** Text from Claude or a tool, made safe to save and to draw on a row: one line, no control characters, not too long. */
+// What stands in for a login that was in a text.
+const HIDDEN = '•••'
+
+// The host of a web address, from what stands between "https://" and the first "/", "?" or "#" and from the rest. A login can
+// come before the host, and its password can hold any character, so the host is what follows the last @. Undefined where it
+// can't be told from a part of the login.
+const hostOf = (start: string, rest: string): string | undefined => {
+  const host = /^([\p{L}\p{M}\p{N}._-]+|\[[\da-f:.]+\])(?::\d*)?$/iu.exec(start.slice(start.lastIndexOf('@') + 1))?.[1]
+
+  // With an @ further on, as in "ada:p@ss/word@site.com", the login may not have ended yet. A plain host is trusted.
+  return rest.includes('@') && !/^[^@:]+\.[^@:]+$/.test(start) ? undefined : host
+}
+
+// An address in a text, of any kind that has "://". The marks that end a sentence or close a bracket aren't part of it.
+const ADDRESS = /([a-z][a-z\d+.-]{0,15}:\/\/)(\S+)/gi
+const ENDING = /[)\]}>"'`.,;:!?…]{0,9}$/
+// "ada:password@site.com" with no "://". What follows the @ has to look like a host, or it is a version, as in "npm:react@18.2.0".
+const BARE = /(?<![^\s"'`(/])(?!mailto:)[^\s:@/"'`(]{1,64}:\S{1,200}@(?=localhost\b|(?:[\p{L}\d-]{1,63}\.){1,8}\p{L}{2,}|\d+\.\d+\.\d+\.\d+)/giu
+// A name and password given to a command or a person: "-u ada:password", "sign in as ada:password".
+const PAIR = /((?:\s|^)(?:-u|--user|(?:log|sign)[a-z]* ?in (?:\S{1,60} ){0,3}as|credentials?)[ =]["'`]?)(?!\d+:\d+(?:\s|$))[^\s:"'`]+:[^\s"'`]+/gi
+// What follows a word such as "password". It is always hidden after "=", after ":" with no space, and after "password: ". Else it
+// is hidden where it is quoted or can't be a plain word or a file, so that "Fix the password reset" stays as it is.
+const PASSWORD = 'password|passwd|passphrase|passcode|pwd'
+const LABEL = `(?:${PASSWORD}|secret|token|credentials?|(?:api|access|secret|private)[ _-]?key)`
+const QUOTED = '"[^"]+"|\'[^\']+\'|`[^`]+`'
+const SET = new RegExp(`((?:${LABEL}["'\`]?(?: ?= ?|:)|(?:${PASSWORD})["'\`]? ?: |pass=))(?!${HIDDEN})(?:${QUOTED}|["'\`]*[^\\s"'\`]\\S*)`, 'gi')
+const SAID = new RegExp(`(${LABEL}["'\`]?(?: ?:)? (?:(?:is|was|of):? )?)(?:${QUOTED}|(?![\\w./-]{1,200}\\.[a-z]{1,4}(?:[\\s,.;:)]|$))(?=\\S{0,200}(?:\\d|[!@#$%^&*]\\S))[^\\s"'\`]\\S{5,})`, 'gi')
+
+/** A text without the passwords in it, as far as they can be told from other words: Claude can write one into anything it says. */
+export const hideLogins = (text: string): string =>
+  text
+    .replace(ADDRESS, (_, scheme: string, all: string) => {
+      const ending = ENDING.exec(all)?.[0] ?? ''
+      const [, start = '', rest = ''] = /^([^/\\?#]*)(.*)$/s.exec(all.slice(0, all.length - ending.length)) ?? []
+      const host = hostOf(start, rest)
+
+      return host === undefined && /[@:]/.test(start + rest) ? `${scheme}${HIDDEN}${ending}` : `${scheme}${host === undefined ? start : start.slice(start.lastIndexOf('@') + 1)}${rest}${ending}`
+    })
+    .replace(BARE, `${HIDDEN}@`)
+    .replace(PAIR, `$1${HIDDEN}`)
+    .replace(SET, `$1${HIDDEN}`)
+    .replace(SAID, `$1${HIDDEN}`)
+
+/** Text from Claude or a tool, made safe to save and to draw on a row: one line, no control characters, no login, not too long. */
 export const oneLine = (text: unknown, max = TEXT_MAX): string => {
-  const letters = typeof text === 'string' ? [...text.slice(0, max * 8).replace(/[\s\p{C}]+/gu, ' ').trim()] : []
+  const letters = typeof text === 'string' ? [...hideLogins(text.slice(0, max * 8).replace(/[\s\p{C}]+/gu, ' ').trim())] : []
 
   return letters.length > max ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : letters.join('')
 }
@@ -27,15 +70,12 @@ const about = (text: unknown): string => {
 // A file by its name alone: the folders say little on a row, and can hold a name the person keeps private.
 const file = (path: unknown): string => oneLine(typeof path === 'string' ? path.split(/[\\/]/).filter(part => part !== '').at(-1) : '', 60) || 'a file'
 
-// A web address by its site alone. A login can come before the site, and its password can hold any character, so the site is
-// what follows the last @. Where it can't be told from a part of the login, no site is named.
+// A web address by its site alone, and by nothing where the site isn't clear.
 const site = (url: unknown): string => {
   const [, start = '', rest = ''] = /^https?:\/\/([^/\\?#]*)(.*)$/is.exec(typeof url === 'string' ? url.trim() : '') ?? []
-  const host = /^([\p{L}\p{M}\p{N}._-]+|\[[\da-f:.]+\])(?::\d*)?$/iu.exec(start.slice(start.lastIndexOf('@') + 1))?.[1]
-  // With an @ further on, as in "ada:p@ss/word@site.com", the login may not have ended yet. A plain site name is trusted.
-  const isUnsure = rest.includes('@') && !/^[^@:]+\.[^@:]+$/.test(start)
+  const host = hostOf(start, rest)
 
-  return host === undefined || isUnsure ? '' : ` on ${oneLine(host, 60)}`
+  return host === undefined ? '' : ` on ${oneLine(host, 60)}`
 }
 
 /**

@@ -4,6 +4,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Away, AwayList } from '../types'
+import { hideLogins } from './doing'
 
 const LIST_TOOL = 'ListAgents'
 export const CLOUD = 'Cloud'
@@ -25,7 +26,7 @@ function rowOf(name: unknown, ref: unknown, type: unknown, status: unknown): Awa
   const where = whereOf(type)
   // Only a status of its own: a word such as "constructor" is none.
   const state = typeof status === 'string' && Object.hasOwn(STATES, status.toLowerCase()) ? STATES[status.toLowerCase()] : undefined
-  const words = typeof name === 'string' ? name.replace(/[\s\p{C}]+/gu, ' ').trim() : ''
+  const words = typeof name === 'string' ? hideLogins(name.replace(/[\s\p{C}]+/gu, ' ').trim()) : ''
 
   // One that is offline isn't running, and a status this version doesn't know could be anything: neither is listed.
   if (where === undefined || state === undefined || typeof ref !== 'string' || ref === '') {

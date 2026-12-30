@@ -20,7 +20,7 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
   - The name of the step, file, or tool in use, or the site being read
   - Claude's short description of a command or an agent
 
-  It never holds the command itself, a file's folder or contents, or your messages. It is removed when the session ends or you turn activity off.
+  It never holds the command itself, a file's folder or contents, or your messages. A password in Claude's words is saved as `•••` where Peacock for Claude can recognize it, such as `password=…` or a login in a web address. It can't recognize every one. It is removed when the session ends or you turn activity off.
 - **Each session's estimated cost:** only while **Show estimated cost** is checked on the board. The same line then also holds the amount in dollars. It is removed when the session ends or you uncheck the box.
 - **Nudges** save only whether they're on. They read the lines above.
 
