@@ -510,10 +510,10 @@ test('when a session file is missing, damaged or changed, the board loses only t
 
     return found
   }
-  const top = ['Sessions', 'Needs you · 1', '○', 'payments-api', 'older version', 'Needs your input', 'Idle · 1 ⌄', '★']
+  const top = ['Sessions', 'Needs you · 1', '○', 'payments-api', 'needs reload', 'Needs your input', 'Idle · 1 ⌄', '★']
   const name = ['notes-web', '\u00a0(this session)']
   // Below the rows is the one choice, and one line on what to do about an older version.
-  const end = ['[ ] Show estimated cost', 'Older version: type /reload-plugins in that session to update it.']
+  const end = ['[ ] Show estimated cost', 'Needs reload: type /reload-plugins in that session to see more.']
   const bare = [...top, ...name, 'now', ...end]
   // A title leads its row, with the project's name below it.
   const titled = [...top, 'Fix the login page', 'now', ...name, ...end]
@@ -668,7 +668,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   const shown = await texts()
   expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
   // The project's icon, the title, for how long, the project and what it needs.
-  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 6)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· older version', 'Needs your permission'])
+  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 6)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· needs reload', 'Needs your permission'])
   // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
   expect(shown.filter(text => PLACE.test(text) || text.startsWith('In '))).toEqual([])
 
@@ -684,7 +684,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(closed).toContain('In VS Code · 1 ·\u00a01\u00a0needs\u00a0you ›')
   // Open, the row says what it needs and, after the project's name, where to find it.
   const opened = await texts('board-elsewhere')
-  expect(opened.slice(opened.indexOf('★'), opened.indexOf('★') + 7)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', '\u00a0· older version', 'Needs your permission'])
+  expect(opened.slice(opened.indexOf('★'), opened.indexOf('★') + 7)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', '\u00a0· needs reload', 'Needs your permission'])
   expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
   expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
   expect(await placed({ kind: 'bg' })).toBe('Background')
@@ -717,7 +717,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   files['2.json'] = session('s-2', { cwd: '/work/docs-site' })
   files['5.json'] = session('o-win', { cwd: 'C:\\work\\win-app' })
   // Below the rows is the one choice, and what to do about an older version.
-  expect(shown.at(-1)).toBe('Older version: type /reload-plugins in that session to update it.')
+  expect(shown.at(-1)).toBe('Needs reload: type /reload-plugins in that session to see more.')
 
   // One closes and another starts waiting: the next check-in shows it. None of it is saved.
   delete files['3.json']
@@ -773,8 +773,8 @@ test('the board makes Needs you stand out, leads with the title, and says no tit
   expect(texts.filter(text => text.startsWith('started '))).toHaveLength(1)
 
   // Each row of a session that is behind says so itself, and no note below lists them.
-  expect(texts.filter(text => text.endsWith('older version')).length).toBeGreaterThan(1)
-  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['Older version: type /reload-plugins in that session to update it.'])
+  expect(texts.filter(text => text.endsWith('needs reload')).length).toBeGreaterThan(1)
+  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['Needs reload: type /reload-plugins in that session to see more.'])
   expect(texts.join()).not.toMatch(/every 15 seconds/)
   await board.unmount()
 })
@@ -2023,7 +2023,7 @@ test('the board puts the longest wait first, then working, then idle, each with 
   expect(after('a-short')).toBe('2m')
   // With no time, the next words are what it needs.
   // An older version's row says how to bring it up to date, then what it needs.
-  expect(texts.slice(texts.indexOf('c-older') + 1, texts.indexOf('c-older') + 3)).toEqual(['older version', 'Needs your input'])
+  expect(texts.slice(texts.indexOf('c-older') + 1, texts.indexOf('c-older') + 3)).toEqual(['needs reload', 'Needs your input'])
   expect(after('e-busy')).toBe('6m')
   expect(after('d-idle')).toBe('3h')
   await board.unmount()
@@ -3861,7 +3861,7 @@ test('turning the line on shows something on every row that is working or waitin
   await $.command.run(typed('show details'))
   ;({ board, texts } = await readBoard($))
   // The rows show that it worked, and the chat stays out of it. The one that is behind says so on its own row.
-  expect(texts[texts.indexOf('older-busy') + 1]).toMatch(/older version$/)
+  expect(texts[texts.indexOf('older-busy') + 1]).toMatch(/needs reload$/)
   expect(logs).toEqual([])
   // Only on that row: an idle one that is behind has nothing to show for a reload.
   expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
@@ -4516,7 +4516,7 @@ test('a row with only its project\'s name opens too, and says so in that line', 
   const { texts } = await draw()
   expect(app.calls).toHaveLength(1)
   expect(texts).toContain('Opened on the right.')
-  expect(texts).not.toContain('older version')
+  expect(texts).not.toContain('needs reload')
   expect(texts).toHaveLength(before.texts.length)
   // A failure is long, so it gets a line of its own and the name stays.
   app.answer = () => ({ deny: 'No.' })
@@ -5404,12 +5404,16 @@ test('a missing, damaged or odd model or cost never breaks the board', async ($,
   expect(texts).toContain('$3.00')
   expect(alone).toEqual([])
   // An older version saves neither, and the board says what brings them.
-  expect(texts.filter(text => text.endsWith('older version'))).toHaveLength(1)
+  expect(texts.filter(text => text.endsWith('needs reload'))).toHaveLength(1)
   // In a narrow board it says less.
-  const hints = async (columns: number) => (await draw(columns)).texts.filter(text => /older( version)?$/.test(text)).map(text => text.replace(/^\u00a0· /, ''))
-  expect((await hints(200)).includes('older version')).toBe(true)
-  expect(await hints(16)).toContain('older')
-  expect(await hints(16)).not.toContain('older version')
+  const hints = async (columns: number) => (await draw(columns)).texts.filter(text => /(needs )?reload$/.test(text)).map(text => text.replace(/^\u00a0· /, ''))
+  expect((await hints(200)).includes('needs reload')).toBe(true)
+  const narrow: string[] = []
+  for (const columns of [16, 18, 20, 22, 24]) {
+    narrow.push(...(await hints(columns)))
+  }
+  expect(narrow).toContain('reload')
+  expect((await hints(16)).includes('needs reload')).toBe(false)
   expect(texts).toContain('\u00a0(this session)')
 })
 

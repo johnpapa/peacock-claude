@@ -589,8 +589,8 @@ const EDGE = 1
 
 // What a row says when its session still runs the code from before an update, so it has less to show: the first that fits.
 // What to do about it is said once, below the rows.
-const BEHIND = ['older version', 'older']
-const BEHIND_NOTE = 'Older version: type /reload-plugins in that session to update it.'
+const BEHIND = ['needs reload', 'reload']
+const BEHIND_NOTE = 'Needs reload: type /reload-plugins in that session to see more.'
 
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
 const IDLE_MAX = 5
@@ -1860,7 +1860,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
     if (unknown.length > 0) {
-      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'activity'])).filter(word => word !== undefined)
+      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'activity', 'details'])).filter(word => word !== undefined).map(word => (word === 'details' ? 'activity' : word))
 
       return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
@@ -2791,6 +2791,8 @@ export const register: Register = on => {
       const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
       // A session on an older version has no model or cost to show, or no details. Its row says why, where the model would be.
       const isBehind = isOlder(row)
+      // Smaller than the model's name would be, where the app has sizes: it is a hint, not something about the session's work.
+      const small = isBehind ? ({ size: 'caption' } as const) : {}
       const fits = (text: string): boolean => words.length + (words === '' ? 0 : 3) + text.length + costRoom <= width
       const model = isBehind ? BEHIND.find(fits) : row.model !== undefined && fits(row.model) ? row.model : undefined
       const isCostBelow = cost !== undefined && words !== '' && Math.min(words.length, NAME_KEEPS + (title === undefined || after === undefined ? 0 : after.length + 1)) + costRoom > width
@@ -2814,7 +2816,7 @@ export const register: Register = on => {
         model === undefined || answer ? (
           told
         ) : told === undefined ? (
-          <Text dimColor wrap="truncate-end">
+          <Text dimColor wrap="truncate-end" {...small}>
             {model}
           </Text>
         ) : (
@@ -2823,7 +2825,7 @@ export const register: Register = on => {
               {told}
             </Box>
             <Box flexShrink={NAME_FIRST} minWidth={0}>
-              <Text dimColor wrap="truncate-end">{`\u00a0· ${model}`}</Text>
+              <Text dimColor wrap="truncate-end" {...small}>{`\u00a0· ${model}`}</Text>
             </Box>
           </Box>
         )
@@ -2918,13 +2920,13 @@ export const register: Register = on => {
     // small cloud is where the icon would be, and where it runs is where the project's name would be. It can't be opened
     // from here, and Claude Code's list has no time for it.
     const awayLine = (row: Away) => (
-      <Box key={`away-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom}>
+      <Box key={`away-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom}>
         <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={room}>
           <Box justifyContent="center" minWidth={ICON_ROOM}>
             <Text dimColor={row.status !== 'waiting'}>{!icons ? MARKS[rank(row)] : row.where === CLOUD ? '☁' : '·'}</Text>
           </Box>
           {/* The same thin line as every row with a line below its title. */}
-          <Hook rowsAbove={0} />
+          <Hook />
         </Box>
         <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
           <Text wrap="truncate-end">{row.name}</Text>
