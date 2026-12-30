@@ -157,18 +157,22 @@ const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: '
 // ---- The card above the message box: another session that waits on the person speaks up here, with its project's pet.
 // It has its own on and off. It is drawn from what the sessions already save for the board: what each needs in full while the
 // board's details are on, and otherwise only that it needs an answer or a permission.
-const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-2' })
+const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-3' })
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
 const ASK_MS = 3_000
-// What the person hid here. Gone when the session ends, and each is asked about again only if it waits anew.
-const hidden = new Set<string>()
+// What the person hid here, by the session that waits. Gone when this session ends, or once that one is seen to work, rest or
+// wait anew. One that can't be seen for a while, as after the computer slept, is still hidden when it is back.
+const hidden = new Map<string, Ask['wait']>()
+
+// Whether two looks at a session saw it wait for the same thing. What it asks counts where both looks could tell.
+const isSameWait = (a: Ask['wait'], b: Ask['wait']): boolean =>
+  a.question !== undefined && b.question !== undefined && (a.question !== null || b.question !== null) ? a.question === b.question : a.since === b.since
 
 // Reads the other sessions' lines from the store, and draws again when who waits has changed.
 async function watchAsks($: EngineInterface): Promise<void> {
   const found: Ask[] = []
   const was = await read($, asks)
-  const seenKeys: string[] = []
 
   if (sessionId !== '' && (await readPlaces($)).includes('nudges')) {
     const now = await $.clock.now()
@@ -189,27 +193,36 @@ async function watchAsks($: EngineInterface): Promise<void> {
       }
       const doing = isDetailed ? readDoing(row.doing) : undefined
 
+      if (row.status !== 'waiting') {
+        hidden.delete(row.id)
+      }
       // Only what the board lists under "Needs you": a session that waits. One that has only finished doesn't nudge. One whose
       // question is on its way isn't told of twice.
       if (row.status !== 'waiting' || (isDetailed && doing === undefined && row.canTell === true)) {
         continue
       }
       const question = doing?.question
-      const hideKey = `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`
+      const wait: Ask['wait'] = {
+        ...(typeof row.since === 'number' ? { since: row.since } : {}),
+        ...(doing === undefined ? {} : { question: question?.id ?? null }),
+      }
+      const hid = hidden.get(row.id)
 
-      seenKeys.push(hideKey)
-
-      if (hidden.has(hideKey)) {
+      if (hid !== undefined && isSameWait(hid, wait)) {
+        // What it asks may be told only now, with the board's activity turned on.
+        hidden.set(row.id, { ...hid, ...wait })
         continue
       }
+      hidden.delete(row.id)
       labels ??= await readListed($).catch(() => new Map())
       const { title, started, appId } = labels.get(row.id) ?? {}
       const label = title === undefined || title === '' ? started : title
       const hasColor = row.isPlain !== true && typeof row.color === 'string' && parseColor(row.color) !== undefined
 
       found.push({
-        key: hideKey,
+        key: `${row.id} ${question?.id ?? `${row.status} ${row.since ?? ''}`}`,
         from: row.id,
+        wait,
         name: oneLine(row.name, 60),
         ...(label === undefined ? {} : { title: label }),
         ...(hasColor ? { color: row.color } : {}),
@@ -228,13 +241,6 @@ async function watchAsks($: EngineInterface): Promise<void> {
 
   if (found.length < 2) {
     isStackOpen = false
-  }
-  // A hide is kept only while what it hid still waits, so the list can't grow without end.
-  const waitingNow = new Set(seenKeys)
-  for (const key of hidden) {
-    if (!waitingNow.has(key)) {
-      hidden.delete(key)
-    }
   }
   // A pet that has called out long enough rests, and a card that is gone is forgotten.
   const shownNow = new Set(found.map(ask => ask.key))
@@ -267,7 +273,7 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
     const all = await read($, asks)
 
     for (const one of all) {
-      hidden.add(one.key)
+      hidden.set(one.from, one.wait)
     }
     if (all.length > 0) {
       $.ui.toast(all.length === 1 ? `Hidden here. ${all[0]!.name} is still waiting for you.` : `Hidden here. ${all.length} sessions are still waiting for you.`)
@@ -291,7 +297,7 @@ async function pressNudge($: EngineInterface, key: string, press: 'open' | 'hide
 
     return
   }
-  hidden.add(ask.key)
+  hidden.set(ask.from, ask.wait)
   $.ui.toast(`Hidden here. ${ask.name} is still waiting for you.`)
   await watchAsks($)
   await $.ui.invalidate('ui.render')
