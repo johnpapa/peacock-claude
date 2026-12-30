@@ -200,7 +200,7 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
   return toHex(hue, s * Math.min(1, chroma / GRAY_BELOW), l)
 }
 
-/** The places Peacock can show a project's color. Accent, band and icon are on by default. */
+/** The places Peacock can show a project's color. Accent, band, icon and border are on by default. */
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
@@ -226,7 +226,11 @@ export function formerOf(typed: string): keyof typeof FORMER | undefined {
   return (Object.keys(FORMER) as (keyof typeof FORMER)[]).find(word => word === typed.toLowerCase().replace(/s$/, ''))
 }
 
-export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon']
+/** The places a new install starts with. They are saved the first time it runs. */
+export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon', 'border']
+
+/** The places that are on where none are saved: for someone who never changed them before border was on by default, and in the cloud. */
+export const UNSAVED_PLACES: Place[] = ['accent', 'band', 'icon']
 
 export const isPlace = (word: string): word is Place => own(PLACES, word)
 

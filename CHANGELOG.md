@@ -6,13 +6,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
-- **`/peacock reset` goes back to how Peacock for Claude starts:** only `accent`, `band` and `icon` on, in every project, and no backdrop or pet in this one. Colors, icons and favorites are kept. It asks first, and its reply gives the commands that undo it. ([#193](https://github.com/johnpapa/peacock-claude/issues/193))
+- **`/peacock reset` goes back to how Peacock for Claude starts:** only `accent`, `band`, `icon` and `border` on, in every project, and no backdrop or pet in this one. Colors, icons and favorites are kept. It asks first, and its reply gives the commands that undo it. ([#193](https://github.com/johnpapa/peacock-claude/issues/193))
 - **A new install starts in blue:** every project has a color right away, so there is something to see before you type a command. One line above the message box says how to give a project its own. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one you clear. ([#179](https://github.com/johnpapa/peacock-claude/pull/179))
 - **Each session's model, on the board:** its name follows the project's, such as `shop · Opus 5.6`. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - **Each session's estimated cost, on the board:** check **Show estimated cost** at the bottom of the board. It is off to begin with. Costs are Claude Code's estimates, not your bill. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 
 ### Changed
 
+- **A new install starts with `border` on:** a line in the project's color around the band and your messages. If you already use Peacock for Claude, nothing changes until you type `/peacock show border` or `/peacock reset`. In the cloud it still starts off. ([#PR](https://github.com/johnpapa/peacock-claude/pull/PR))
 - **`beside` is now `footer`:** the project's icon and name at the bottom right, next to the message box. Turn it on with `/peacock show footer`. If you had `beside` on, `footer` is on. ([#200](https://github.com/johnpapa/peacock-claude/pull/200))
 - **`border` now covers both lines:** the one around the band and the one around your messages, turned on and off together with `/peacock show border` and `/peacock hide border`. `outline` was the line around the band and is no longer a place. If you had either one on, `border` is on, so you may see a line you didn't have before. ([#198](https://github.com/johnpapa/peacock-claude/pull/198))
 - **`/peacock clear all` starts over, as on a new install:** every project is blue, only the places that start on are on, and the line that says how to pick a color shows again. It used to leave Peacock for Claude paused, so you had to type `/peacock resume` too. In the cloud, projects have no color, as before. ([#196](https://github.com/johnpapa/peacock-claude/pull/196))
