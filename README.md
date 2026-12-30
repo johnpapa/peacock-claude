@@ -59,14 +59,14 @@ The desktop app shows everything. Other places show less:
 | Where you run Claude Code | What you get |
 | --- | --- |
 | Desktop app | Everything |
-| Terminal | Every command, the band and its outline, a bar beside your messages, the icon and name beside the prompt, the board, and nudges |
-| VS Code extension | Every command, the band and its outline, the board, and nudges |
+| Terminal | Every command, the band and its border, a bar beside your messages, the icon and name beside the prompt, the board, and nudges |
+| VS Code extension | Every command, the band and its border, the board, and nudges |
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 | Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
 These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, message borders, and the page.
 
-![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, the band with its green outline, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
+![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, the band with its green border, and the project's icon and name beside the prompt](docs/screenshots/terminal.png)
 
 See also [what it can't do](docs/troubleshooting.md#what-it-cant-do).
 
