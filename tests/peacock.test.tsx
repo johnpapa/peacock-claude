@@ -4470,6 +4470,51 @@ test("the session can carry out an agent's plan, with the whole plan counted", (
   expect(say('idle')).toBe('Stopped with 2 of 3 steps done')
 })
 
+test("an agent's plan stays right while both work on it", () => {
+  const plan = () => {
+    const activity = new Activity()
+    const create = (id: string, agent?: string) => activity.done(id, 'TaskCreate', { subject: `Part ${id}` }, { task: { id } }, agent)
+    const set = (taskId: string, status: string, agent?: string) => activity.done('u', 'TaskUpdate', { taskId, status }, { success: true }, agent)
+    const list = (tasks: object[]) => activity.done('l', 'TaskList', {}, { tasks })
+    activity.start()
+
+    return { activity, create, set, list, say: () => activity.now({ status: 'busy' }).text }
+  }
+
+  // A plan the agent finished earlier isn't counted with its next one.
+  const again = plan()
+  again.create('1', 'p')
+  again.set('1', 'completed', 'p')
+  again.create('2', 'p')
+  again.create('3', 'p')
+  again.set('2', 'in_progress')
+  expect(again.say()).toBe('Step 1 of 2: Part 2')
+  // The agent goes on with a step of its own, and adds one: the row keeps the session's step and counts the new one.
+  again.set('3', 'in_progress', 'p')
+  again.create('4', 'p')
+  expect(again.say()).toBe('Step 1 of 3: Part 2')
+  again.set('3', 'completed', 'p')
+  expect(again.say()).toBe('Step 2 of 3: Part 2')
+
+  // What the session's own look at the list says wins over what was seen before it.
+  const listed = plan()
+  for (const id of ['1', '2', '3']) {
+    listed.create(id, 'p')
+  }
+  listed.list([{ id: '1', subject: 'a', status: 'completed' }, { id: '2', subject: 'b', status: 'pending' }])
+  expect(listed.say()).toBe('Thinking')
+  listed.set('2', 'in_progress')
+  expect(listed.say()).toBe('Step 2 of 2: Part 2')
+
+  // The other kind of list has no ids of its own, so an agent's ids can't be mistaken for its steps.
+  const todos = plan()
+  todos.activity.done('t', 'TodoWrite', {}, { newTodos: [{ content: 'A', status: 'completed' }, { content: 'B', status: 'in_progress' }] })
+  todos.create('0', 'p')
+  todos.create('1', 'p')
+  todos.set('1', 'completed', 'p')
+  expect(todos.say()).toBe('Step 2 of 2: B')
+})
+
 test("an agent's steps don't replace the session's on the board, and its permission still clears", async ($, on) => {
   const store = engine(on)
   on('classic.PermissionRequest', () => ({}))
