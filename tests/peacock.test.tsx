@@ -895,7 +895,7 @@ test('pause is for every project, clear is for this one, and clear all asks firs
   expect(store.get('look:/work/notes-web')).toBeUndefined()
   expect(store.get('look:/work/other')).toBeUndefined()
   expect(store.get('favorites')).toBeUndefined()
-  expect(store.get('places')).toBeUndefined()
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'no-nudges'])
   expect(store.has('off')).toBe(false)
   expect(painted.at(-1)).not.toBeNull()
 })
@@ -1318,7 +1318,8 @@ test('border draws a border in the color around your own bubbles', async ($, on)
 // Whether the band has a line around it, and your messages, in the desktop app.
 const lines = async ($: TestEngine): Promise<{ band: unknown; messages: unknown }> => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const band = (await ui.find({ type: 'Box' }))?.props.borderColor
+  // The band is the box that can have a line around it. On a new install the line on how to pick a color is above it.
+  const band = (await ui.findAll({ type: 'Box' })).map(node => node.props.borderColor).find(color => color !== undefined)
   await ui.unmount()
 
   return { band, messages: (painted.at(-1) as { style?: { UserMessage?: { borderColor?: unknown } } } | null | undefined)?.style?.UserMessage?.borderColor }
@@ -1342,7 +1343,7 @@ test('border turns the lines around the band and your messages on and off togeth
 })
 
 for (const had of [['outline'], ['border'], ['outline', 'border']]) {
-  test(`a list saved with ${had.join(' and ')} has border on, and hiding it or a reset turns it off for good`, async ($, on) => {
+  test(`a list saved with ${had.join(' and ')} has border on through a reset, and hiding it turns it off for good`, async ($, on) => {
     const store = engine(on)
     store.set('look:/work/notes-web', { color: COLORS.green })
     const saved = ['accent', 'band', ...had, 'no-nudges']
@@ -1354,7 +1355,11 @@ for (const had of [['outline'], ['border'], ['outline', 'border']]) {
     await $.command.run(typed('show page'))
     expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'page', 'no-nudges'])
 
-    for (const off of ['hide border', 'hide all', 'reset']) {
+    await $.command.run(typed('reset'))
+    expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'no-nudges'])
+    expect(await lines($)).toEqual({ band: COLORS.green, messages: COLORS.green })
+
+    for (const off of ['hide border', 'hide all']) {
       store.set('places', saved)
       await $.command.run(typed(off))
       expect(store.get('places')).not.toContain('outline')
@@ -3456,11 +3461,11 @@ test('reset leaves only the places it starts with and this project without a bac
   } finally {
     saysYes = true
   }
-  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off messages, border, backdrop, pet and nudges and turns on band, in every project. It also forgets the backdrop and pet of notes-web. Colors, icons and favorites are kept.')
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off messages, backdrop, pet and nudges and turns on band, in every project. It also forgets the backdrop and pet of notes-web. Colors, icons and favorites are kept.')
   expect([store.get(key), store.get('places'), store.get('nudges')]).toEqual(before)
 
   const reply = await run('reset')
-  expect(reply).toMatch(/Places on: accent, band, icon\n/)
+  expect(reply).toMatch(/Places on: accent, band, icon, border\n/)
   expect(reply).not.toMatch(/- Backdrop:|Pet:/)
   expect(store.get(key)).toEqual({ color: COLORS.green, glyph: '★' })
   expect(store.get('nudges')).toBe(false)
@@ -3491,7 +3496,7 @@ test('reset works with only one thing to reset, old and damaged choices, and a n
   // Only places, then only this project's own.
   await run('show page')
   await run('reset')
-  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off page, in every project. Colors, icons and favorites are kept.')
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off page and turns on border, in every project. Colors, icons and favorites are kept.')
   store.set(key, { pet: 'cat' })
   expect(await run('reset')).toContain('The pet of notes-web is forgotten.')
   expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This forgets the pet of notes-web. Colors, icons and favorites are kept.')
@@ -3509,14 +3514,15 @@ test('reset works with only one thing to reset, old and damaged choices, and a n
   store.delete('nudges')
   store.set('details', true)
   store.set('places', ['accent', 'band'])
-  expect(await run('reset')).toMatch(/Places on: accent, band, icon\n/)
+  expect(await run('reset')).toMatch(/Places on: accent, band, icon, border\n/)
   expect(store.get('details')).toBe(true)
 
-  // A list of places that isn't one reads as the places it starts with. Every place hidden comes back.
+  // A list of places that isn't one reads as if none were saved. Every place hidden comes back.
   store.set('places', 'damaged')
+  expect(await run('reset')).toContain('To undo this: `/peacock hide border`.')
   expect(await run('reset')).toMatch(/nothing to reset/)
   await run('hide all')
-  expect(await run('reset')).toContain('To undo this: `/peacock hide accent band icon`.')
+  expect(await run('reset')).toContain('To undo this: `/peacock hide accent band icon border`.')
 
   // A project that was cleared on a new install stays without a color.
   store.set('start', false)
@@ -3847,9 +3853,9 @@ test('hide all turns every place off and show all turns every place on, in every
   await run('show accent band icon messages page')
   expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'messages', 'page', 'no-nudges'])
 
-  // A second hide all has nothing to put back, so it names the three places Peacock for Claude starts with.
+  // A second hide all has nothing to put back, so it names the places Peacock for Claude starts with.
   await run('hide all')
-  expect(await run('hide all')).toMatch(/\/peacock show accent band icon turns on the three it starts with/)
+  expect(await run('hide all')).toMatch(/\/peacock show accent band icon border turns on the ones it starts with/)
   expect(store.get('places')).toEqual(['no-icon', 'no-nudges'])
 
   // Show all turns on every place, in the order they are listed. A project with no pet is told how to pick one.
@@ -3884,7 +3890,7 @@ test('show all in a project with no color says the backdrop needs one, and place
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
-  // Nothing saved yet: what was on is the three places it starts with.
+  // Nothing saved yet: what was on is the three places from before border was on by default.
   expect((await $.command.run(typed('hide all'))).text).toMatch(/\/peacock show accent band icon turns on what was on/)
   expect(store.get('places')).toEqual(['no-icon', 'no-nudges'])
   expect((await $.command.run(typed('show all'))).text).toMatch(/^\*\*⚠️ This project has no color/)
@@ -4640,7 +4646,7 @@ test('with icons hidden, a project with only an icon looks like one with nothing
   }
   // Clearing everything starts fresh, icons included.
   await $.command.run(typed('clear all'))
-  expect(store.has('places')).toBe(false)
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'no-nudges'])
 })
 
 // A board with this session and others, their session files, and the desktop app's own tool for opening one.
@@ -5352,6 +5358,61 @@ test('a new install starts in blue with one line on how to pick a color, gone fo
   expect(await hinted($)).toBe(false)
 })
 
+test('a new install starts with border on, saved as a choice is, and hiding it lasts', async ($, on) => {
+  const store = engine(on)
+  fresh(on)
+  await $.session.start(start)
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'no-nudges'])
+  expect(await lines($)).toEqual({ band: COLORS.blue, messages: COLORS.blue })
+  expect((await $.command.run(typed('status'))).text).toMatch(/Places on: accent, band, icon, border\n/)
+  // It is where a reset goes, so there is nothing to ask about.
+  asks.length = 0
+  expect((await $.command.run(typed('reset'))).text).toMatch(/nothing to reset/)
+  expect(asks).toEqual([])
+  // Turning the board's activity off and on doesn't bring nudges with it.
+  await $.command.run(typed('hide activity'))
+  await $.command.run(typed('show activity'))
+  expect((await $.command.run(typed('status'))).text).toMatch(/Places off: .*nudges/)
+
+  await $.command.run(typed('hide border'))
+  await $.session.start(start)
+  expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+})
+
+test('someone who never changed the places gets no border from an update, and a reset turns it on and says how to undo it', async ($, on) => {
+  const store = engine(on)
+  // One from before projects started in blue, and one who started in blue before border was on by default.
+  for (const start0 of [undefined, true, false]) {
+    store.clear()
+    if (start0 !== undefined) store.set('start', start0)
+    store.set('look:/work/notes-web', { color: COLORS.green })
+    await $.session.start(start)
+    expect(store.has('places')).toBe(false)
+    expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+    // Another choice leaves it off too.
+    await $.command.run(typed('show page'))
+    expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+    await $.command.run(typed('hide page'))
+
+    const reply = (await $.command.run(typed('reset'))).text
+    expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns on border, in every project. Colors, icons and favorites are kept.')
+    expect(reply).toContain('To undo this: `/peacock hide border`.')
+    expect(await lines($)).toEqual({ band: COLORS.green, messages: COLORS.green })
+  }
+})
+
+test('in the cloud border starts off, and a reset there leaves it off', async ($, on) => {
+  const store = engine(on)
+  fresh(on, 'ENOENT', { CLAUDE_CODE_REMOTE: 'true' })
+  await $.session.start(start)
+  await $.command.run(typed('green'))
+  expect(store.has('places')).toBe(false)
+  expect(await lines($)).toEqual({ band: undefined, messages: undefined })
+  expect((await $.command.run(typed('reset'))).text).toMatch(/nothing to reset/)
+  await $.command.run(typed('clear all'))
+  expect(store.has('places')).toBe(false)
+})
+
 test('choosing the blue it already has counts as a choice, and so does a favorite', async ($, on) => {
   const store = engine(on)
   fresh(on, [])
@@ -5418,6 +5479,7 @@ test('nobody who already uses it turns blue: a saved choice, a file from any cop
     folder = files
     disk = () => '{}'
     expect(await isPlain()).toBe(true)
+    expect(store.has('places')).toBe(false)
   }
   // No home folder to look in.
   store.clear()
@@ -5523,7 +5585,7 @@ test('clear all starts over as a new install does, for anyone, and paused or not
   expect(asks.at(-1)).toContain('Every project will be blue, as on a new install. It cannot be undone.')
   expect(reply).toContain('Every project is blue, as on a new install.')
   expect(reply).toContain('Color: blue')
-  expect(reply).toMatch(/Places on: accent, band, icon\n/)
+  expect(reply).toMatch(/Places on: accent, band, icon, border\n/)
   expect(reply).not.toMatch(/⚠️|paused|Backdrop:|Pet:/)
   expect(kept.filter(key => key.startsWith('look:') && store.has(key))).toEqual([])
   expect(painted.at(-1)).not.toBeNull()
@@ -5555,15 +5617,17 @@ test('clear all in the cloud leaves projects without a color, as they start ther
 
 test('a second copy keeps the starting blue, and one already in use does not take it', async ($, on) => {
   const store = engine(on)
-  copies(on, { 'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ start: false, 'look:/work/api': { isCleared: true } }) } })
+  copies(on, { 'peacock_github-2.json': { mtimeMs: 2, text: JSON.stringify({ start: false, places: ['accent', 'band', 'icon', 'border', 'no-nudges'], 'look:/work/api': { isCleared: true } }) } })
   await $.session.start(start)
   expect(store.get('start')).toBe(false)
   expect((await $.command.run(typed('status'))).text).toContain('Color: blue')
   expect(await hinted($)).toBe(false)
+  expect(await lines($)).toEqual({ band: COLORS.blue, messages: COLORS.blue })
 
   store.clear()
   store.set('places', ['accent', 'band'])
   await $.session.start(start)
+  expect(store.get('places')).toEqual(['accent', 'band'])
   expect(store.has('start')).toBe(false)
   expect(store.get('look:/work/api')).toEqual({ isCleared: true })
   expect(painted.at(-1)).toBeNull()

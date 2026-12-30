@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -129,7 +129,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Undo', [
     ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
     ['/peacock resume', 'bring the colors back'],
-    ['/peacock reset', 'go back to how it starts: only the accent, band and icon places on, in every project, and this project\'s backdrop and pet forgotten. Colors, icons and favorites are kept'],
+    ['/peacock reset', 'go back to how it starts: only the accent, band, icon and border places on, in every project, and this project\'s backdrop and pet forgotten. Colors, icons and favorites are kept'],
     ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
     ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Every project is blue again, as on a new install; this cannot be undone'],
   ]],
@@ -729,13 +729,10 @@ async function editPlaces($: EngineInterface, change: (places: Place[]) => Place
   let isNudging = wasNudging
 
   await edit($, 'places', now => {
-    const changed = change(placesIn(now, wasNudging))
-    // Kept in the order the places are listed in, whatever order they were turned on in.
-    const places = (Object.keys(PLACES) as Place[]).filter(place => changed.includes(place))
-
+    const places = change(placesIn(now, wasNudging))
     isNudging = places.includes('nudges')
 
-    return [...places, ...(places.includes('icon') ? [] : [NO_ICON]), ...(isNudging ? [] : [NO_NUDGES])]
+    return listOf(places)
   })
 
   if (isNudging !== wasNudging) {
@@ -832,9 +829,12 @@ const NO_ICON = 'no-icon'
 // Nudges were once on to begin with, but drew nothing until the board's details were turned on, and this mark hid them.
 const NO_NUDGES = 'no-nudges'
 
+/** The list to save for these places, in the order they are listed in, whatever order they were turned on in. */
+const listOf = (places: Place[]): string[] => [...(Object.keys(PLACES) as Place[]).filter(place => places.includes(place)), ...(places.includes('icon') ? [] : [NO_ICON]), ...(places.includes('nudges') ? [] : [NO_NUDGES])]
+
 function placesIn(saved: unknown, isNudging: boolean): Place[] {
   const isOn = (place: Place): boolean =>
-    place === 'nudges' ? isNudging : !Array.isArray(saved) ? DEFAULT_PLACES.includes(place) : place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place) || Object.entries(FORMER).some(([was, now]) => now === place && saved.includes(was))
+    place === 'nudges' ? isNudging : !Array.isArray(saved) ? UNSAVED_PLACES.includes(place) : place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place) || Object.entries(FORMER).some(([was, now]) => now === place && saved.includes(was))
 
   return (Object.keys(PLACES) as Place[]).filter(isOn)
 }
@@ -1134,9 +1134,18 @@ async function markNew($: EngineInterface): Promise<void> {
   })
 
   if (!files.some(file => /^peacock_.+\.json$/.test(file.name))) {
-    await $.store.set('start', true)
+    await startOver($)
   }
 }
+
+// What a new install saves. The places are saved too, so that one can start with more on than someone who never chose any.
+async function startOver($: EngineInterface): Promise<void> {
+  await $.store.set('start', true)
+  await $.store.set('places', listOf(DEFAULT_PLACES))
+}
+
+// The places it starts with here. In the cloud no install is known to be new, so there they are the ones for nothing saved.
+const startPlaces = async ($: EngineInterface): Promise<Place[]> => ((await inCloud($)) ? UNSAVED_PLACES : DEFAULT_PLACES)
 
 // Whether projects start in blue here. Choosing automatic colors, on or off, takes its place.
 async function hasStart($: EngineInterface): Promise<boolean> {
@@ -1780,9 +1789,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     // What was cleared here must not come back from another copy.
     await $.store.set('brought', true)
 
-    // As on a new install: blue, with the line that says how to pick a color. Not in the cloud, where nothing starts in blue.
+    // As on a new install: blue, with the line that says how to pick a color, and the places it starts with. Not in the
+    // cloud, where nothing starts in blue.
     if (!isCloud) {
-      await $.store.set('start', true)
+      await startOver($)
     }
     await apply($)
     await $.ui.invalidate('ui.render')
@@ -1798,8 +1808,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: 'Peacock for Claude is paused, so nothing was reset. /peacock resume brings it back.' }
     }
     const places = await savedPlaces($)
-    const extra = places.filter(place => !DEFAULT_PLACES.includes(place))
-    const missing = DEFAULT_PLACES.filter(place => !places.includes(place))
+    const first = await startPlaces($)
+    const extra = places.filter(place => !first.includes(place))
+    const missing = first.filter(place => !places.includes(place))
     // The backdrop and the pet, with their strengths. The color and the icon are not part of a reset.
     const { color: _color, glyph: _glyph, isCleared: _isCleared, ...scenery } = saved
     const mine = savedWords(scenery)
@@ -1838,7 +1849,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: 'Nothing was reset: your choices changed while the question was open. Run /peacock reset again to see what it would do now.' }
     }
     if (isMoved) {
-      await editPlaces($, () => DEFAULT_PLACES)
+      await editPlaces($, () => first)
     }
     await apply($)
     await watchAsks($)
@@ -1968,7 +1979,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const petless = verb === 'show' && named.includes('pet') && (await readPet($, current.root)) === undefined
 
     if (isAll && verb === 'hide') {
-      return done($, `${paused ? 'Saved: every place is off, in every project, so nothing will show after /peacock resume either.' : 'Turned off every place, in every project, so nothing from Peacock for Claude shows now.'} Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
+      return done($, `${paused ? 'Saved: every place is off, in every project, so nothing will show after /peacock resume either.' : 'Turned off every place, in every project, so nothing from Peacock for Claude shows now.'} Your colors and other choices are kept. ${places.length === 0 ? `/peacock show ${(await startPlaces($)).join(' ')} turns on the ones it starts with.` : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
     return done($, `${paused ? 'Saved: turned' : 'Turned'} ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${paused ? ` ${UNTIL_RESUMED}` : ''}${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
