@@ -3856,10 +3856,13 @@ test('hide all turns every place off and show all turns every place on, in every
     expect(store.get('places')).toEqual(every)
   }
 
-  // Paused, neither changes anything, as with any place.
+  // Paused, both are saved for later, as with any place.
   await run('pause')
-  expect(await run('hide all')).toMatch(/Peacock is paused/)
+  expect(await run('hide all')).toMatch(/Saved: every place is off, in every project, so nothing will show after \/peacock resume either\./)
+  expect(store.get('places')).toEqual(['no-icon', 'no-nudges'])
+  expect(await run('show all')).toMatch(/Saved: turned on every place, in every project\. .*is paused/)
   expect(store.get('places')).toEqual(every)
+  expect(painted.at(-1)).toBeNull()
   await run('resume')
 
   // Claude can run it, and a change made at the same moment is kept after it.
@@ -4523,8 +4526,49 @@ test('icon is listed, offered and covered by all like any other place', async ($
   expect(await run('status')).toContain('Places on: none')
   await run('show icon')
   await run('pause')
-  expect(await run('hide icon')).toMatch(/Peacock is paused/)
-  expect(await run('status')).toContain('Places on: icon')
+  expect(await run('hide icon')).toMatch(/Saved: turned off icon\. .*is paused/)
+  expect(await run('status')).toContain('Places on: none')
+})
+
+test('show and hide typed while paused are saved, draw nothing until resume, and say so', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const bubble = (): unknown => (painted.at(-1) as { colors: { inputs: { dark: Record<string, string> } } } | null)?.colors.inputs.dark['bg-user-message']
+  const banded = async (): Promise<boolean> => {
+    const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    const isThere = (await band.find({ type: 'Text', text: /^notes-web$/ })) !== undefined
+    await band.unmount()
+
+    return isThere
+  }
+  await run('pause')
+  painted.length = 0
+
+  // The order that lost a change before: show, then resume, then a color.
+  const reply = await run('show messages nudges')
+  expect(reply).toContain('Saved: turned on messages, nudges. Peacock for Claude is paused, so nothing shows until you type /peacock resume.')
+  expect(reply).toContain('Places on: accent, band, icon, messages, nudges')
+  expect(reply).toContain('- Peacock: paused')
+  expect(store.get('off')).toBe(true)
+  expect(await run('hide accent')).toContain('Saved: turned off accent.')
+  await run('blue')
+  await tick()
+  expect(painted.every(one => one === null)).toBe(true)
+  expect(await banded()).toBe(false)
+  expect(await run('show')).toMatch(/is paused[^]*\*\*off\*\* `accent`[^]*\*\*on\*\* `messages`/)
+
+  expect(await run('resume')).toContain('Places on: band, icon, messages, nudges')
+  expect(bubble()).toBeDefined()
+  expect(await banded()).toBe(true)
+
+  // A word that isn't a place still changes nothing, and once it runs again the reply no longer says saved.
+  await run('pause')
+  const places = store.get('places')
+  expect(await run('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
+  expect(store.get('places')).toEqual(places)
+  await run('resume')
+  expect(await run('hide messages')).toMatch(/^Turned off messages\./)
 })
 
 test('with icons hidden, a project with only an icon looks like one with nothing set', async ($, on) => {
