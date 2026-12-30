@@ -93,7 +93,9 @@ export function questionIn(id: string, input: unknown): Doing['question'] {
   return { id, text, options, ...(first.multiSelect === true ? { multi: true as const } : {}), ...(rest.length === 0 ? {} : { more: rest.length }) }
 }
 
-type Task = { name: string; status: string }
+// `agent` is the agent that added the step, and `isAgents` says that agent is also the one that started it.
+// `isOld` marks a step of an earlier list, all done. It is kept because Claude Code still lists it.
+type Task = { name: string; status: string; agent?: string; isAgents?: boolean; isOld?: boolean }
 const isTaskStatus = (status: unknown): status is string => status === 'pending' || status === 'in_progress' || status === 'completed'
 
 /** What this session has seen itself do. It is kept in memory only: `now` makes the line that is saved. */
@@ -104,6 +106,9 @@ export class Activity {
   private asks: { key: string; text: string }[] = []
   private question: Doing['question']
   private tasks = new Map<string, Task>()
+  // The agents whose steps the session carries out. The steps of any other agent are known but not the session's:
+  // Claude Code keeps them all in one list.
+  private readonly plans = new Set<string>()
   // Whether a task was seen that this copy never saw made, as after an update of the mod. Then a count would be wrong.
   private isPartial = false
   private isTurn = false
@@ -147,8 +152,8 @@ export class Activity {
     this.asks.push({ key: keyOf(tool, input), text: said === undefined ? `Asks to use ${oneLine(tool, 60)}` : `Asks to ${said.does} ${said.what}` })
   }
 
-  /** A call ended, whether or not it worked. */
-  done(id: string, tool: string, input: unknown, result?: unknown): void {
+  /** A call ended, whether or not it worked. `agent` is the id of the agent that made it, if one did. */
+  done(id: string, tool: string, input: unknown, result?: unknown, agent?: string): void {
     this.running.delete(id)
 
     if (this.question?.id === id) {
@@ -165,7 +170,7 @@ export class Activity {
     if (EDITS.has(tool) && typeof changed === 'string' && fields(result).success !== false) {
       this.edited.set(changed, file(changed))
     }
-    this.track(tool, fields(input), fields(result))
+    this.track(tool, fields(input), fields(result), agent)
   }
 
   /** No call is running any more, whatever became of each. */
@@ -181,24 +186,48 @@ export class Activity {
     this.question = undefined
   }
 
-  // Claude's own list of steps, from the calls that change it.
-  private track(tool: string, input: Input, result: Input): void {
-    if (tool === 'TodoWrite' && Array.isArray(result.newTodos ?? input.todos)) {
-      this.isPartial = false
-      this.tasks = new Map(((result.newTodos ?? input.todos) as unknown[]).map(fields).filter(todo => isTaskStatus(todo.status)).map((todo, at) => [String(at), { name: oneLine(todo.activeForm) || oneLine(todo.content), status: todo.status as string }]))
+  // The steps that count as the session's: its own, and those of an agent whose plan it carries out.
+  private own(): [string, Task][] {
+    return [...this.tasks].filter(([, task]) => task.isOld !== true && (task.agent === undefined || this.plans.has(task.agent)))
+  }
+
+  // Sets these steps aside if all are done, and says whether they were.
+  private retire(steps: [string, Task][]): boolean {
+    const isDone = steps.every(([, task]) => task.status === 'completed')
+
+    if (isDone) {
+      steps.forEach(([id, task]) => this.tasks.set(id, { ...task, isOld: true }))
     }
-    if (tool === 'TaskList' && Array.isArray(result.tasks)) {
+
+    return isDone
+  }
+
+  // A new list starts once every step of the last one is done.
+  private startOver(): void {
+    if (this.retire(this.own())) {
+      this.plans.clear()
+      this.isPartial = false
+    }
+  }
+
+  // Claude's own list of steps, from the calls that change it. An agent's calls can change it too.
+  private track(tool: string, input: Input, result: Input, agent?: string): void {
+    if (agent === undefined && tool === 'TodoWrite' && Array.isArray(result.newTodos ?? input.todos)) {
+      this.isPartial = false
+      this.tasks = new Map(((result.newTodos ?? input.todos) as unknown[]).map(fields).filter(todo => isTaskStatus(todo.status)).map((todo, at) => [`todo ${at}`, { name: oneLine(todo.activeForm) || oneLine(todo.content), status: todo.status as string }]))
+    }
+    if (agent === undefined && tool === 'TaskList' && Array.isArray(result.tasks)) {
       const was = this.tasks
       this.isPartial = false
-      this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
+      this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { ...was.get(String(task.id)), ...(task.status === 'completed' ? {} : { isOld: false }), name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
     }
     if (tool === 'TaskCreate' && fields(result.task).id !== undefined) {
-      // A new list starts once every step of the last one is done.
-      if ([...this.tasks.values()].every(task => task.status === 'completed')) {
-        this.tasks.clear()
-        this.isPartial = false
+      if (agent === undefined || this.plans.has(agent)) {
+        this.startOver()
+      } else {
+        this.retire([...this.tasks].filter(([, task]) => task.agent === agent))
       }
-      this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending' })
+      this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending', ...(agent === undefined ? {} : { agent }) })
     }
     if (tool === 'TaskUpdate' && typeof input.taskId === 'string' && result.success !== false) {
       const { taskId: id, status } = input
@@ -209,10 +238,24 @@ export class Activity {
         return
       }
       const was = this.tasks.get(id)
+
+      // A step this copy never saw made is taken for the session's own only when the session works on it.
+      if (was === undefined && agent !== undefined) {
+        return
+      }
       this.isPartial ||= was === undefined
-      const next = { name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
+
+      // By starting a step an agent planned, the session takes on that agent's whole plan.
+      if (agent === undefined && status === 'in_progress' && was?.agent !== undefined && !this.plans.has(was.agent)) {
+        this.startOver()
+        this.plans.add(was.agent)
+      }
+      const next = { ...was, name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
+      next.isOld = next.isOld === true && next.status === 'completed'
+
       // The step started last is the one to show, so it goes to the end.
-      if (next.status === 'in_progress') {
+      if (status === 'in_progress') {
+        next.isAgents = agent !== undefined && agent === was?.agent && (was.status !== 'in_progress' || was.isAgents === true)
         this.tasks.delete(id)
       }
       this.tasks.set(id, next)
@@ -220,8 +263,8 @@ export class Activity {
   }
 
   private steps(): { done: number; of: number; name?: string } {
-    const all = [...this.tasks.values()]
-    const current = all.filter(task => task.status === 'in_progress').at(-1)
+    const all = this.own().map(([, task]) => task)
+    const current = all.filter(task => task.status === 'in_progress' && task.isAgents !== true).at(-1)
 
     return { done: all.filter(task => task.status === 'completed').length, of: all.length, ...(current === undefined ? {} : { name: current.name }) }
   }
