@@ -4,9 +4,11 @@ Each project has one color. You choose the color for the project, and the parts 
 
 ## Choose a color
 
-On a new install, every project starts in blue. A line above the message box says how to choose a color. It goes away for good when you choose one or press **✕**.
+On a new install, each project gets one of the built-in colors automatically. It's worked out from the project's folder, so every session there has the same one. Two projects can get the same color: choose another for one of them.
 
-If you used Peacock for Claude before it had a starting color, projects you never colored stay that way. So do projects you clear, and sessions in the cloud.
+A line above the message box says how to choose. It goes away for good when you choose a color or press **✕**.
+
+If you used Peacock for Claude before it did this, your projects stay as they are. `/peacock auto on` turns it on. Sessions in the cloud start with no color.
 
 To choose, type a name or a six-digit hex color, or click one in a list:
 

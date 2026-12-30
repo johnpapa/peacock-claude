@@ -9,7 +9,7 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
 - **Your choices:**
   - Each project's folder path, with its color, icon, backdrop, and pet
   - Your places and favorites
-  - Whether projects start in blue, and whether the line about it still shows
+  - Whether projects get a color automatically, and whether the line about it still shows
   - Whether the board shows activity and costs, whether nudges are on, whether Peacock for Claude is paused, and whether Claude can run it
   - A list of choices already copied from another copy's file, only while that file can't be read. It can include the folder path of a project you cleared
 - **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show details and costs. It names the session's model.
@@ -41,6 +41,6 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
 - **Open sessions.** While the board is open, it reads the small files Claude Code keeps in `~/.claude/sessions`, one for each open session: its folder, title, start time, status, what it waits for, and where it runs. That is how the board lists sessions that don't run Peacock for Claude. To find a session's project, it checks which folder above it has a `.git`. It never changes those files and saves none of what it reads.
 - **Sessions in the cloud.** While the board is open, it asks Claude Code for its own list of your sessions, the one `/list-agents` shows, at most once a minute. With Remote Control on, Claude Code gets your cloud sessions for that list from Anthropic, with your sign-in. Peacock for Claude makes no request itself. It shows each one's title and status, and saves none of it.
-- **Whether it is new here.** Before it saves anything, it looks in the same folder for a file from any copy. If there is none, projects start in blue with `border` on.
+- **Whether it is new here.** Before it saves anything, it looks in the same folder for a file from any copy. If there is none, projects get a color automatically, and `border` is on.
 - **Its own version.** At start it reads its `plugin.json`, to show the version in the status.
 - **Opening a session.** Only when you press a row on the board or a nudge, it asks the desktop app to show that session. It uses the app's own tool for that. The app's id for the session comes from the same small files as its title.
