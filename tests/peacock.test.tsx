@@ -5113,6 +5113,102 @@ test('several waiting sessions are one line that counts those that need you, and
   expect([...store.keys()].filter(key => key.startsWith('answer:'))).toEqual([])
 })
 
+test('a hidden nudge stays hidden through sleep, activity off and on, and nudges off and on, until its session waits anew', async ($, on) => {
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
+  const seen = async (): Promise<string[]> => {
+    await tick()
+
+    return (await look()).keys.filter(key => key.startsWith('peacock-nudge-hide-'))
+  }
+  const question = { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } }
+  const permission = { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } }
+  const { doing: _question, ...questionUntold } = question
+  const { doing: _permission, ...permissionUntold } = permission
+  const save = (...lines: { id: string; since?: number; doing?: unknown }[]) => lines.forEach(line => store.set(`session:${line.id}`, { ...line, at: clock }))
+  store.delete('session:s-4')
+  save(question, permission)
+  expect(await seen()).toEqual(['peacock-nudge-hide-all'])
+  await press('peacock-nudge-hide-all')
+  expect(await seen()).toEqual([])
+
+  // The computer slept: at first every line is old, and a check-in deletes it. Then each session checks in again.
+  clock += 3_600_000
+  expect(await seen()).toEqual([])
+  store.delete('session:s-2')
+  store.delete('session:s-3')
+  expect(await seen()).toEqual([])
+  save(question, permission)
+  expect(await seen()).toEqual([])
+
+  // Activity off: the lines no longer say what each session asks. On again: at first they still don't.
+  await $.command.run(typed('hide activity'))
+  save(questionUntold, permissionUntold)
+  expect(await seen()).toEqual([])
+  await $.command.run(typed('show activity'))
+  expect(await seen()).toEqual([])
+  save(question, permission)
+  expect(await seen()).toEqual([])
+
+  // Nudges off and on, and the mod paused and resumed.
+  for (const [off, back] of [['hide nudges', 'show nudges'], ['pause', 'resume']] as const) {
+    await $.command.run(typed(off))
+    expect(await seen()).toEqual([])
+    await $.command.run(typed(back))
+    expect(await seen(), back).toEqual([])
+  }
+
+  // A new question, even in the same wait, and a new permission each nudge again.
+  save({ ...question, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10' } } })
+  expect(await seen()).toEqual(['peacock-nudge-hide-0'])
+  save(question, { ...permission, since: clock })
+  expect(await seen()).toEqual(['peacock-nudge-hide-all'])
+})
+
+test('a nudge hidden while activity is off stays hidden once it is on, and comes back for the next question or wait', async ($, on) => {
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
+  const isShowing = async (line: object | undefined): Promise<boolean> => {
+    if (line !== undefined) {
+      store.set('session:s-2', { ...line, at: clock })
+    }
+    await tick()
+
+    return (await look()).keys.length > 0
+  }
+  const told = (id: string) => ({ ...asking, doing: { text: 'Asks: Which simulator should I use?', question: { ...simulator, id } } })
+  store.delete('session:s-3')
+  store.delete('session:s-4')
+  await $.command.run(typed('hide activity'))
+  expect(await isShowing(asking)).toBe(true)
+  await press('peacock-nudge-hide-0')
+  expect(await isShowing(asking)).toBe(false)
+  await $.command.run(typed('show activity'))
+  expect(await isShowing(told('toolu_9'))).toBe(false)
+  expect(await isShowing(told('toolu_10'))).toBe(true)
+
+  // The session went back to work: the hide is over, even if the next wait looks the same.
+  await press('peacock-nudge-hide-0')
+  expect(await isShowing(told('toolu_10'))).toBe(false)
+  expect(await isShowing({ ...asking, status: 'busy', doing: { text: 'Running a command' } })).toBe(false)
+  expect(await isShowing(told('toolu_10'))).toBe(true)
+
+  // A question that gives way to a permission in one wait is something new.
+  await press('peacock-nudge-hide-0')
+  expect(await isShowing({ ...asking, doing: { text: 'Asks to run a command' } })).toBe(true)
+  // While it slept it began another wait.
+  await press('peacock-nudge-hide-0')
+  clock += 3_600_000
+  expect(await isShowing(undefined)).toBe(false)
+  expect(await isShowing({ ...asking, since: clock, doing: { text: 'Asks to run a command' } })).toBe(true)
+})
+
 test('past five waiting sessions the rest are a count, and a nudge that is alone has no line for them all', async ($, on) => {
   const opened = await crowd($, on)
   if (opened === undefined) {
