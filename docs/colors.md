@@ -37,10 +37,11 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![purple](swatches/purple.svg) | Purple | `/peacock purple` | `#9a45cf` |
 | ![pink](swatches/pink.svg) | Pink | `/peacock pink` | `#e0529c` |
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
+| ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-![The Peacock for Claude color list in the side panel, in dark and light mode: the eleven built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
+![The Peacock for Claude color list in the side panel, in dark and light mode: eleven of the built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
 
-*The list `/peacock pick` opens, with your favorites below the built-in colors.*
+*The list `/peacock pick` opens, with your favorites below the built-in colors. Slate is newer than this picture.*
 
 `amber` still gives you brown. `scarlet` is gone, but a project that used it keeps its color.
 

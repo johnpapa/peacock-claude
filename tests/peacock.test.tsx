@@ -836,9 +836,10 @@ test('favorites keep their exact colors when the built-in colors change', async 
   expect(store.get('favorites')).toEqual(mine)
 })
 
-test('automatic colors stay in the same family: only a project that had scarlet moves, to red', () => {
-  // The position each folder had in the twelve-color list.
-  const was = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'red', 'olive']
+test('automatic colors have one slot for each color, and only a project in the second slot red had moves, to slate', () => {
+  // The position each folder had in the list, with slate where scarlet and then red were.
+  const was = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'slate', 'olive']
+  expect([...was].sort()).toEqual(Object.keys(COLORS).sort())
   const seen = new Set<number>()
   for (let i = 0; i < 200; i += 1) {
     const root = `/work/project-${i}`
@@ -1868,7 +1869,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   expect((await offer('/peacock')).length).toBe(bare.length)
 
   // A word begun: the commands and colors that start that way.
-  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show'])
+  expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'slate'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop'])
   // All is offered as the first word after show or hide, and not after a place.
@@ -3385,6 +3386,18 @@ test('a gray, black or white project gets gray tints, not red ones', async ($, o
   }
   // A real color keeps its tint as it was.
   expect((await bubbles('blue')).slice(0, 2)).toEqual(['#d0ddf1', '#243c60'])
+  // Slate has nearly blue's hue. Its bubbles are quieter, as it is, but not gray.
+  for (const [mode, tint] of (await bubbles('slate')).slice(0, 2).entries()) {
+    expect(tinge(tint)).toBeLessThan(tinge(['#d0ddf1', '#243c60'][mode]!) / 2)
+    expect(tinge(tint)).toBeGreaterThan(8)
+  }
+  // It is the only built-in color that is dull enough for that.
+  for (const [name, color] of Object.entries(COLORS)) {
+    const parts = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16))
+    const isDull = (Math.max(...parts) - Math.min(...parts)) / (255 - Math.abs(Math.max(...parts) + Math.min(...parts) - 255)) < 0.4
+    expect(isDull, name).toBe(name === 'slate')
+  }
+  expect((await $.command.run(typed('SLATE'))).text).toContain('is now slate (#64748b)')
 })
 
 test('clear names everything it will forget, and clears a project that has only a pet or a backdrop', async ($, on) => {
