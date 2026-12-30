@@ -16,6 +16,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **`/peacock clear all` starts over, as on a new install:** every project is blue, only the places that start on are on, and the line that says how to pick a color shows again. It used to leave Peacock for Claude paused, so you had to type `/peacock resume` too. In the cloud, projects have no color, as before. ([#196](https://github.com/johnpapa/peacock-claude/pull/196))
 - **The board always says what each session is doing or asking.** It used to wait for you to press **Show details**, and that button is gone. Each open session saves that line on your computer. If you hid details before, they stay hidden, and `/peacock hide details` still turns them off and deletes what was saved. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - **Nudges have their own on and off,** apart from the board's details. They start off on a new install: `/peacock show nudges` turns them on. If you see nudges now, you keep them. With details hidden, a nudge says only that a session needs your answer or permission. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **The bottom of the board is shorter.** The notes under the checkbox are gone. A session that still runs an older version says **needs reload** on its own row, and one line below says how to update it.
+- **"Details" is now "activity":** `/peacock show activity` and `/peacock hide activity`. The old word still works. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
 - With details hidden, a row no longer says "Needs your input", because its group already does. Every row with a second line has the thin line from its icon. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - The thin line on each row of the board runs from the icon to the row's last line, so it takes in the whole session. It used to stop at the first line of a question that wraps. ([#192](https://github.com/johnpapa/peacock-claude/pull/192))
 - The board's tab in the side panel says "Peacock for Claude". ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
@@ -26,6 +28,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - The **Peacock status** titles further up the conversation change with your project's color, like your messages and Claude's headings. They used to keep the color they were printed in. The dot, hex value and icon under each one still show what was set at the time. ([#190](https://github.com/johnpapa/peacock-claude/pull/190))
 - One of the tests for nudges no longer fails now and then on a busy computer. It changes nothing in the mod. ([#187](https://github.com/johnpapa/peacock-claude/pull/187))
+
+- **Cloud sessions, on the board:** with Remote Control on in the session the board is in, the board lists your cloud sessions, and your sessions on other computers, under **Working** and **Idle** with the rest. Each has a ☁ and the word **Cloud** below its title. The names come from Claude Code's own list of sessions, and none are saved. That list doesn't say when a cloud session needs you. Threads of a Claude project aren't listed yet: Claude Code doesn't list them to a mod. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
 
 ### Docs
 
