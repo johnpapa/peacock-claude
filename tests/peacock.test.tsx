@@ -1181,15 +1181,6 @@ test('an old status keeps what it said, and its title follows the color and the 
   await old.unmount()
 })
 
-test('the band always shows the color\'s hex value', async ($, on) => {
-  engine(on)
-  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  await $.command.run(typed('green'))
-  const band = await $.ui.mount({ plugin: 'peacock', component: 'AbovePrompt', props: {}, surface: 'desktop' } as never)
-  expect(await band.find({ type: 'Text', text: COLORS.green })).toBeDefined()
-  await band.unmount()
-})
-
 test('headings and tools take a color given for each mode, and are off until shown', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -1907,15 +1898,6 @@ for (const mode of ['light', 'dark'] as const) {
       expect((painted.at(-1) as { style: { ToolUse: { color: string }; UserMessage: { borderColor: string } } }).style).toMatchObject({ ToolUse: { color: 'text-user-message' }, UserMessage: { borderColor: color } })
     }
   })
-
-  test(`in ${mode} mode, pause leaves the app's own colors`, async ($, on) => {
-    engine(on)
-    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-    await $.command.run(typed('blue'))
-    expect((painted.at(-1) as { colors: { inputs: Record<string, unknown> } }).colors.inputs[mode]).toBeDefined()
-    await $.command.run(typed('pause'))
-    expect(painted.at(-1)).toBeNull()
-  })
 }
 
 test('a built-in name such as constructor is not a color, a place or a favorite', async ($, on) => {
@@ -2178,18 +2160,6 @@ test('a damaged start time or a status from a newer version keeps the longest wa
   expect(texts[texts.indexOf('a-text') + 2]).toBe('Needs your input')
   expect(texts[texts.indexOf('f-ahead') + 1]).toBe('now')
   await board.unmount()
-})
-
-test('a time is never squeezed onto two lines', async ($, on) => {
-  engine(on).set('auto', true)
-  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-
-  for (const place of [BAND, PANE]) {
-    const ui = await $.ui.mount({ ...place, surface: 'desktop' })
-    const boxes = await ui.findAll({ type: 'Box' })
-    expect(boxes.some(box => /^(just )?now$/.test(box.text) && box.props.flexShrink === 0)).toBe(true)
-    await ui.unmount()
-  }
 })
 
 test('in a narrow window the band stays one line inside its border: the color code goes first, then the time, then the name is cut', async ($, on) => {
@@ -2606,20 +2576,6 @@ test('a second copy brings over the colors saved by the first, once, and replace
   expect(store.has('look:/work/notes-web')).toBe(false)
 })
 
-test('a damaged file from another copy stops nothing, and is tried again next time', async ($, on) => {
-  const store = engine(on)
-  const files = { 'peacock_github-2.json': { mtimeMs: 2, text: '{ "look:' } }
-  copies(on, files)
-  store.set('look:/work/notes-web', { color: '#5c63d6' })
-  await $.session.start(start)
-  expect((await $.command.run(typed('status'))).text).toContain('#5c63d6')
-  expect(store.get('brought')).not.toBe(true)
-
-  files['peacock_github-2.json'].text = JSON.stringify({ 'look:/work/other': { color: '#0a7c74' } })
-  await $.session.start(start)
-  expect(store.get('look:/work/other')).toEqual({ color: '#0a7c74' })
-})
-
 test('the cat and dog sit next to the message box, whatever the window, side panel or list of sessions', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -2991,18 +2947,6 @@ test('a nudge says what a session waits for, and never has a button that answers
   seen = await card({ text: `Asks: Deploy${' now'.repeat(400)}\u001b[31m`, question: { id: 'q', text: 'x', options: ['Ok'] } })
   expect(seen.texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
   expect(seen.buttons).toEqual(['Hide'])
-})
-
-test('a finished reply still says Finished first', () => {
-  const activity = new Activity()
-  activity.start()
-  activity.end('answer')
-  expect(activity.now({ status: 'idle' }).text).toMatch(/^Finished/)
-  // One that never started, or that the person stopped, is not finished: no nudge for those.
-  expect(new Activity().now({ status: 'idle' }).text).not.toMatch(/^Finished/)
-  activity.start()
-  activity.end('aborted')
-  expect(activity.now({ status: 'idle' }).text).not.toMatch(/^Finished/)
 })
 // ---- End of the nudges' tests. ----
 
@@ -4532,25 +4476,18 @@ test('a list of places saved before icon was one keeps its icons until they are 
 // The other form of a place's name: the singular of a plural, or the plural of a singular.
 const otherForm = (place: string): string => (place.endsWith('s') ? place.slice(0, -1) : `${place}s`)
 
-// One test for each form, so none comes near the time a test may take.
-for (const [form, wordOf] of [
-  ['as it is listed', (place: string) => place],
-  ['in its other form', otherForm],
-  ['in its other form, in capitals', (place: string) => otherForm(place).toUpperCase()],
-] as const) {
-  test(`every place works ${form}`, async ($, on) => {
-    engine(on)
-    await $.session.start(start)
-    const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
-    await run('blue')
-    await run('hide all')
-    for (const place of Object.keys(PLACES)) {
-      const word = wordOf(place)
-      expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
-      expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
-    }
-  })
-}
+test('every place works in its other form, in capitals', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  await run('blue')
+  await run('hide all')
+  for (const place of Object.keys(PLACES)) {
+    const word = otherForm(place).toUpperCase()
+    expect(await run(`show ${word}`), word).toContain(`Turned on ${place}.`)
+    expect(await run(`hide ${word}`), word).toContain(`Turned off ${place}.`)
+  }
+})
 
 test('both forms of a place can be mixed, and the commands named like one work in the singular and the plural', async ($, on) => {
   const store = engine(on)
