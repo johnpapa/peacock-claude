@@ -6393,6 +6393,7 @@ test('automatic colors count projects an older version left, and survive damaged
     [`look:${pets}`, { pet: 'cat' }, true],
     [`session:${open}`, row(open, {}), true],
     [`session:${plain}`, row(plain, { isPlain: true }), false],
+    [`session:${open}`, row(open, { at: clock - 600_000 }), false],
     [`given:${pets}`, { color: 'nope', at: 1 }, false],
     [`given:${pets}`, null, false],
     [`given:${pets}`, { color: COLORS.green }, true],
@@ -6449,9 +6450,7 @@ test('the board gives a listed project no saved color, and not one another proje
   const files: Record<string, string> = { '9.json': listed('s-1', mine), '1.json': listed('o-1', one), '2.json': listed('o-2', two), '3.json': listed('o-3', two) }
   on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
   on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
-  on('fs.stat', () => {
-    throw new Error('ENOENT')
-  })
+  on('fs.stat', (_, e) => ((e as { path: string }).path.endsWith('/.git') ? { deny: 'ENOENT' } : { value: { kind: 'dir', size: 1, mtimeMs: 1, isLink: false } }) as never)
   on('ui.panes', () => ({ value: [{ id: 'peacock-board', title: 'Peacock', isPlaced: true }] }) as never)
   disk = path => files[path.slice('/home/ada/.claude/sessions/'.length)]
   expect(await colorIn($, mine)).toBe(COLORS.cyan)
@@ -6463,6 +6462,60 @@ test('the board gives a listed project no saved color, and not one another proje
   expect(icons.length).toBe(4)
   expect(new Set(icons).size).toBe(3)
   expect([...store.keys()].filter(key => key.startsWith('given:'))).toEqual([`given:${mine}`])
-  // Opened with Peacock for Claude, it has the color the board gave it.
-  expect(icons).toContain(await colorIn($, one))
+  // When one closes, the other keeps its color.
+  delete files['1.json']
+  const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const kept = (await again.findAll({ type: 'Text' })).filter(node => [mine, two].some(root => autoLook(root).glyph === node.text)).map(node => node.props.color)
+  await again.unmount()
+  expect(new Set(kept)).toEqual(new Set([icons.find(color => color === COLORS.cyan), ...icons.filter((color, at) => icons.indexOf(color) !== at)]))
+})
+
+test('a color two projects got at once is settled at a later check-in, and then stays', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine, rival, third] = clashing(COLORS.pink!, 3) as [string, string, string]
+  const saved = (): { color: string; isNew?: true } => store.get(`given:${mine}`) as never
+  expect(await colorIn($, mine)).toBe(COLORS.pink)
+  expect(saved().isNew).toBe(true)
+  // The other's save was slow: it got the color first and wasn't there yet when this one looked.
+  store.set(`given:${rival}`, { color: COLORS.pink, at: clock - 1 })
+  clock += 15_000
+  await tick()
+  const settled = saved().color
+  expect(settled).not.toBe(COLORS.pink)
+  clock += 15_000
+  await tick()
+  expect(saved()).toEqual({ color: settled, at: clock - 15_000 })
+  // From now on nothing changes it.
+  store.set(`given:${third}`, { color: settled, at: 1 })
+  clock += 15_000
+  await tick()
+  expect(await colorIn($, mine)).toBe(settled)
+})
+
+test('a color picked while the automatic one is being saved leaves none behind', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  await $.session.start(start)
+  store.delete('given:/work/notes-web')
+  await Promise.all([$.command.run(typed('status')), claudeRuns($, 'teal'), $.command.run(typed('status'))])
+  expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.teal })
+  expect(store.has('given:/work/notes-web')).toBe(false)
+})
+
+test('a deleted folder holds no color, one that can\'t be checked does, and a project in a folder named spares is a project', async ($, on) => {
+  const store = engine(on)
+  store.set('auto', true)
+  const [mine, gone] = clashing(COLORS.brown!, 2) as [string, string]
+  let answer: object = { deny: 'ENOENT: no such file' }
+  on('fs.stat', (_, e) => ((e as { path: string }).path === gone ? answer : { value: { kind: 'dir', size: 1, mtimeMs: 1, isLink: false } }) as never)
+  store.set(`given:${gone}`, { color: COLORS.brown, at: 1 })
+  expect(await colorIn($, mine)).toBe(COLORS.brown)
+  // It keeps what is saved for it, in case it comes back.
+  expect(store.has(`given:${gone}`)).toBe(true)
+  store.delete(`given:${mine}`)
+  answer = { deny: 'EACCES' }
+  expect(await colorIn($, mine)).not.toBe(COLORS.brown)
+  await colorIn($, '/work/spares/spare-parts')
+  expect(store.has('given:/work/spares/spare-parts')).toBe(true)
 })

@@ -690,10 +690,10 @@ async function readVersion($: EngineInterface): Promise<string> {
 // now: another session, Claude's tool or a second command may have changed it, above all while a question waited.
 let saving: Promise<unknown> = Promise.resolve()
 
-/** Save a value worked out from the one saved now. Undefined deletes it. */
+/** Save a value worked out from the one saved now, right away or in a promise. Undefined deletes it. */
 function edit($: EngineInterface, key: string, change: (now: unknown) => unknown): Promise<void> {
   const turn = saving.then(async () => {
-    const next = change(await $.store.get(key))
+    const next = await change(await $.store.get(key))
 
     if (next !== undefined) {
       await $.store.set(key, next)
@@ -719,8 +719,8 @@ async function editLook($: EngineInterface, key: string, change: Saved): Promise
 
   // They know how to pick a color now, whichever way they did.
   if (change.color !== undefined) {
-    // The automatic color it had is free for another project.
-    await edit($, `${GIVEN}${key.slice('look:'.length)}`, () => undefined)
+    // The automatic color it had is free for another project. One left behind does no harm: the picked color counts.
+    await edit($, `${GIVEN}${key.slice('look:'.length)}`, () => undefined).catch(() => undefined)
     await endHint($)
   }
 }
@@ -757,85 +757,120 @@ async function resolveLook($: EngineInterface): Promise<Look> {
   return lookAt($, repo?.root ?? (await $.session.cwd()), root => giveColor($, root))
 }
 
-// A project's color as others must see it. `at` is when it got an automatic one, and missing for any other color.
-type Taken = { color: string; at?: number }
+// A project's color as others must see it. `at` is when it got an automatic one, and missing for any other color. `isNew`
+// is set until it has been looked at once more: see giveColor.
+type Taken = { color: string; at?: number; isNew?: true }
+type Given = Taken & { at: number }
 
-const readGiven = (value: unknown): Taken | undefined => {
-  const { color, at } = (value ?? {}) as { color?: unknown; at?: unknown }
+const readGiven = (value: unknown): Given | undefined => {
+  const { color, at, isNew } = (value ?? {}) as { color?: unknown; at?: unknown; isNew?: unknown }
   const known = typeof color === 'string' ? parseColor(color) : undefined
 
-  return known === undefined ? undefined : { color: known, at: typeof at === 'number' ? at : 0 }
+  return known === undefined ? undefined : { color: known, at: typeof at === 'number' ? at : 0, ...(isNew === true ? { isNew } : {}) }
+}
+
+/** The color the person set for a project, if it is one. */
+const chosenColor = (saved: unknown): string | undefined => {
+  const { color } = (saved ?? {}) as { color?: unknown }
+
+  return typeof color === 'string' ? parseColor(color) : undefined
 }
 
 // The empty folder the desktop app starts a session in before it moves it to the project. It is no project.
-const isSpare = (root: string): boolean => /[\\/]spares[\\/]spare-[^\\/]+$/.test(root)
+const isSpare = (root: string): boolean => /[\\/]\.claude[^\\/]*[\\/]spares[\\/]spare-[^\\/]+$/.test(root)
 
-/** The color of every project known here, by folder: the one the person set, or else the automatic one. */
+/**
+ * The color of every project known here, by folder: the one the person set, or else the automatic one. A folder that is
+ * gone, such as a deleted worktree, holds no color. What is saved for it stays, in case it comes back.
+ */
 async function readTaken($: EngineInterface): Promise<Map<string, Taken>> {
-  const [set, given, guessed] = [new Map<string, Taken>(), new Map<string, Taken>(), new Map<string, Taken>()]
+  const [chosen, given, guessed] = [new Map<string, Taken>(), new Map<string, Taken>(), new Map<string, Taken>()]
+  const now = await $.clock.now()
 
   for (const key of await $.store.keys()) {
-    const value = key.startsWith('look:') || key.startsWith(GIVEN) || key.startsWith('session:') ? await $.store.get(key) : undefined
-
     if (key.startsWith('look:')) {
       const root = key.slice('look:'.length)
-      const { color } = (value ?? {}) as Saved
-      const known = typeof color === 'string' ? parseColor(color) : undefined
+      const color = chosenColor(await $.store.get(key))
 
-      if (known !== undefined) {
-        set.set(root, { color: known })
+      if (color !== undefined) {
+        chosen.set(root, { color })
       } else if (!guessed.has(root)) {
         // It has a pet or an icon of its own, and no automatic color saved yet: it had the one its folder gives.
         guessed.set(root, { color: autoLook(root).color })
       }
     } else if (key.startsWith(GIVEN)) {
-      const known = readGiven(value)
+      const known = readGiven(await $.store.get(key))
 
       if (known !== undefined) {
         given.set(key.slice(GIVEN.length), known)
       }
-    } else if (isRow(value) && isWholeRow(value) && typeof value.root === 'string' && value.isPlain !== true && value.isStart !== true) {
+    } else if (key.startsWith('session:')) {
+      const row = await $.store.get(key)
+
       // An open session shows this color, also when an older version runs there, which saves none.
-      guessed.set(value.root, { color: parseColor(value.color)! })
+      if (isRow(row) && isWholeRow(row) && Math.abs(now - row.at) <= STALE_MS && typeof row.root === 'string' && row.isPlain !== true && row.isStart !== true) {
+        guessed.set(row.root, { color: parseColor(row.color)! })
+      }
     }
   }
+  const known = [...new Map([...guessed, ...given, ...chosen])].filter(([root]) => !isSpare(root))
+  const isGone = await Promise.all(known.map(([root]) => $.fs.stat(root).then(() => false, error => /\bENOENT\b/.test(String(error)))))
 
-  return new Map([...guessed, ...given, ...set].filter(([root]) => !isSpare(root)))
+  return new Map(known.filter((_, index) => !isGone[index]))
 }
 
 const freeFor = (root: string, taken: Map<string, Taken>): string => freeColor(root, [...taken].filter(([other]) => other !== root).map(([, { color }]) => color))
 
-/** The automatic color of this session's project. The first time, it takes one no other project has and saves it. */
+// How long after a project got its color it is looked at once more. By then a save that had to wait has landed or failed.
+const SETTLE_MS = 5_000
+
+/**
+ * The automatic color of this session's project. The first time, it takes one no other project has and saves it.
+ *
+ * Two projects opened at the same moment can both find a color free. So each looks again once its own is saved, and once
+ * more at a later check-in, in case the other's save was slow. The one that got it later takes another. After that it
+ * keeps its color, whatever others get. One that can't be saved, as while another session holds the file, is still
+ * drawn, and the next check-in tries again. So nothing is said in the chat.
+ */
 async function giveColor($: EngineInterface, root: string): Promise<string> {
   const key = `${GIVEN}${root}`
   const given = readGiven(await $.store.get(key))
 
-  if (given !== undefined) {
+  if (given !== undefined && (given.isNew !== true || (await $.clock.now()) - given.at < SETTLE_MS)) {
     return given.color
   }
-  let color = freeFor(root, await readTaken($))
+  let color = given?.color ?? freeFor(root, await readTaken($))
 
   if (isSpare(root)) {
     return color
   }
-  // Two projects opened at the same moment can both find a color free. Each looks again once its own is saved, and the
-  // later one takes another. A few tries are plenty. One that can't be saved, as while another session holds the file, is
-  // still drawn, and the next check-in saves it. So nothing is said in the chat.
+  // Not for a project that was given a color by hand in the meantime.
+  const save = (next: Given): Promise<void> => edit($, key, async now => (chosenColor(await $.store.get(`look:${root}`)) === undefined ? next : now))
+  let at = given?.at
+
   try {
+    // A few tries are plenty.
     for (let tries = 0; tries < 4; tries += 1) {
-      const at = await $.clock.now()
-      await $.store.set(key, { color, at })
+      if (at === undefined) {
+        at = await $.clock.now()
+        await save({ color, at, isNew: true })
+      }
+      const mine = at
       const taken = await readTaken($)
-      const isTaken = [...taken].some(([other, one]) => other !== root && one.color === color && (one.at === undefined || one.at < at || (one.at === at && other < root)))
+      const isTaken = [...taken].some(([other, one]) => other !== root && one.color === color && one.at !== undefined && (one.at < mine || (one.at === mine && other < root)))
       const next = isTaken ? freeFor(root, taken) : color
 
       if (next === color) {
+        if (given?.at === mine) {
+          await save({ color, at: mine })
+        }
         break
       }
       color = next
+      at = undefined
     }
   } catch {
-    // Tried again at the next check-in.
+    // The next check-in tries again.
   }
 
   return color
@@ -847,7 +882,7 @@ async function lookAt($: EngineInterface, root: string, autoColor: (root: string
   const auto = autoLook(root)
 
   // A saved value is used only when it is a color or an icon: anything else falls back to the automatic one.
-  const color = typeof saved.color === 'string' ? parseColor(saved.color) : undefined
+  const color = chosenColor(saved)
   const glyph = typeof saved.glyph === 'string' ? parseGlyph(saved.glyph) : undefined
 
   // A project has a color once the person sets one for it, while automatic looks are on, or where projects start in blue.
@@ -1115,15 +1150,25 @@ async function rootOf($: EngineInterface, cwd: string): Promise<string> {
   return root
 }
 
+// The colors given so far to projects that are only listed on the board.
+const listedColors = new Map<string, string>()
+
 /** The open sessions that don't check in, because they don't run Peacock for Claude or run it from another copy. */
 async function readOthers($: EngineInterface, all: Map<string, Listed>, seen: Row[]): Promise<Row[]> {
   const others: Row[] = []
   // Nothing is saved for a project that is only listed: it shows the color it would get. Read once, and only if needed.
+  // It is remembered in this session, so that a row keeps its color when another one closes.
   let taken: Map<string, Taken> | undefined
   const autoColor = async (root: string): Promise<string> => {
-    taken ??= await readTaken($)
-    const color = readGiven(await $.store.get(`${GIVEN}${root}`))?.color ?? freeFor(root, taken)
+    const known = readGiven(await $.store.get(`${GIVEN}${root}`))?.color ?? listedColors.get(root)
+
+    if (known !== undefined) {
+      return known
+    }
+    taken ??= new Map([...[...listedColors].map(([one, color]) => [one, { color }] as const), ...(await readTaken($))])
+    const color = freeFor(root, taken)
     taken.set(root, { color })
+    listedColors.set(root, color)
 
     return color
   }
@@ -2327,6 +2372,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // A session that starts here has seen no nudge yet: each calls out when it first shows in it.
     called.clear()
+    listedColors.clear()
     delete dock.columns
     hidden.clear()
     sessionId = await $.session.id()
