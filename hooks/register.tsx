@@ -130,7 +130,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock resume', 'bring the colors back'],
     ['/peacock reset', 'go back to how it starts: only the accent, band and icon places on, in every project, and this project\'s backdrop and pet forgotten. Colors, icons and favorites are kept'],
     ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
-    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Peacock is left paused; this cannot be undone'],
+    ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Every project is blue again, as on a new install; this cannot be undone'],
   ]],
 ]
 
@@ -1110,12 +1110,15 @@ async function bringOver($: EngineInterface): Promise<void> {
 // On a new install every project starts in this color, so there is something to see before anything is set.
 const START_COLOR = COLORS['blue']!
 
+// Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
+const inCloud = async ($: EngineInterface): Promise<boolean> => (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
+
 // Marks a new install, under 'start': true while the line that says how to pick a color shows, false once it is gone for
 // good. Nothing is saved for someone who already uses Peacock for Claude, so none of their projects turn blue. It is new
 // only when this copy has saved nothing and no copy has a file, not even an empty one. When that can't be told, it is not
 // new. In the cloud every session has a computer of its own and would look new each time, so none is.
 async function markNew($: EngineInterface): Promise<void> {
-  if ((await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true' || (await $.store.keys()).length > 0) {
+  if ((await inCloud($)) || (await $.store.keys()).length > 0) {
     return
   }
   const folder = await storeFolder($)
@@ -1756,7 +1759,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'clear' && value === 'all') {
-    if (!(await sure($, 'Clear everything Peacock has saved, in every project? That is every color, icon, backdrop and pet you chose, your places and your favorites. It cannot be undone.', 'Clear everything'))) {
+    const isCloud = await inCloud($)
+
+    if (!(await sure($, `Clear everything Peacock has saved, in every project? That is every color, icon, backdrop and pet you chose, your places and your favorites. ${isCloud ? 'No project will have a color' : 'Every project will be blue, as on a new install'}. It cannot be undone.`, 'Clear everything'))) {
       return { text: 'Nothing was cleared.' }
     }
     for (const one of await $.store.keys()) {
@@ -1765,13 +1770,17 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
         await $.store.delete(one)
       }
     }
-    await $.store.set('off', true)
     // What was cleared here must not come back from another copy.
     await $.store.set('brought', true)
+
+    // As on a new install: blue, with the line that says how to pick a color. Not in the cloud, where nothing starts in blue.
+    if (!isCloud) {
+      await $.store.set('start', true)
+    }
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, 'Everything Peacock saved is cleared: every project\'s color, icon, backdrop and pet, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
+    return done($, `Everything Peacock saved is cleared: every project's color, icon, backdrop and pet, your places and your favorites.${isCloud ? '' : ' Every project is blue, as on a new install. /peacock pick gives this one its own color.'}`)
   }
 
   if (verb === 'reset') {
@@ -2772,8 +2781,7 @@ export const register: Register = on => {
     const isDetailed = await hasDetails($)
     const isCost = await hasCost($)
     const paused = await isOff($)
-    // Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
-    const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
+    const isCloud = await inCloud($)
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const { folded, isAllIdle, isElsewhereOpen } = await read($, view)
