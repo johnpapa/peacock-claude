@@ -316,7 +316,7 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
   const help = await $.command.run(typed('help'))
 
-  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'peacock reset', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
     expect(help.text).toContain(word)
   }
 
@@ -3353,6 +3353,131 @@ test('clear names everything it will forget, and clears a project that has only 
   store.set(key, { pet: 'cat' })
   await $.command.run(typed('clear'))
   expect(asks.at(-1)).toBe('Forget everything you set for notes-web: its pet? Its color and icon will be the automatic ones. It cannot be undone.')
+})
+
+test('reset leaves only the places it starts with and this project without a backdrop or pet, and its reply undoes it', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const other = { color: COLORS.red, scene: 'bubbles', strength: 'soft', pet: 'dog' }
+  store.set('look:/work/other', other)
+  store.set('favorites', { brand: '#b5179e' })
+
+  for (const args of ['green', 'icon ★', 'show outline messages nudges', 'backdrop firefly bold', 'pet redpanda', 'hide band']) {
+    await run(args)
+  }
+  const before = [store.get(key), store.get('places'), store.get('nudges')]
+
+  // The question names all of it, and a no keeps it.
+  try {
+    saysYes = false
+    expect(await run('reset')).toBe('Nothing was reset.')
+  } finally {
+    saysYes = true
+  }
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off outline, messages, backdrop, pet and nudges and turns on band, in every project. It also forgets the backdrop and pet of notes-web. Colors, icons and favorites are kept.')
+  expect([store.get(key), store.get('places'), store.get('nudges')]).toEqual(before)
+
+  const reply = await run('reset')
+  expect(reply).toMatch(/Places on: accent, band, icon\n/)
+  expect(reply).not.toMatch(/- Backdrop:|Pet:/)
+  expect(store.get(key)).toEqual({ color: COLORS.green, glyph: '★' })
+  expect(store.get('nudges')).toBe(false)
+  expect(store.get('look:/work/other')).toEqual(other)
+  expect(store.get('favorites')).toEqual({ brand: '#b5179e' })
+
+  // There is nothing left to reset, so nothing is asked.
+  const asked = asks.length
+  expect(await run('reset')).toMatch(/nothing to reset/)
+  expect(asks.length).toBe(asked)
+
+  // The commands in the reply put everything back.
+  const undo = [...reply.split('To undo this: ')[1]!.split('\n')[0]!.matchAll(/`\/peacock ([^`]+)`/g)].map(found => found[1]!)
+  expect(undo.length).toBe(4)
+
+  for (const args of undo) {
+    await run(args)
+  }
+  expect([store.get(key), store.get('places'), store.get('nudges')]).toEqual([{ ...(before[0] as object), petStrength: 'bold' }, before[1], before[2]])
+})
+
+test('reset works with only one thing to reset, old and damaged choices, and a new install', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start(start)
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+
+  // Only places, then only this project's own.
+  await run('show page')
+  await run('reset')
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off page, in every project. Colors, icons and favorites are kept.')
+  store.set(key, { pet: 'cat' })
+  expect(await run('reset')).toContain('The pet of notes-web is forgotten.')
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This forgets the pet of notes-web. Colors, icons and favorites are kept.')
+  expect(store.has(key)).toBe(false)
+
+  // A scene that is gone, and a cat from when it was a scene, don't come back at the next start.
+  for (const scene of ['aurora', 'cat']) {
+    store.set(key, { color: COLORS.teal, scene, strength: 'bold' })
+    await run('reset')
+    await $.session.start(start)
+    expect(store.get(key)).toEqual({ color: COLORS.teal })
+  }
+
+  // Nudges kept from before they had their own switch go off too, and details stay.
+  store.delete('nudges')
+  store.set('details', true)
+  store.set('places', ['accent', 'band'])
+  expect(await run('reset')).toMatch(/Places on: accent, band, icon\n/)
+  expect(store.get('details')).toBe(true)
+
+  // A list of places that isn't one reads as the places it starts with. Every place hidden comes back.
+  store.set('places', 'damaged')
+  expect(await run('reset')).toMatch(/nothing to reset/)
+  await run('hide all')
+  expect(await run('reset')).toContain('To undo this: `/peacock hide accent band icon`.')
+
+  // A project that was cleared on a new install stays without a color.
+  store.set('start', false)
+  store.set(key, { isCleared: true, pet: 'dog' })
+  await run('reset')
+  expect(store.get(key)).toEqual({ isCleared: true })
+})
+
+test('reset changes nothing with a word after it, while paused, or when a choice changed while it asked', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start(start)
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  await run('green')
+  await run('pet cat')
+  const saved = store.get(key)
+  const places = store.get('places')
+  asks.length = 0
+
+  for (const args of ['reset all', 'reset icon', 'reset 🦚']) {
+    expect(await run(args)).toMatch(/doesn't know "reset [^]*Nothing changed/)
+  }
+  await run('pause')
+  expect(await run('reset')).toMatch(/paused, so nothing was reset/)
+  await run('resume')
+  expect(asks).toEqual([])
+  expect([store.get(key), store.get('places')]).toEqual([saved, places])
+
+  try {
+    whileAsked = () => void store.set(key, { color: COLORS.blue, pet: 'dog' })
+    expect(await run('reset')).toMatch(/Nothing was reset: .*changed while the question was open/)
+    expect(store.get('places')).toEqual(places)
+    whileAsked = () => void store.set('places', ['accent', 'page'])
+    expect(await run('reset')).toMatch(/Nothing was reset/)
+    expect(store.get(key)).toEqual({ color: COLORS.blue, pet: 'dog' })
+  } finally {
+    whileAsked = () => {}
+  }
+  // Claude may run it too, and the person is still asked.
+  expect(await claudeRuns($, 'reset')).toMatch(/back to how it starts/)
+  expect(asks.length).toBe(3)
 })
 
 test('clear deletes nothing when another session changed the project while the question was open', async ($, on) => {
