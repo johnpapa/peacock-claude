@@ -1601,6 +1601,33 @@ test('the pets move in short bursts, with rests between', async () => {
   expect(dog).not.toContain('drowse')
 })
 
+test('nothing drawn in the backdrop or the band moves when reduced motion is on', async () => {
+  const color = COLORS.green!
+  // What the drawing says for less motion, joined: which parts stop.
+  const stopped = (svg: string): string => [...svg.matchAll(/@media \(prefers-reduced-motion: reduce\)\{([^{}]*)\{(?:animation-play-state:paused!important|animation:none)\}\}/g)].map(m => m[1]).join(',')
+  // The parts that move, by the class in their rule. A pet's own are all inside .p, which stops everything in it.
+  const moving = (svg: string): string[] => [...new Set([...svg.replace(/@keyframes \w+\{(?:[^{}]*\{[^{}]*\})*\}/g, '').matchAll(/([^{}]*)\{[^{}]*animation:(?!none)[^{}]*\}/g)].map(m => m[1]!.replace(/^.*>/, '')))]
+
+  for (const isThread of [false, true]) {
+    for (const scene of Object.keys(SCENES) as Scene[]) {
+      const svg = sceneSvg(scene, 'soft', color, isThread)
+      expect(moving(svg).length).toBeGreaterThan(0)
+      expect(moving(svg).filter(part => !stopped(svg).split(',').includes(part))).toEqual([])
+      for (const pet of Object.keys(PETS) as Pet[]) {
+        // A pet on a scene: each stops its own.
+        expect(stopped(sceneSvg(scene, 'soft', color, isThread, {}, { pet, strength: 'bold' }))).toBe(`${stopped(svg)},.p *`)
+      }
+    }
+  }
+  for (const pet of Object.keys(PETS) as Pet[]) {
+    for (const svg of [sceneSvg(pet, 'bold', color), petSvg(pet, 'bold', color)]) {
+      expect(stopped(svg)).toBe('.p *')
+      // Nothing is drawn outside .p, so nothing that moves is missed.
+      expect(svg.replace(/<style>.*<\/style>/, '')).toMatch(/^<svg [^>]*>(<svg [^>]*><g transform="[^"]*">)?<g class="p( cat)?">/)
+    }
+  }
+})
+
 test('the backdrop picks its layout by whether the session is a project thread', async ($, on) => {
   engine(on)
   let flag: string | undefined
