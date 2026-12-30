@@ -3098,7 +3098,10 @@ export const register: Register = on => {
           </Box>
           {notes.map(note => (
             <Box paddingX={EDGE}>
-              <Text dimColor>{note}</Text>
+              {/* A footnote: the smallest size, dimmed, like the hint on a row. */}
+              <Text dimColor size="caption">
+                {note}
+              </Text>
             </Box>
           ))}
         </Box>
