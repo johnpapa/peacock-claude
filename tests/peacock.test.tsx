@@ -92,6 +92,8 @@ let disk: (path: string) => string | undefined = () => undefined
 
 // This session's id. /clear gives it another.
 let ownId = 's-1'
+// Where the session is drawn: nowhere for a script's run.
+let surfaces: string[] = ['desktop']
 
 // The temporary folder the desktop app starts a session in, until it moves the session to the project.
 let movedFrom: string | undefined
@@ -120,12 +122,14 @@ const engine = (on: TestOn) => {
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
+  on('session.end', (_, e) => ({ sessionId: e.sessionId ?? ownId }))
   ownId = 's-1'
   on('session.id', () => ({ value: ownId }))
   movedFrom = undefined
   on('session.repo', () => ({ value: movedFrom === undefined ? { root: '/work/notes-web', remote: null, internal: false, name: null } : null }) as never)
   on('session.cwd', () => ({ value: movedFrom ?? '/work/notes-web/src' }))
-  on('session.surfaces', () => ({ value: ['desktop'] }))
+  surfaces = ['desktop']
+  on('session.surfaces', () => ({ value: surfaces }) as never)
   on('clock.now', () => ({ value: clock }))
   // The person's answer to an "are you sure?" question: the first option is yes.
   on('tool.call', { tool: 'AskUserQuestion' }, async (_, e) => {
@@ -6019,7 +6023,6 @@ test('a status during the start does not keep a second copy from starting in blu
 test('a session that ends before it has started leaves no line on the board', async ($, on) => {
   const store = engine(on)
   slowDisk(on, store)
-  on('session.end', () => ({ sessionId: 's-1' }) as never)
   await Promise.all([$.session.state({ status: 'waiting', waitingFor: 'input needed' }), $.session.end({ reason: 'other' } as never)])
   expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual([])
 })
@@ -7114,4 +7117,146 @@ test('two copies\' automatic colors come together without two projects in one co
   })
   expect(await colorIn($, first)).toBe(COLORS.red)
   expect(await colorIn($, second)).toBe(COLORS.olive)
+})
+
+// A run from a script, as Claude Code starts it: nothing draws it, and what started it is in its environment.
+const scripted = (on: TestOn, env: Record<string, string>) => {
+  surfaces = []
+  on('env.get', (_, e) => ({ value: ({ HOME: '/home/ada', ...env } as Record<string, string>)[(e as { name: string }).name] }))
+}
+const quiet = { cwd: '/work/notes-web', surface: null, isInteractive: false } as const
+const linesIn = (store: Map<string, unknown>, start: string): string[] => [...store.keys()].filter(key => key.startsWith(start))
+
+for (const [what, env] of [
+  ['claude -p', { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }],
+  ['the SDK', { CLAUDE_CODE_ENTRYPOINT: 'sdk-ts' }],
+  // It takes the name of the app Claude ran it from.
+  ['claude -p that Claude runs in the desktop app', { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDECODE: '1' }],
+] as const) {
+  test(`a run from a script never gets a line on the board: ${what}`, async ($, on) => {
+    const store = engine(on)
+    scripted(on, env)
+    await $.session.start(quiet)
+    await $.session.state({ status: 'busy' })
+    await tick()
+    expect(linesIn(store, 'session:')).toEqual([])
+    expect(linesIn(store, 'script:')).toEqual(['script:s-1'])
+    await $.session.end({ reason: 'other', sessionId: 's-1', resume: { id: 's-1' } } as never)
+    await $.session.state({ status: 'idle' })
+    await tick()
+    expect(linesIn(store, 'session:')).toEqual([])
+    expect(linesIn(store, 'script:')).toEqual([])
+  })
+}
+
+test('a session that something draws keeps its line, whatever started it', async ($, on) => {
+  const store = engine(on)
+  scripted(on, { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode', CLAUDECODE: '1' })
+  await $.session.start(quiet)
+  expect(linesIn(store, 'session:')).toEqual([])
+  // An editor opened by a command of Claude's draws its session a little after it starts.
+  surfaces = ['vscode']
+  await tick()
+  expect(linesIn(store, 'session:')).toEqual(['session:s-1'])
+  expect(linesIn(store, 'script:')).toEqual([])
+  // Its window closed, it still waits for the person.
+  surfaces = []
+  await tick()
+  await $.session.state({ status: 'waiting', waitingFor: 'input needed' })
+  expect(store.get('session:s-1')).toMatchObject({ status: 'waiting' })
+  expect(linesIn(store, 'script:')).toEqual([])
+})
+
+test('an app\'s session keeps its line before anything draws it', async ($, on) => {
+  const store = engine(on)
+  scripted(on, { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' })
+  await $.session.start(quiet)
+  expect(linesIn(store, 'session:')).toEqual(['session:s-1'])
+})
+
+test('the board leaves out a script\'s run that Claude Code lists under an app\'s name, only while it checks in', async ($, on) => {
+  const store = engine(on)
+  const file = { startedAt: 1_000, kind: 'interactive', entrypoint: 'claude-desktop', status: 'busy', statusUpdatedAt: 880_000 }
+  const files: Record<string, string> = {
+    '2.json': JSON.stringify({ ...file, sessionId: 'o-run', cwd: '/work/nightly' }),
+    '3.json': JSON.stringify({ ...file, sessionId: 'o-real', cwd: '/work/shop' }),
+  }
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: Object.keys(files).map(name => ({ name, kind: 'file', size: 1, mtimeMs: 1, isLink: false })) }) as never)
+  on('fs.stat', () => ({ deny: 'ENOENT' }) as never)
+  disk = path => files[path.slice('/home/ada/.claude/sessions/'.length)]
+  store.set('script:o-run', clock)
+  await $.session.start(start)
+  await $.command.run(typed('board'))
+  const texts = async () => {
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text).join(' | ')
+    await board.unmount()
+
+    return found
+  }
+  expect(await texts()).toContain('shop')
+  expect(await texts()).not.toContain('nightly')
+  // A run that crashed stops checking in. A person can open its session again, and then it is listed.
+  clock += 61_000
+  await tick()
+  expect(store.has('script:o-run')).toBe(false)
+  expect(await texts()).toContain('nightly')
+})
+
+test('a session that closes just after a reply leaves no line behind', async ($, on) => {
+  const store = engine(on)
+  on('turn.complete', () => ({ text: '' }))
+  await $.session.start(start)
+  expect(store.has('session:s-1')).toBe(true)
+  // The reply ends, the session says it is idle and closes, all before any of the check-ins has finished.
+  const last = [$.turn.complete({ reason: 'answer', answer: 'Done.' } as never), $.session.state({ status: 'idle' })]
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: 's-1', resume: { id: 's-1' } } as never)
+  await Promise.allSettled(last)
+  await tick()
+  await tick()
+  expect(linesIn(store, 'session:')).toEqual([])
+  // A save already on its way as it closes is waited for, then deleted.
+  await $.session.start(start)
+  expect(store.has('session:s-1')).toBe(true)
+})
+
+test('a check-in under way at /clear saves no line with the old id in it', async ($, on) => {
+  const store = engine(on)
+  const waits: (() => void)[] = []
+  let isSlow = false
+  on('env.get', async () => {
+    if (isSlow) {
+      isSlow = false
+      await new Promise<void>(resolve => waits.push(resolve))
+    }
+
+    return { value: undefined } as never
+  })
+  await $.session.start(start)
+  isSlow = true
+  const slow = $.session.state({ status: 'busy' })
+  await tick()
+  expect(waits.length).toBe(1)
+  ownId = 's-2'
+  await $.session.state({ status: 'idle' })
+  waits.forEach(go => go())
+  await slow
+  await tick()
+  for (const key of linesIn(store, 'session:')) {
+    expect(store.get(key)).toMatchObject({ id: key.slice('session:'.length) })
+  }
+  expect(linesIn(store, 'session:')).toEqual(['session:s-2'])
+})
+
+test('after /clear or a resume the session keeps a line, also under the same id', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.session.end({ reason: 'clear', sessionId: 's-1', resume: { id: 's-1' } } as never)
+  ownId = 's-2'
+  await tick()
+  expect(linesIn(store, 'session:')).toEqual(['session:s-2'])
+  await $.session.end({ reason: 'resume', sessionId: 's-2', resume: { id: 's-2' } } as never)
+  await tick()
+  expect(linesIn(store, 'session:')).toEqual(['session:s-2'])
 })
