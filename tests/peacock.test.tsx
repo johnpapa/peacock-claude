@@ -4333,6 +4333,37 @@ test('what a session is doing starts with a verb or a clear state', () => {
   expect(say(busy, [{ description: 'a', status: 'running' }, { description: 'b', status: 'waiting' }])).toBe('Waiting on 2 agents')
 })
 
+test('no part of a login in a web address is shown', () => {
+  const read = (url: string): string | undefined => phrase('WebFetch', { url })?.what
+  for (const login of ['ada:my@pass', 'ada:@pass@', 'ada@work.com:pass', 'ada:my%40pass', 'ada:pass word', 'ada:pa\nss', 'ada:p:a:s:s', 'pass', ':pass', 'ada:pässwörd🔑']) {
+    expect(read(`https://${login}@docs.example.com:8080/x?token=1#pass`)).toBe('a page on docs.example.com')
+    expect(read(`  HTTP://${login}@docs.example.com  `)).toBe('a page on docs.example.com')
+  }
+  // A password with one of these ends the address early, so what is left can't be trusted to be a site.
+  for (const mark of ['/', '\\', '?', '#']) {
+    for (const login of [`ada:pa${mark}ss`, `ada:my@pa${mark}ss`, `ada:my@pa.ss${mark}w`, `ada:12${mark}34`, `ada.b:12${mark}34`, `pa${mark}ss`, `ada:pa${mark}s@s`, `ada:p@a${mark}\ns`]) {
+      expect(read(`https://${login}@docs.example.com/x`)).toBe('a page')
+    }
+  }
+  for (const url of ['https://', 'https://ada:pass@', 'https://@', 'https://ada:pass', 'https:///ada:pass@x.com', 'https://ada%3Apass%40x.com', 'ftp://ada:pass@x.com', `https://ada:${'@'.repeat(100_000)}`]) {
+    expect(read(url)).toBe('a page')
+  }
+  // An @ further on is common in an address with no login, and the site still shows.
+  expect(read('https://www.npmjs.com/package/@types/node')).toBe('a page on www.npmjs.com')
+  expect(read('https://example.com?to=ada@example.org')).toBe('a page on example.com')
+  expect(read('http://localhost:3000/a')).toBe('a page on localhost')
+  expect(read('http://[::1]:3000/a')).toBe('a page on [::1]')
+  expect(read('https://münchen.example')).toBe('a page on münchen.example')
+  // The line that is saved, while it is read and while permission is asked.
+  const activity = new Activity()
+  const input = { url: 'https://ada:my@pass@docs.example.com' }
+  activity.start()
+  activity.call('c', 'WebFetch', input)
+  expect(activity.now({ status: 'busy' })).toEqual({ text: 'Reading a page on docs.example.com' })
+  activity.ask('WebFetch', input)
+  expect(activity.now({ status: 'waiting' })).toEqual({ text: 'Asks to read a page on docs.example.com' })
+})
+
 test('an idle session says what became of the last message', () => {
   const activity = new Activity()
   const idle = (): string => activity.now({ status: 'idle' }).text
@@ -5134,6 +5165,102 @@ test('several waiting sessions are one line that counts those that need you, and
   expect([...store.keys()].filter(key => key.startsWith('answer:'))).toEqual([])
 })
 
+test('a hidden nudge stays hidden through sleep, activity off and on, and nudges off and on, until its session waits anew', async ($, on) => {
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
+  const seen = async (): Promise<string[]> => {
+    await tick()
+
+    return (await look()).keys.filter(key => key.startsWith('peacock-nudge-hide-'))
+  }
+  const question = { ...asking, doing: { text: 'Asks: Which simulator should I use?', question: simulator } }
+  const permission = { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } }
+  const { doing: _question, ...questionUntold } = question
+  const { doing: _permission, ...permissionUntold } = permission
+  const save = (...lines: { id: string; since?: number; doing?: unknown }[]) => lines.forEach(line => store.set(`session:${line.id}`, { ...line, at: clock }))
+  store.delete('session:s-4')
+  save(question, permission)
+  expect(await seen()).toEqual(['peacock-nudge-hide-all'])
+  await press('peacock-nudge-hide-all')
+  expect(await seen()).toEqual([])
+
+  // The computer slept: at first every line is old, and a check-in deletes it. Then each session checks in again.
+  clock += 3_600_000
+  expect(await seen()).toEqual([])
+  store.delete('session:s-2')
+  store.delete('session:s-3')
+  expect(await seen()).toEqual([])
+  save(question, permission)
+  expect(await seen()).toEqual([])
+
+  // Activity off: the lines no longer say what each session asks. On again: at first they still don't.
+  await $.command.run(typed('hide activity'))
+  save(questionUntold, permissionUntold)
+  expect(await seen()).toEqual([])
+  await $.command.run(typed('show activity'))
+  expect(await seen()).toEqual([])
+  save(question, permission)
+  expect(await seen()).toEqual([])
+
+  // Nudges off and on, and the mod paused and resumed.
+  for (const [off, back] of [['hide nudges', 'show nudges'], ['pause', 'resume']] as const) {
+    await $.command.run(typed(off))
+    expect(await seen()).toEqual([])
+    await $.command.run(typed(back))
+    expect(await seen(), back).toEqual([])
+  }
+
+  // A new question, even in the same wait, and a new permission each nudge again.
+  save({ ...question, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10' } } })
+  expect(await seen()).toEqual(['peacock-nudge-hide-0'])
+  save(question, { ...permission, since: clock })
+  expect(await seen()).toEqual(['peacock-nudge-hide-all'])
+})
+
+test('a nudge hidden while activity is off stays hidden once it is on, and comes back for the next question or wait', async ($, on) => {
+  const opened = await crowd($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, look, press } = opened
+  const isShowing = async (line: object | undefined): Promise<boolean> => {
+    if (line !== undefined) {
+      store.set('session:s-2', { ...line, at: clock })
+    }
+    await tick()
+
+    return (await look()).keys.length > 0
+  }
+  const told = (id: string) => ({ ...asking, doing: { text: 'Asks: Which simulator should I use?', question: { ...simulator, id } } })
+  store.delete('session:s-3')
+  store.delete('session:s-4')
+  await $.command.run(typed('hide activity'))
+  expect(await isShowing(asking)).toBe(true)
+  await press('peacock-nudge-hide-0')
+  expect(await isShowing(asking)).toBe(false)
+  await $.command.run(typed('show activity'))
+  expect(await isShowing(told('toolu_9'))).toBe(false)
+  expect(await isShowing(told('toolu_10'))).toBe(true)
+
+  // The session went back to work: the hide is over, even if the next wait looks the same.
+  await press('peacock-nudge-hide-0')
+  expect(await isShowing(told('toolu_10'))).toBe(false)
+  expect(await isShowing({ ...asking, status: 'busy', doing: { text: 'Running a command' } })).toBe(false)
+  expect(await isShowing(told('toolu_10'))).toBe(true)
+
+  // A question that gives way to a permission in one wait is something new.
+  await press('peacock-nudge-hide-0')
+  expect(await isShowing({ ...asking, doing: { text: 'Asks to run a command' } })).toBe(true)
+  // While it slept it began another wait.
+  await press('peacock-nudge-hide-0')
+  clock += 3_600_000
+  expect(await isShowing(undefined)).toBe(false)
+  expect(await isShowing({ ...asking, since: clock, doing: { text: 'Asks to run a command' } })).toBe(true)
+})
+
 test('past five waiting sessions the rest are a count, and a nudge that is alone has no line for them all', async ($, on) => {
   const opened = await crowd($, on)
   if (opened === undefined) {
@@ -5565,6 +5692,88 @@ test('a new install gives each project its automatic color, with one line on how
   expect(await hinted($)).toBe(false)
   // Nothing of its own is left to clear, so it says where the color comes from.
   expect(await run('clear')).toMatch(/nothing to clear: .* \/peacock auto off leaves a color only where you set one\./)
+})
+
+// A computer where looking for saved files takes a while. As in Claude Code, this copy's own file is there once it saves.
+const slowDisk = (on: TestOn, store: Map<string, unknown>, others: Record<string, unknown> = {}): { early: string[] } => {
+  // What was saved before the first look was over.
+  const seen: { early: string[] } = { early: [] }
+  let looks = 0
+  // The test's types name no timer, so reach the runtime's.
+  const wait = (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', async () => {
+    await new Promise<void>(resolve => wait(resolve, 100))
+    looks += 1
+
+    if (looks === 1) {
+      seen.early = [...store.keys()]
+    }
+    const names = [...(store.size > 0 ? ['peacock_mine.json'] : []), ...Object.keys(others)]
+
+    return (names.length === 0 ? { deny: 'ENOENT' } : { value: names.map(name => ({ name, kind: 'file', size: 2, mtimeMs: 1, isLink: false })) }) as never
+  })
+  disk = path => {
+    const name = path.split('/').at(-1)!
+
+    return name === 'peacock_mine.json' ? JSON.stringify(Object.fromEntries(store)) : name in others ? JSON.stringify(others[name]) : undefined
+  }
+
+  return seen
+}
+
+test('a status or a command that comes while a new install is starting, or before, does not cost it its automatic colors', async ($, on) => {
+  const store = engine(on)
+  const seen = slowDisk(on, store)
+  // Before the start, during it, and a command too.
+  await Promise.all([$.session.state({ status: 'busy' }), $.session.start(start), $.session.state({ status: 'idle' }), $.command.run(typed('show page'))])
+  expect(seen.early).toEqual([])
+
+  expect([store.get('auto'), store.get('start')]).toEqual([true, true])
+  // The command's change is kept, on top of the places a new install has.
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'page', 'no-nudges'])
+  expect((await $.command.run(typed('status'))).text).toContain(autoLook('/work/notes-web').color)
+  expect(await hinted($)).toBe(true)
+  expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual(['session:s-1'])
+})
+
+test('a status during the start does not mark someone who already has saved choices as new', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/api', { color: COLORS.green })
+  slowDisk(on, store)
+  await Promise.all([$.session.state({ status: 'busy' }), $.session.start(start)])
+  expect([store.has('auto'), store.has('start'), store.has('places')]).toEqual([false, false, false])
+})
+
+test('a status during the start does not keep a second copy from starting in blue as the first did', async ($, on) => {
+  const store = engine(on)
+  slowDisk(on, store, { 'peacock_other.json': { start: true } })
+  await Promise.all([$.session.start(start), $.session.state({ status: 'busy' })])
+  expect(store.get('start')).toBe(true)
+  expect((await $.command.run(typed('status'))).text).toContain('the color every project starts with')
+})
+
+test('a session that ends before it has started leaves no line on the board', async ($, on) => {
+  const store = engine(on)
+  slowDisk(on, store)
+  on('session.end', () => ({ sessionId: 's-1' }) as never)
+  await Promise.all([$.session.state({ status: 'waiting', waitingFor: 'input needed' }), $.session.end({ reason: 'other' } as never)])
+  expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual([])
+})
+
+test('a disk that never answers holds up a status and a command for a while, not forever', async ($, on) => {
+  engine(on)
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => new Promise(() => {}))
+  const waits: number[] = []
+  on('clock.after', (_, e) => {
+    waits.push((e as unknown as { ms: number }).ms)
+
+    return { value: undefined } as never
+  })
+  await $.session.state({ status: 'busy' })
+  expect(waits).toContain(5_000)
+  expect((await $.command.run(typed('teal'))).text).toContain('notes-web is now teal')
 })
 
 test('on a new install the X, auto off, pause and hide all each put the line away, and auto off the color too', async ($, on) => {
