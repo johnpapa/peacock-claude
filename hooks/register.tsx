@@ -2492,13 +2492,13 @@ export const register: Register = on => {
   })
 
   on('classic.PostToolUse', (_$, e, next) => {
-    activity.done(e.tool_use_id, e.tool_name, e.tool_input, e.tool_response)
+    activity.done(e.tool_use_id, e.tool_name, e.tool_input, e.tool_response, e.agent_id)
 
     return next(e)
   })
 
   on('classic.PostToolUseFailure', (_$, e, next) => {
-    activity.done(e.tool_use_id, e.tool_name, e.tool_input, { success: false })
+    activity.done(e.tool_use_id, e.tool_name, e.tool_input, { success: false }, e.agent_id)
 
     return next(e)
   })

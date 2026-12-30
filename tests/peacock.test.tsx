@@ -4333,6 +4333,99 @@ test('the line counts the steps when Claude keeps a list, and never makes up a c
   expect(late.now(busy)?.text).toBe('Step 1 of 1: Planning')
 })
 
+test("an agent's own steps stay out of the session's count", () => {
+  const busy = { status: 'busy' }
+  const activity = new Activity()
+  const create = (id: string, subject: string, agent?: string) => activity.done(id, 'TaskCreate', { subject }, { task: { id } }, agent)
+  const set = (taskId: string, status: string, agent?: string, success = true) => activity.done('u', 'TaskUpdate', { taskId, status }, { success }, agent)
+  const say = () => activity.now(busy).text
+  activity.start()
+  create('1', 'Plan')
+  create('2', 'Build')
+  set('1', 'in_progress')
+  expect(say()).toBe('Step 1 of 2: Plan')
+
+  // An agent's list, of either kind, changes nothing.
+  activity.done('t', 'TodoWrite', { todos: [] }, { newTodos: [{ content: 'Dig', status: 'in_progress' }] }, 'a-1')
+  create('3', 'Dig', 'a-1')
+  create('4', 'Rest', 'a-1')
+  set('3', 'in_progress', 'a-1')
+  // Nor does one whose start this copy never saw.
+  set('9', 'in_progress', 'a-1')
+  activity.done('l', 'TaskList', {}, { tasks: [] }, 'a-1')
+  expect(say()).toBe('Step 1 of 2: Plan')
+
+  // Claude Code keeps every step in one list, so the session's own look at it has the agent's too.
+  const tasks = [{ id: '1', subject: 'Plan', status: 'in_progress' }, { id: '2', subject: 'Build', status: 'pending' }, { id: '3', subject: 'Dig', status: 'in_progress' }]
+  activity.done('l', 'TaskList', {}, { tasks })
+  expect(say()).toBe('Step 1 of 2: Plan')
+
+  // An agent sent to do one of the session's steps moves that step on. A call that failed doesn't.
+  set('1', 'completed', 'a-1', false)
+  expect(say()).toBe('Step 1 of 2: Plan')
+  set('1', 'completed', 'a-1')
+  set('2', 'in_progress', 'a-1')
+  expect(say()).toBe('Step 2 of 2: Build')
+
+  // Ticking off or removing what an agent left behind is not a step of the session. Starting it is.
+  set('3', 'completed')
+  expect(say()).toBe('Step 2 of 2: Build')
+  set('4', 'deleted')
+  expect(say()).toBe('Step 2 of 2: Build')
+  set('3', 'in_progress')
+  expect(say()).toBe('Step 2 of 3: Dig')
+})
+
+test("the session can carry out an agent's plan, with the whole plan counted", () => {
+  const activity = new Activity()
+  const create = (id: string, subject: string, agent?: string) => activity.done(id, 'TaskCreate', { subject }, { task: { id } }, agent)
+  const set = (taskId: string, status: string, agent?: string) => activity.done('u', 'TaskUpdate', { taskId, status }, { success: true }, agent)
+  const say = (status = 'busy') => activity.now({ status }).text
+  activity.start()
+  // A list the session finished earlier isn't counted with the plan.
+  create('1', 'Old')
+  set('1', 'completed')
+  for (const id of ['2', '3', '4', '5']) {
+    create(id, `Part ${id}`, 'planner')
+  }
+  create('6', 'Dig', 'other')
+  // What the planner did itself, or dropped, counts that way.
+  set('2', 'completed', 'planner')
+  set('5', 'deleted', 'planner')
+  set('3', 'in_progress')
+  expect(say()).toBe('Step 2 of 3: Part 3')
+  set('3', 'completed')
+  activity.end('answer')
+  expect(say('idle')).toBe('Stopped with 2 of 3 steps done')
+})
+
+test("an agent's steps don't replace the session's on the board, and its permission still clears", async ($, on) => {
+  const store = engine(on)
+  on('classic.PermissionRequest', () => ({}))
+  on('classic.PostToolUse', () => ({}))
+  on('classic.PostToolUseFailure', () => ({}))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const saved = () => (store.get('session:s-1') as { doing?: { text: string } }).doing?.text
+  const todos = (content: string) => ({ tool_name: 'TodoWrite', tool_input: { todos: [{ content, status: 'in_progress' }] }, tool_response: { newTodos: [{ content, status: 'in_progress' }] }, tool_use_id: `t-${content}` })
+  const input = { command: 'x', description: 'Build it' }
+
+  await $.turn.start({ text: 'go', turnId: 't-1' })
+  await $.classic.PostToolUse(todos('Mine') as never)
+  await $.classic.PostToolUse({ ...todos('Theirs'), agent_id: 'a-1' } as never)
+  await $.classic.PostToolUseFailure({ ...todos('Theirs'), agent_id: 'a-1', error: 'no' } as never)
+  await $.session.state({ status: 'busy' })
+  expect(saved()).toBe('Step 1 of 1: Mine')
+
+  // The person answers for an agent too, so its question shows until its call has run.
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: input, agent_id: 'a-1' } as never)
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  expect(saved()).toBe('Asks to run a command: build it')
+  await $.classic.PostToolUse({ tool_name: 'Bash', tool_input: input, tool_response: {}, tool_use_id: 'c-1', agent_id: 'a-1' } as never)
+  await tick()
+  expect(saved()).toBe('Waiting for your answer')
+})
+
 test('several permissions at once, and a question, show the one the person sees first', () => {
   const waiting = { status: 'waiting', waitingFor: 'permission prompt' }
   const activity = new Activity()
