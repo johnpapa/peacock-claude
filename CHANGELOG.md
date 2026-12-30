@@ -33,7 +33,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
-- **The board no longer shows a step from a job you left.** When you stop Claude partway through a list and ask something else, the session's row says what Claude does now. It used to keep the old step. ([#PR](https://github.com/johnpapa/peacock-claude/pull/PR))
+- **The board no longer shows a step from a job you left.** When you stop Claude partway through a list and ask something else, the session's row says what Claude does now. It used to keep the old step. ([#218](https://github.com/johnpapa/peacock-claude/pull/218))
 - **A new install always gets its automatic colors.** If the session's status changed while Peacock for Claude was still starting for the first time, the install could be taken for an old one, with no automatic colors, ever. This never showed in real first runs. ([#214](https://github.com/johnpapa/peacock-claude/pull/214))
 - **Turning on only `footer` keeps your app theme.** So does `border`, a pet or a backdrop on its own, or `backdrop` with none picked. Each used to replace your theme with default grays and blue. ([#209](https://github.com/johnpapa/peacock-claude/pull/209))
 - **`/peacock show` and `/peacock hide` work while Peacock for Claude is paused:** the change is saved and shows when you resume, and the reply says so. They used to answer that it is paused and forget what you asked for. ([#197](https://github.com/johnpapa/peacock-claude/pull/197))
