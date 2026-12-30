@@ -4515,6 +4515,139 @@ test('the line counts the steps when Claude keeps a list, and never makes up a c
   expect(late.now(busy)?.text).toBe('Step 1 of 1: Planning')
 })
 
+test('a step left from an earlier job is not what the session does now', () => {
+  const busy = { status: 'busy' }
+  const idle = { status: 'idle' }
+  const begin = () => {
+    const activity = new Activity()
+    const create = (id: string, subject: string) => activity.done(id, 'TaskCreate', { subject }, { task: { id } })
+    const set = (taskId: string, status: string) => activity.done('u', 'TaskUpdate', { taskId, status }, { success: true })
+    activity.start()
+    for (const id of ['1', '2', '3']) {
+      create(id, `Old ${id}`)
+    }
+    set('1', 'completed')
+    set('2', 'in_progress')
+
+    return { activity, create, set, says: (status = busy) => activity.now(status).text }
+  }
+  // Stopped or ended early, then something else: neither the old step nor the old count, now or once it is over.
+  for (const reason of ['aborted', 'answer', 'error', 'refusal']) {
+    const { activity, says } = begin()
+    activity.end(reason)
+    expect(says(idle)).toContain('1 of 3 steps done')
+    activity.start()
+    expect(says()).toBe('Thinking')
+    activity.call('c', 'Read', { file_path: 'a.ts' })
+    expect(says()).toBe('Reading a.ts')
+    activity.done('c', 'Read', { file_path: 'a.ts' })
+    // Reading the list doesn't take the old job up again.
+    activity.done('l', 'TaskList', {}, { tasks: [{ id: '1', subject: 'Old 1', status: 'completed' }, { id: '2', subject: 'Old 2', status: 'in_progress' }, { id: '3', subject: 'Old 3', status: 'pending' }] })
+    expect(says()).toBe('Thinking')
+    activity.end('answer')
+    expect(says(idle)).toBe('Finished, ready for your next message')
+    activity.start()
+    activity.end('aborted')
+    expect(says(idle)).toBe('You stopped it')
+  }
+  // "Go on": the count is still right once Claude takes the list up again.
+  const more = begin()
+  more.activity.end('aborted')
+  more.activity.start()
+  more.set('2', 'completed')
+  more.set('3', 'in_progress')
+  expect(more.says()).toBe('Step 3 of 3: Old 3')
+  // A new step beside an old one that was never finished: the new one is shown, and only once it has begun.
+  const other = begin()
+  other.activity.end('aborted')
+  other.activity.start()
+  other.create('4', 'New')
+  expect(other.says()).toBe('Thinking')
+  other.set('4', 'in_progress')
+  expect(other.says()).toBe('Step 2 of 4: New')
+  other.set('4', 'completed')
+  expect(other.says()).toBe('Thinking')
+  // The older list tool, which sends the whole list each time.
+  const whole = new Activity()
+  const write = (name: string) => whole.done('t', 'TodoWrite', {}, { newTodos: [{ content: name, status: 'in_progress' }] })
+  whole.start()
+  write('Old')
+  whole.end('aborted')
+  whole.start()
+  expect(whole.now(busy).text).toBe('Thinking')
+  write('New')
+  expect(whole.now(busy).text).toBe('Step 1 of 1: New')
+  // A turn that no message began goes on with the job, unless the person had stopped it.
+  for (const [reason, said] of [['answer', 'Step 2 of 3: Old 2'], ['error', 'Step 2 of 3: Old 2'], ['aborted', 'Thinking']] as const) {
+    const { activity, says } = begin()
+    activity.end(reason)
+    activity.start(true)
+    expect(says()).toBe(said)
+  }
+  // An agent of the stopped job can still be moving steps, its own or the session's, and that doesn't bring the job back.
+  for (const isPlan of [false, true]) {
+    const { activity, set, says } = begin()
+    const agent = (id: string, status: string) => activity.done('u', 'TaskUpdate', { taskId: id, status }, { success: true }, 'a-1')
+    activity.done('4', 'TaskCreate', { subject: 'Dig' }, { task: { id: '4' } }, 'a-1')
+    activity.done('5', 'TaskCreate', { subject: 'Rest' }, { task: { id: '5' } }, 'a-1')
+    if (isPlan) {
+      // The session was carrying out the agent's plan.
+      set('4', 'in_progress')
+    }
+    activity.end('aborted')
+    activity.start()
+    agent('5', 'in_progress')
+    agent('2', 'completed')
+    agent('3', 'in_progress')
+    expect(says()).toBe('Thinking')
+    activity.end('answer')
+    expect(says(idle)).toBe('Finished, ready for your next message')
+  }
+  // A copy that never saw the list, as after an update of the mod, can't tell whether a step on it is old.
+  const late = new Activity()
+  late.start()
+  late.done('l', 'TaskList', {}, { tasks: [{ id: '2', subject: 'Old 2', status: 'in_progress' }] })
+  expect(late.now(busy).text).toBe('Thinking')
+})
+
+test('the old step goes when the person asks something new, and stays when work in the background ends', async ($, on) => {
+  const store = engine(on)
+  on('classic.PostToolUse', () => ({}))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  store.set('details', true)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const saved = () => (store.get('session:s-1') as { doing?: { text: string } }).doing?.text
+  const used = (tool_name: string, tool_input: object, tool_response: object) => $.classic.PostToolUse({ tool_name, tool_input, tool_response, tool_use_id: 'c' } as never)
+  const send = (text: string, kind: string) => $.prompt.submit({ text, origin: { kind } } as never)
+  const turn = async (text: string) => {
+    await $.session.state({ status: 'idle' })
+    await $.turn.complete({ turnId: 't', reason: 'answer' } as never)
+    await $.turn.start({ text, turnId: 't' })
+    await $.session.state({ status: 'busy' })
+    await tick()
+
+    return saved()
+  }
+  await $.turn.start({ text: 'go', turnId: 't' })
+  await used('TaskCreate', { subject: 'Fix the login' }, { task: { id: '1' } })
+  await used('TaskUpdate', { taskId: '1', status: 'in_progress' }, { success: true })
+  await $.session.state({ status: 'busy' })
+  expect(saved()).toBe('Step 1 of 1: Fix the login')
+  // Two agents that end at once can say the same, and each has a turn of its own. Another mod can change what they say.
+  await send('<agent ended>', 'task-notification')
+  await send('<agent ended>', 'task-notification')
+  expect(await turn('<agent a ended>')).toBe('Step 1 of 1: Fix the login')
+  expect(await turn('<agent b ended>')).toBe('Step 1 of 1: Fix the login')
+  expect(await turn('')).toBe('Step 1 of 1: Fix the login')
+  await send('Go on', 'auto-continuation')
+  expect(await turn('Go on')).toBe('Step 1 of 1: Fix the login')
+  // A picture alone has no text. It is a new message all the same, also with a notice right behind it.
+  await send('', 'composer')
+  await send('<agent ended>', 'task-notification')
+  expect(await turn('')).toBe('Thinking')
+})
+
 test("an agent's own steps stay out of the session's count", () => {
   const busy = { status: 'busy' }
   const activity = new Activity()

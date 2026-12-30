@@ -111,6 +111,9 @@ export class Activity {
   private readonly plans = new Set<string>()
   // Whether a task was seen that this copy never saw made, as after an update of the mod. Then a count would be wrong.
   private isPartial = false
+  // The steps the session made or changed since the person's last message, by id. Any other is left from an earlier job, which the
+  // person may have stopped: Claude keeps it on its list, so it still counts, but it isn't what the session does now.
+  private readonly touched = new Set<string>()
   private isTurn = false
   // The files changed since the person's last message, by path, each with its name.
   private readonly edited = new Map<string, string>()
@@ -119,7 +122,11 @@ export class Activity {
   private isRefused = false
   private ended: string | undefined
 
-  start(): void {
+  /** A turn begins. `isSameJob` is for one that no message began, such as when work in the background ended. */
+  start(isSameJob = false): void {
+    if (!isSameJob || this.ended === 'aborted') {
+      this.touched.clear()
+    }
     this.running.clear()
     this.edited.clear()
     this.isRefused = false
@@ -215,6 +222,7 @@ export class Activity {
     if (agent === undefined && tool === 'TodoWrite' && Array.isArray(result.newTodos ?? input.todos)) {
       this.isPartial = false
       this.tasks = new Map(((result.newTodos ?? input.todos) as unknown[]).map(fields).filter(todo => isTaskStatus(todo.status)).map((todo, at) => [`todo ${at}`, { name: oneLine(todo.activeForm) || oneLine(todo.content), status: todo.status as string }]))
+      this.tasks.forEach((_task, id) => this.touched.add(id))
     }
     if (agent === undefined && tool === 'TaskList' && Array.isArray(result.tasks)) {
       const was = this.tasks
@@ -228,12 +236,14 @@ export class Activity {
         this.retire([...this.tasks].filter(([, task]) => task.agent === agent))
       }
       this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending', ...(agent === undefined ? {} : { agent }) })
+      this.touch(String(fields(result.task).id), agent)
     }
     if (tool === 'TaskUpdate' && typeof input.taskId === 'string' && result.success !== false) {
       const { taskId: id, status } = input
 
       if (status === 'deleted') {
         this.tasks.delete(id)
+        this.touched.delete(id)
 
         return
       }
@@ -259,14 +269,24 @@ export class Activity {
         this.tasks.delete(id)
       }
       this.tasks.set(id, next)
+      this.touch(id, agent)
     }
   }
 
-  private steps(): { done: number; of: number; name?: string } {
-    const all = this.own().map(([, task]) => task)
-    const current = all.filter(task => task.status === 'in_progress' && task.isAgents !== true).at(-1)
+  // Only the session's own calls count: an agent of a job the person stopped can still be moving its steps.
+  private touch(id: string, agent?: string): void {
+    if (agent === undefined) {
+      this.touched.add(id)
+    }
+  }
 
-    return { done: all.filter(task => task.status === 'completed').length, of: all.length, ...(current === undefined ? {} : { name: current.name }) }
+  private steps(): { done: number; of: number; isTouched: boolean; name?: string } {
+    const own = this.own()
+    const all = own.map(([, task]) => task)
+    const touched = own.filter(([id]) => this.touched.has(id)).map(([, task]) => task)
+    const current = touched.filter(task => task.status === 'in_progress' && task.isAgents !== true).at(-1)
+
+    return { done: all.filter(task => task.status === 'completed').length, of: all.length, isTouched: touched.length > 0, ...(current === undefined ? {} : { name: current.name }) }
   }
 
   // What became of the last message, for a session that is idle.
@@ -292,7 +312,7 @@ export class Activity {
 
       return first === undefined ? say('Waiting for your answer') : say(rest.length === 0 ? first.text : `${first.text}, and ${rest.length} more`)
     }
-    const { done, of, name } = this.steps()
+    const { done, of, isTouched, name } = this.steps()
 
     if (status.status === 'busy') {
       if (name !== undefined && this.isTurn) {
@@ -313,7 +333,7 @@ export class Activity {
       return this.isTurn && this.running.size === 0 ? say('Thinking') : say('Working on your last message')
     }
     // One that stopped early says so, before anything it did.
-    const left = !this.isPartial && done < of ? `${done} of ${of} steps done` : ''
+    const left = !this.isPartial && isTouched && done < of ? `${done} of ${of} steps done` : ''
     const why = this.ended === 'aborted' ? 'You stopped it' : this.ended === 'error' ? 'Stopped by an error' : this.ended === 'refusal' ? 'Claude declined to go on' : ''
 
     return why === '' && left === '' ? say(this.outcome()) : say(why === '' ? `Stopped with ${left}` : left === '' ? why : `${why}, with ${left}`)
