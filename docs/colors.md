@@ -52,16 +52,15 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | `band` | The row above the message box: icon, project, status, time, and the color's hex value. A narrow window drops the hex value first |
 | `icon` | The project's icon, everywhere. Off, the project's name takes the color |
 | `nudges` | No color: a line above the message box [when another session needs you](nudges.md) |
-| `outline` | A border around the band. Needs `band` on |
 | `messages` | Your message bubbles. In the terminal, a bar beside them |
-| `border` | A border around your message bubbles |
+| `border` | A line around the band and around your message bubbles |
 | `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop |
 | `headings` | Headings in Claude's replies, and the title of each `/peacock` status |
 | `tools` | The rows for tool calls, such as reading a file |
-| `beside` | The icon and project name beside the message box |
+| `footer` | The icon and project name at the bottom right, next to the message box |
 | `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) |
 
-The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `outline`, `messages`, and `beside`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `outline`.
+The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `messages`, `border` around the band only, and `footer`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `border` around the band only.
 
 To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
 
@@ -69,7 +68,7 @@ Here is a session with every place on except `page`, with a [nudge](nudges.md) f
 
 | Dark | Light |
 | --- | --- |
-| ![A Claude session in dark mode in purple: the message, the Read row, the Plan heading, the outlined band, and the name beside the message box. Fireflies drift at the sides, a red panda sleeps beside the message box, and a nudge above the band says psst!](screenshots/dark-node-hello.png) | ![The same session in light mode, with the nudge after its psst! is gone](screenshots/light-node-hello.png) |
+| ![A Claude session in dark mode in purple: the message, the Read row, the Plan heading, the line around the band, and the name in the footer. Fireflies drift at the sides, a red panda sleeps beside the message box, and a nudge above the band says psst!](screenshots/dark-node-hello.png) | ![The same session in light mode, with the nudge after its psst! is gone](screenshots/light-node-hello.png) |
 
 ## Why a word can look different from your color
 

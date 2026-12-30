@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, modelName, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -834,7 +834,7 @@ const NO_NUDGES = 'no-nudges'
 
 function placesIn(saved: unknown, isNudging: boolean): Place[] {
   const isOn = (place: Place): boolean =>
-    place === 'nudges' ? isNudging : !Array.isArray(saved) ? DEFAULT_PLACES.includes(place) : place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place)
+    place === 'nudges' ? isNudging : !Array.isArray(saved) ? DEFAULT_PLACES.includes(place) : place === 'icon' ? !saved.includes(NO_ICON) : saved.includes(place) || Object.entries(FORMER).some(([was, now]) => now === place && saved.includes(was))
 
   return (Object.keys(PLACES) as Place[]).filter(isOn)
 }
@@ -1928,6 +1928,12 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'show' || verb === 'hide') {
+    // The place a word names today, for a place that is gone too.
+    const currentPlace = (word: string): Place | undefined => {
+      const former = formerOf(word)
+
+      return former === undefined ? placeOf(word) : FORMER[former]
+    }
     // A change made while paused is saved like any other, and draws nothing until the person resumes. The reply says so.
     const paused = await isOff($)
     const places = await savedPlaces($)
@@ -1940,8 +1946,15 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
+    if (unknown.length > 0 && unknown.every(word => formerOf(word) !== undefined)) {
+      const gone = [...new Set(unknown.map(formerOf))]
+      const why = [...(gone.includes('outline') ? ['The line around the band is part of border now, with the one around your messages.'] : []), ...(gone.includes('beside') ? ['The icon and name next to the message box are called footer now.'] : [])]
+
+      return { text: `${why.join(' ')} Type /peacock ${verb} ${[...new Set(rest.map(currentPlace))].join(' ')}.` }
+    }
+
     if (unknown.length > 0) {
-      const meant = unknown.map(word => nearest(word, [...Object.keys(PLACES), 'activity', 'details'])).filter(word => word !== undefined).map(word => (word === 'details' ? 'activity' : word))
+      const meant = unknown.map(word => currentPlace(word) ?? nearest(word, [...Object.keys(PLACES), 'activity', 'details'])).filter(word => word !== undefined).map(word => (word === 'details' ? 'activity' : word))
 
       return { text: `Peacock can't color "${unknown.join(', ')}".${meant.length === 0 ? '' : ` Did you mean /peacock ${verb} ${meant.join(' ')}?`} The places are: ${Object.keys(PLACES).join(', ')}. Or /peacock ${verb} all for every place.` }
     }
@@ -2613,12 +2626,12 @@ export const register: Register = on => {
     const lasted = elapsedText(now.since, await read($, checkedAt))
     // The message box itself keeps the app's look, so the border goes on the row that sits on it.
     // The row asks for no fill of its own: the app otherwise fills a bordered row.
-    const outline = places.includes('outline') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
+    const border = places.includes('border') ? ({ borderStyle: 'round', borderColor: current.color } as const) : {}
 
     // One line that never crosses its border. What doesn't fit wraps to a line below, which is out of sight: the color's
     // value first, then the time. After that the name is cut, and what the session needs only once the name is short.
     return (
-      <Box gap="sm" alignItems="center" backgroundColor="transparent" {...outline}>
+      <Box gap="sm" alignItems="center" backgroundColor="transparent" {...border}>
         <Box flexGrow={1} flexShrink={1} minWidth={0} height={1} overflow="hidden" flexWrap="wrap" alignItems="center" columnGap="sm" rowGap={1}>
           <Box flexShrink={1} minWidth={0} alignItems="center" gap="sm">
             {icons && color !== undefined && !takesColor(current.glyph) && (
@@ -2664,7 +2677,7 @@ export const register: Register = on => {
     )
   })
 
-  // A quiet marker beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
+  // The footer, beside the prompt: the icon in the color, and the project's name where it fits. It stays in view with the band off.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     // This spot is told how wide the chat is, which the backdrop isn't. When that changes, the backdrop draws again.
     if (e.surface === 'desktop' && e.props.floatColumns > 0 && (e.props.floatColumns !== chat.now || e.props.maxColumns !== chat.room)) {
@@ -2681,7 +2694,7 @@ export const register: Register = on => {
     const current = await read($, look)
     const icons = await isIcons($)
 
-    if (current === null || (current.isPlain && !(current.hasIcon && icons)) || !(await readPlaces($)).includes('beside')) {
+    if (current === null || (current.isPlain && !(current.hasIcon && icons)) || !(await readPlaces($)).includes('footer')) {
       return next(e)
     }
     const color = current.isPlain ? undefined : current.color

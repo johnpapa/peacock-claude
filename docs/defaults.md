@@ -34,13 +34,12 @@ It turns off [nudges](nudges.md) and every other place that starts off, in every
 | **[Estimated cost](board.md#show-what-each-session-costs):** what each session has cost so far, on the board | Check **Show estimated cost** at the bottom of the board |
 | **[Pet](backdrops-and-pets.md#pets):** an animal beside the message box. Starts at bold | `/peacock pet cat` |
 | **[Backdrop](backdrops-and-pets.md#backdrops):** a scene behind the chat. Starts at soft | `/peacock backdrop bubbles` |
-| **`outline`:** a border around the band | `/peacock show outline` |
 | **`messages`:** your color on your messages | `/peacock show messages` |
-| **`border`:** a border around your messages | `/peacock show border` |
+| **`border`:** a line around the band and your messages | `/peacock show border` |
 | **`page`:** a light tint behind the conversation | `/peacock show page` |
 | **`headings`:** your color on headings in Claude's replies | `/peacock show headings` |
 | **`tools`:** your color on the rows for tool calls | `/peacock show tools` |
-| **`beside`:** the icon and project name beside the message box | `/peacock show beside` |
+| **`footer`:** the icon and project name at the bottom right, next to the message box | `/peacock show footer` |
 | **Automatic colors:** a different color for each project, chosen for you | `/peacock auto on` |
 
 A color, a pet, or a backdrop you pick is for one project. Everything else here covers every project.
