@@ -4902,6 +4902,47 @@ test('while the app waits on one session, a second press on it does nothing and 
   await board.unmount()
 })
 
+test('a row whose press was cut short by a reload of the mod goes back to normal and opens again', async ($, on) => {
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { app } = opened
+  // A reload runs the start of the session again and keeps what the row said. Whoever waited for the app's answer is gone.
+  const reload = async () => {
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  }
+  // The board stays open all along, so each change has to draw it again.
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = async () => (await board.findAll({ type: 'Text' })).map(node => node.text)
+  const press = () => board.press({ key: 'open-s-2' })
+  const before = await texts()
+  let answerLate: (answer: unknown) => void = () => undefined
+  app.answer = () => new Promise(resolve => { answerLate = resolve })
+  const cut = press()
+  await tick()
+  expect(await texts()).toContain('Opening. The app may ask first.')
+  await reload()
+  expect(await texts()).toEqual(before)
+  app.answer = () => said('Opened session local_s-2 in a split pane.')
+  await press()
+  expect(app.calls).toHaveLength(2)
+  expect(await texts()).toContain('Opened on the right.')
+  // An answer to the first press that still comes changes nothing.
+  answerLate({ deny: 'too late' })
+  await cut
+  expect(await texts()).toContain('Opened on the right.')
+  // "Opened" lost what would have ended it too.
+  await reload()
+  expect(await texts()).toEqual(before)
+  // Why it didn't open is still worth reading.
+  app.answer = () => ({ deny: 'No.' })
+  await press()
+  await reload()
+  expect(await texts()).toContain("It didn't open. No.")
+  await board.unmount()
+})
+
 // Three sessions wait: one for permission, one with a question, one finished. Returns how to look and press, or undefined where
 // a line can't be drawn as a button.
 const crowd = async ($: Parameters<typeof openable>[0], on: Parameters<typeof openable>[1]) => {

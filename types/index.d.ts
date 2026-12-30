@@ -91,7 +91,7 @@ export type Opened = {
   /** Counts the presses, so a slow answer can't replace a later one's. */
   press: number
   at: number
-  /** `done` is an `opened` whose words have had their time. */
+  /** `done` has nothing more to show: an `opened` whose words have had their time, or one a reload of the mod cut short. */
   state: 'opening' | 'opened' | 'failed' | 'done'
   text: string
 }
