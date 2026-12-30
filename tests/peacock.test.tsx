@@ -3680,15 +3680,43 @@ test('an emoji made of several joined ones is one icon', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
 
-  for (const icon of ['👩‍💻', '👨‍👩‍👧', '🏴‍☠️', '1️⃣', '🧑🏽‍🚀', '❤️', '🇺🇸', '🚀', '★']) {
+  for (const icon of ['👩‍💻', '👨‍👩‍👧', '🏴‍☠️', '1️⃣', '🧑🏽‍🚀', '❤️', '🇺🇸', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', '👍🏽', 'é', 'e\u0301', '한', 'A', '7', '\uf8ff', '🚀', '★']) {
     expect((await $.command.run(typed(`icon ${icon}`))).text, icon).toContain(`now shows ${icon}.`)
     // It is read back from what was saved.
     expect((await $.command.run(typed('status'))).text).toContain(`Icon: ${icon}`)
   }
-  for (const many of ['abc', '🚀🚀🚀', '👩‍💻👩‍💻', `e${'\u0301'.repeat(40)}`]) {
+  for (const many of ['ab', 'abc', '★★', '🚀🚀', '🚀🚀🚀', '🚀 🚀', '🇺🇸🇬🇧', '★\u200b', '👩‍💻👩‍💻', `e${'\u0301'.repeat(40)}`]) {
     expect((await $.command.run(typed(`icon ${many}`))).text, many).toMatch(/Give one character/)
   }
   expect(store.get('look:/work/notes-web')).toEqual({ glyph: '★' })
+})
+
+test('an invisible character is no icon, typed or saved', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('icon ★'))
+
+  for (const blank of ['\u200b', '\u200d', '\ufe0f', '\u00ad', '\u2060', '\u202e', '\u2800', '\u3164', '\u115f', '\u0301', '\u0007', '\ud800', '\u200b\u200b']) {
+    const code = JSON.stringify(blank)
+    expect((await $.command.run(typed(`icon ${blank}`))).text, code).toMatch(/Give one character/)
+    expect(store.get('look:/work/notes-web'), code).toEqual({ glyph: '★' })
+  }
+  // One saved by an older version is passed over.
+  store.set('look:/work/notes-web', { glyph: '\u200b' })
+  expect((await $.command.run(typed('status'))).text).toMatch(/Icon: none set/)
+})
+
+test('an icon of two characters saved by an older version still shows', async ($, on) => {
+  const store = engine(on)
+
+  for (const glyph of ['ab', '🚀🚀']) {
+    store.set('look:/work/notes-web', { glyph })
+    await $.session.start(start)
+    expect((await $.command.run(typed('status'))).text).toContain(`Icon: ${glyph}`)
+    // Another change keeps it.
+    await $.command.run(typed('green'))
+    expect(store.get('look:/work/notes-web')).toMatchObject({ glyph })
+  }
 })
 
 test('while a project has no color, each reply about what shows opens with a line that says so', async ($, on) => {
@@ -5168,6 +5196,47 @@ test('while the app waits on one session, a second press on it does nothing and 
   await first
   expect(await texts()).toContain('Opened on the right.')
   expect((await texts()).join()).not.toContain('too late')
+  await board.unmount()
+})
+
+test('a row whose press was cut short by a reload of the mod goes back to normal and opens again', async ($, on) => {
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { app } = opened
+  // A reload runs the start of the session again and keeps what the row said. Whoever waited for the app's answer is gone.
+  const reload = async () => {
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  }
+  // The board stays open all along, so each change has to draw it again.
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const texts = async () => (await board.findAll({ type: 'Text' })).map(node => node.text)
+  const press = () => board.press({ key: 'open-s-2' })
+  const before = await texts()
+  let answerLate: (answer: unknown) => void = () => undefined
+  app.answer = () => new Promise(resolve => { answerLate = resolve })
+  const cut = press()
+  await tick()
+  expect(await texts()).toContain('Opening. The app may ask first.')
+  await reload()
+  expect(await texts()).toEqual(before)
+  app.answer = () => said('Opened session local_s-2 in a split pane.')
+  await press()
+  expect(app.calls).toHaveLength(2)
+  expect(await texts()).toContain('Opened on the right.')
+  // An answer to the first press that still comes changes nothing.
+  answerLate({ deny: 'too late' })
+  await cut
+  expect(await texts()).toContain('Opened on the right.')
+  // "Opened" lost what would have ended it too.
+  await reload()
+  expect(await texts()).toEqual(before)
+  // Why it didn't open is still worth reading.
+  app.answer = () => ({ deny: 'No.' })
+  await press()
+  await reload()
+  expect(await texts()).toContain("It didn't open. No.")
   await board.unmount()
 })
 
