@@ -679,6 +679,13 @@ const isWholeRow = (row: Row): boolean => typeof row.name === 'string' && typeof
 const rank = (row: Pick<Row, 'status'>): number => (row.status === 'waiting' ? 0 : row.status === 'busy' ? 1 : 2)
 
 let sessionId = ''
+// Set once this session has closed, so that a check-in still on its way doesn't save its line again.
+let isEnded = false
+// This session's last save of its own line, which closing waits for before it deletes the line.
+let lineSave: Promise<unknown> = Promise.resolve()
+// Whether anything has drawn this session yet, and whether its last check-in was a script's.
+let wasDrawn = false
+let wasScript = false
 // What this session is doing, from its own events.
 let activity = new Activity()
 
@@ -1102,7 +1109,8 @@ async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
     return found
   }
   const newest = new Map<string, number>()
-  const today = new Date(await $.clock.now()).toDateString()
+  const now = await $.clock.now()
+  const today = new Date(now).toDateString()
 
   for (const file of await $.fs.list(`${config}/sessions`).catch(() => [])) {
     if (!/^\d+\.json$/.test(file.name)) {
@@ -1119,8 +1127,9 @@ async function readListed($: EngineInterface): Promise<Map<string, Listed>> {
       const title = typeof name === 'string' && nameSource !== 'derived' ? [...name.replace(/[\s\p{C}]+/gu, ' ').trim()].slice(0, TITLE_MAX).join('') : ''
       const start = new Date(startedAt)
       const started = start.toDateString() === today ? start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : start.toLocaleDateString([], { month: 'short', day: 'numeric' })
-      // A script's session (`claude -p`, the SDK) isn't one the person can go to.
-      const isScript = typeof entrypoint === 'string' && entrypoint.startsWith('sdk')
+      // A script's session (`claude -p`, the SDK) isn't one the person can go to. One that Claude started can go by an app's
+      // name here, and says itself that it is a script's.
+      const isScript = (typeof entrypoint === 'string' && entrypoint.startsWith('sdk')) || isFresh(await $.store.get(`${SCRIPT}${id}`), now)
       const isKnown = typeof cwd === 'string' && cwd !== '' && STATUSES.includes(state) && !isScript
       newest.set(id, startedAt)
       found.set(id, {
@@ -1697,6 +1706,30 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
   }
 }
 
+// What a script's run saves instead of a line, by its id: when it last checked in.
+const SCRIPT = 'script:'
+
+/** Whether a script's run checked in lately. One that crashed doesn't, and its session can be opened again by a person. */
+const isFresh = (at: unknown, now: number): boolean => typeof at === 'number' && Math.abs(now - at) <= STALE_MS
+
+/**
+ * Whether a script runs this session (`claude -p`, the SDK), so nobody can go to it. Nothing draws one. That alone says
+ * little: an app draws its session only a little after it starts. A run that Claude starts in the desktop app goes by the
+ * app's name too, and is told by CLAUDECODE, which Claude Code sets for the commands it runs.
+ */
+async function isScripted($: EngineInterface): Promise<boolean> {
+  try {
+    const isStarted = (await $.env.get('CLAUDE_CODE_ENTRYPOINT'))?.startsWith('sdk') === true || (await $.env.get('CLAUDECODE')) === '1'
+
+    // Once drawn it is a person's, also while its window is closed.
+    wasDrawn ||= isStarted && (await $.session.surfaces()).length > 0
+
+    return isStarted && !wasDrawn
+  } catch {
+    return false
+  }
+}
+
 // Write this session's line to the shared store and read everyone else's.
 async function beat($: EngineInterface): Promise<void> {
   const current = await read($, look)
@@ -1712,13 +1745,30 @@ async function beat($: EngineInterface): Promise<void> {
   // The agents matter only once Claude's own turn is over and the session is still busy.
   const told = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
   const doing = told
+  const isScript = await isScripted($)
+  // Nothing is waited for from its id on: /clear can give the session another one.
   const mine: Row = { ...current, ...state, canTell: true, canPrice: true, ...(doing === undefined ? {} : { doing }), ...(await figuresNow($)), id: sessionId, at: now }
-  await $.store.set(`session:${sessionId}`, mine)
+
+  if (isEnded) {
+    return
+  }
+  // The board leaves a script's run out. Claude Code's own list can call it an app's session, so it says here that it isn't.
+  lineSave = isScript ? $.store.set(`${SCRIPT}${sessionId}`, now) : $.store.set(`session:${sessionId}`, mine)
+  await lineSave
+
+  if (wasScript && !isScript) {
+    await $.store.delete(`${SCRIPT}${sessionId}`)
+  }
+  wasScript = isScript
 
   const isCost = await hasCost($)
   const seen: Row[] = []
 
   for (const key of await $.store.keys()) {
+    if (key.startsWith(SCRIPT) && !isFresh(await $.store.get(key), now)) {
+      await $.store.delete(key)
+    }
+
     if (!key.startsWith('session:')) {
       continue
     }
@@ -1819,6 +1869,7 @@ async function sync($: EngineInterface): Promise<void> {
       sessionId = id
       activity = new Activity()
       await $.store.delete(`session:${left}`)
+      await $.store.delete(`${SCRIPT}${left}`)
     }
     await apply($)
     await $.ui.invalidate('ui.render')
@@ -2012,7 +2063,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     }
     for (const one of await $.store.keys()) {
       // Whether Claude may run commands stays as the person set it.
-      if (!one.startsWith('session:') && one !== 'ask') {
+      if (!one.startsWith('session:') && !one.startsWith(SCRIPT) && one !== 'ask') {
         await $.store.delete(one)
       }
     }
@@ -2457,6 +2508,9 @@ export const register: Register = on => {
     delete dock.columns
     hidden.clear()
     sessionId = await $.session.id()
+    isEnded = false
+    wasDrawn = false
+    wasScript = false
     activity = new Activity()
     wasChosen = undefined
     resetAway()
@@ -2576,10 +2630,14 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
+    // After /clear or a resume the session goes on, and its next check-in takes up the new id.
+    isEnded = e.reason !== 'clear' && e.reason !== 'resume'
     ends += 1
 
     if (sessionId !== '') {
+      await lineSave.catch(() => undefined)
       await $.store.delete(`session:${sessionId}`).catch(() => undefined)
+      await $.store.delete(`${SCRIPT}${sessionId}`).catch(() => undefined)
     }
 
     return next(e)

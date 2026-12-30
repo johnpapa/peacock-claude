@@ -34,6 +34,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Fixed
 
 - **The board no longer shows a step from a job you left.** When you stop Claude partway through a list and ask something else, the session's row says what Claude does now. It used to keep the old step. ([#218](https://github.com/johnpapa/peacock-claude/pull/218))
+- **Runs from a script stay off the board.** `claude -p` and the Agent SDK each showed up as a session, for up to a minute after they ended too. The same goes for a run that Claude starts from the desktop app. A session you close right after a reply no longer stays on the board either. ([#219](https://github.com/johnpapa/peacock-claude/pull/219))
 - **Headings and tool rows keep your project's color in light mode with `page` on.** Blue headings turned black there, because the color was too faint on the tint. Blue, brown and purple now take a darker shade there. ([#217](https://github.com/johnpapa/peacock-claude/pull/217))
 - A row on the board no longer gets stuck on "Opening" when Peacock for Claude reloads, as after an update, while the app is still answering. ([#216](https://github.com/johnpapa/peacock-claude/pull/216))
 - **A new install always gets its automatic colors.** If the session's status changed while Peacock for Claude was still starting for the first time, the install could be taken for an old one, with no automatic colors, ever. This never showed in real first runs. ([#214](https://github.com/johnpapa/peacock-claude/pull/214))

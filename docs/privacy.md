@@ -14,6 +14,7 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
   - Whether the board shows activity and costs, whether nudges are on, whether Peacock for Claude is paused, and whether Claude can run it
   - A list of choices already copied from another copy's file, only while that file can't be read. It can include the folder path of a project you cleared
 - **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show details and costs. It names the session's model.
+- **Runs from a script,** such as `claude -p`: only the run's id and when it last checked in, so the board can leave it out. Removed when the run ends.
 - **What each session is doing:** unless you turn it off with `/peacock hide activity`. The same line also holds one of these:
   - Claude's question and its possible answers
   - The name of the step, file, or tool in use, or the site being read
