@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -80,7 +80,7 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
-    ['/peacock auto on', 'give every project a color and icon without asking, worked out from its folder. On to begin with on a new install'],
+    ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left. On to begin with on a new install'],
     ['/peacock auto off', 'only the projects you set have a color'],
   ]],
   ['Icon', [
@@ -719,6 +719,8 @@ async function editLook($: EngineInterface, key: string, change: Saved): Promise
 
   // They know how to pick a color now, whichever way they did.
   if (change.color !== undefined) {
+    // The automatic color it had is free for another project.
+    await edit($, `${GIVEN}${key.slice('look:'.length)}`, () => undefined)
     await endHint($)
   }
 }
@@ -742,19 +744,105 @@ async function editPlaces($: EngineInterface, change: (places: Place[]) => Place
 
 // The choices that cover every project, next to each project's own under look:<folder>.
 const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details', 'nudges', 'cost', 'start']
-const isChoice = (key: string): boolean => key.startsWith('look:') || SHARED.includes(key)
+// The automatic color each project got, under given:<folder>, so that it keeps it whatever other projects get later.
+const GIVEN = 'given:'
+const isChoice = (key: string): boolean => key.startsWith('look:') || key.startsWith(GIVEN) || SHARED.includes(key)
 // Whether a choice from another copy's file has the shape it should: one that doesn't must not take a healthy one's place.
 const isSound = (key: string, value: unknown): boolean =>
-  key === 'places' ? Array.isArray(value) : key.startsWith('look:') || key === 'favorites' ? typeof value === 'object' && value !== null && !Array.isArray(value) : typeof value === 'boolean'
+  key === 'places' ? Array.isArray(value) : key.startsWith('look:') || key.startsWith(GIVEN) || key === 'favorites' ? typeof value === 'object' && value !== null && !Array.isArray(value) : typeof value === 'boolean'
 
 async function resolveLook($: EngineInterface): Promise<Look> {
   const repo = await $.session.repo().catch(() => null)
 
-  return lookAt($, repo?.root ?? (await $.session.cwd()))
+  return lookAt($, repo?.root ?? (await $.session.cwd()), root => giveColor($, root))
 }
 
-/** The look of the project in a folder, whichever session asks. */
-async function lookAt($: EngineInterface, root: string): Promise<Look> {
+// A project's color as others must see it. `at` is when it got an automatic one, and missing for any other color.
+type Taken = { color: string; at?: number }
+
+const readGiven = (value: unknown): Taken | undefined => {
+  const { color, at } = (value ?? {}) as { color?: unknown; at?: unknown }
+  const known = typeof color === 'string' ? parseColor(color) : undefined
+
+  return known === undefined ? undefined : { color: known, at: typeof at === 'number' ? at : 0 }
+}
+
+// The empty folder the desktop app starts a session in before it moves it to the project. It is no project.
+const isSpare = (root: string): boolean => /[\\/]spares[\\/]spare-[^\\/]+$/.test(root)
+
+/** The color of every project known here, by folder: the one the person set, or else the automatic one. */
+async function readTaken($: EngineInterface): Promise<Map<string, Taken>> {
+  const [set, given, guessed] = [new Map<string, Taken>(), new Map<string, Taken>(), new Map<string, Taken>()]
+
+  for (const key of await $.store.keys()) {
+    const value = key.startsWith('look:') || key.startsWith(GIVEN) || key.startsWith('session:') ? await $.store.get(key) : undefined
+
+    if (key.startsWith('look:')) {
+      const root = key.slice('look:'.length)
+      const { color } = (value ?? {}) as Saved
+      const known = typeof color === 'string' ? parseColor(color) : undefined
+
+      if (known !== undefined) {
+        set.set(root, { color: known })
+      } else if (!guessed.has(root)) {
+        // It has a pet or an icon of its own, and no automatic color saved yet: it had the one its folder gives.
+        guessed.set(root, { color: autoLook(root).color })
+      }
+    } else if (key.startsWith(GIVEN)) {
+      const known = readGiven(value)
+
+      if (known !== undefined) {
+        given.set(key.slice(GIVEN.length), known)
+      }
+    } else if (isRow(value) && isWholeRow(value) && typeof value.root === 'string' && value.isPlain !== true && value.isStart !== true) {
+      // An open session shows this color, also when an older version runs there, which saves none.
+      guessed.set(value.root, { color: parseColor(value.color)! })
+    }
+  }
+
+  return new Map([...guessed, ...given, ...set].filter(([root]) => !isSpare(root)))
+}
+
+const freeFor = (root: string, taken: Map<string, Taken>): string => freeColor(root, [...taken].filter(([other]) => other !== root).map(([, { color }]) => color))
+
+/** The automatic color of this session's project. The first time, it takes one no other project has and saves it. */
+async function giveColor($: EngineInterface, root: string): Promise<string> {
+  const key = `${GIVEN}${root}`
+  const given = readGiven(await $.store.get(key))
+
+  if (given !== undefined) {
+    return given.color
+  }
+  let color = freeFor(root, await readTaken($))
+
+  if (isSpare(root)) {
+    return color
+  }
+  // Two projects opened at the same moment can both find a color free. Each looks again once its own is saved, and the
+  // later one takes another. A few tries are plenty. One that can't be saved, as while another session holds the file, is
+  // still drawn, and the next check-in saves it. So nothing is said in the chat.
+  try {
+    for (let tries = 0; tries < 4; tries += 1) {
+      const at = await $.clock.now()
+      await $.store.set(key, { color, at })
+      const taken = await readTaken($)
+      const isTaken = [...taken].some(([other, one]) => other !== root && one.color === color && (one.at === undefined || one.at < at || (one.at === at && other < root)))
+      const next = isTaken ? freeFor(root, taken) : color
+
+      if (next === color) {
+        break
+      }
+      color = next
+    }
+  } catch {
+    // Tried again at the next check-in.
+  }
+
+  return color
+}
+
+/** The look of the project in a folder, whichever session asks. `autoColor` gives its automatic color, where it needs one. */
+async function lookAt($: EngineInterface, root: string, autoColor: (root: string) => Promise<string>): Promise<Look> {
   const saved = ((await $.store.get(`look:${root}`)) ?? {}) as Saved
   const auto = autoLook(root)
 
@@ -768,8 +856,9 @@ async function lookAt($: EngineInterface, root: string): Promise<Look> {
   const isBare = color === undefined && !(await isAuto($))
   const isStart = isBare && saved.isCleared !== true && (await hasStart($))
   const isPlain = isBare && !isStart
+  const fallback = isStart ? START_COLOR : isPlain ? auto.color : undefined
 
-  return { name: nameOf(root), root, color: color ?? (isStart ? START_COLOR : auto.color), ...(isStart ? { isStart: true as const } : {}), glyph: glyph ?? auto.glyph, ...(isPlain ? { isPlain: true as const, ...(glyph === undefined ? {} : { hasIcon: true as const }) } : {}) }
+  return { name: nameOf(root), root, color: color ?? fallback ?? (await autoColor(root)), ...(isStart ? { isStart: true as const } : {}), glyph: glyph ?? auto.glyph, ...(isPlain ? { isPlain: true as const, ...(glyph === undefined ? {} : { hasIcon: true as const }) } : {}) }
 }
 
 const levelOf = (saved: unknown): Strength => (typeof saved === 'string' && isStrength(saved) ? saved : DEFAULT_STRENGTH)
@@ -1029,11 +1118,20 @@ async function rootOf($: EngineInterface, cwd: string): Promise<string> {
 /** The open sessions that don't check in, because they don't run Peacock for Claude or run it from another copy. */
 async function readOthers($: EngineInterface, all: Map<string, Listed>, seen: Row[]): Promise<Row[]> {
   const others: Row[] = []
+  // Nothing is saved for a project that is only listed: it shows the color it would get. Read once, and only if needed.
+  let taken: Map<string, Taken> | undefined
+  const autoColor = async (root: string): Promise<string> => {
+    taken ??= await readTaken($)
+    const color = readGiven(await $.store.get(`${GIVEN}${root}`))?.color ?? freeFor(root, taken)
+    taken.set(root, { color })
+
+    return color
+  }
 
   for (const [id, { open }] of all) {
     if (open !== undefined && id !== sessionId && !seen.some(row => row.id === id)) {
       const { cwd, ...state } = open
-      others.push({ ...(await lookAt($, await rootOf($, cwd))), ...state, id, at: 0 })
+      others.push({ ...(await lookAt($, await rootOf($, cwd), autoColor)), ...state, id, at: 0 })
     }
   }
 
@@ -1739,7 +1837,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const word = value.trim().toLowerCase()
 
     if (word === '') {
-      return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, worked out from its folder. /peacock auto off turns them off.' : `Automatic colors are off: ${(await hasStart($)) ? 'a project is blue until you set its color' : 'a project has a color only once you set one'}. /peacock auto on gives every project a color and icon.` }
+      return { text: (await isAuto($)) ? 'Automatic colors are on: every project has a color and icon, and no two get the same color while there are any left. /peacock auto off turns them off.' : `Automatic colors are off: ${(await hasStart($)) ? 'a project is blue until you set its color' : 'a project has a color only once you set one'}. /peacock auto on gives every project a color and icon.` }
     }
     if (word !== 'on' && word !== 'off') {
       return { text: `Peacock doesn't know "auto ${value.trim()}". Use /peacock auto on or /peacock auto off.` }
@@ -1750,7 +1848,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, word === 'on' ? 'Automatic colors are on: every project now has a color and icon, worked out from its folder. The ones you set keep yours.' : 'Automatic colors are off: only the projects you set have a color.')
+    return done($, word === 'on' ? 'Automatic colors are on: every project now has a color and icon, and no two get the same color while there are any left. The ones you set keep yours.' : 'Automatic colors are off: only the projects you set have a color.')
   }
 
   if (verb === 'ask') {

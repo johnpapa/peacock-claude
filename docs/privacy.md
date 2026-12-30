@@ -8,6 +8,7 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
 
 - **Your choices:**
   - Each project's folder path, with its color, icon, backdrop, and pet
+  - The automatic color each project got, with its folder path and when it got it
   - Your places and favorites
   - Whether projects get a color automatically, and whether the line about it still shows
   - Whether the board shows activity and costs, whether nudges are on, whether Peacock for Claude is paused, and whether Claude can run it
