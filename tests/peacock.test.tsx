@@ -2163,6 +2163,12 @@ test('a title of a group is a card only where Claude Code can draw one', async (
   }
 })
 
+// Without this, a test that needs a card would end early and pass, having looked at nothing.
+test('this Claude Code draws cards, so no test of one is skipped: it takes 2.1.358 or later', async ($, on) => {
+  engine(on)
+  expect(await cardProbe(on)($)).toBe(true)
+})
+
 test('where Claude Code can draw a card, a group title has room around it and an arrow level with it', async ($, on) => {
   engine(on)
   on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
@@ -2379,7 +2385,8 @@ test('ask turned off before stays off at start, and through clear all', async ($
 })
 
 test('a session that takes no tools from mods still gets its colors', async ($, on) => {
-  engine(on).set('look:/work/notes-web', { color: '#0a7c74' })
+  const store = engine(on)
+  store.set('look:/work/notes-web', { color: '#0a7c74' })
   painted.length = 0
   refusesTools = true
   try {
@@ -2387,6 +2394,9 @@ test('a session that takes no tools from mods still gets its colors', async ($, 
     expect(painted.at(-1)).not.toBeNull()
     expect(painted).not.toHaveLength(0)
     await says($, 'hello')
+    // The refusal stops nothing that comes after it: this session has been written in, so it shows who else waits.
+    store.set('nudges', true)
+    expect(await nudgeSeen($, store)()).toEqual(['Asks: Which simulator should I use?'])
     expect((await $.command.run(typed('blue'))).text).toMatch(/notes-web is now blue/)
   } finally {
     refusesTools = false
@@ -3739,6 +3749,8 @@ test('the no color line follows the color as it is now', async ($, on) => {
   store.set('look:/work/notes-web', { color: COLORS.blue })
   expect((await $.command.run(typed('backdrop bubbles'))).text).not.toMatch(/⚠️/)
   store.set('look:/work/notes-web', { scene: 'bubbles' })
+  // Status draws nothing, so nothing else has made this session look again.
+  expect((await $.command.run(typed('status'))).text).toMatch(/⚠️/)
   expect((await $.command.run(typed('show backdrop'))).text).toMatch(/⚠️/)
 })
 
