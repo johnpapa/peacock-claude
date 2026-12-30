@@ -615,7 +615,7 @@ const checkBox = (isOn: boolean): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><g fill="none" stroke="#8a8a86"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.25"/>${isOn ? '<path d="M3.8 7.2l2.2 2.2 4.2-4.6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</g></svg>`
 // What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
 const MARKS = ['◉', '◐', '◌']
-// The line from a row's icon down to what its session is doing, in pixels of the app: a text line is 20 tall, and the line
+// The line from a nudge's icon down to what its session needs, in pixels of the app: a text line is 20 tall, and the line
 // ends halfway down the one it points at. The gray shows on light and dark.
 const HOOK_WIDTH = 18
 // Room for the arrow of a row that opens, wide enough for it in the app's font.
@@ -628,6 +628,12 @@ const hook = (rowsAbove: number): { source: string; height: number } => {
     source: `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${end + 1}" viewBox="0 0 ${HOOK_WIDTH} ${end + 1}"><path d="M9.5 1V${end - 6}q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`,
   }
 }
+
+// The same line on the board, where words wrap and only the app knows how tall a row is. So it is in two parts: a stem that is
+// longer than any row and cut to the room the row has, and a corner as tall as a text line, at the row's bottom.
+const STEM_LINES = 30
+const HOOK_STEM = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${STEM_LINES * 20}" viewBox="0 0 ${HOOK_WIDTH} ${STEM_LINES * 20}" preserveAspectRatio="none"><path d="M9.5 0V${STEM_LINES * 20}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
+const HOOK_CORNER = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="20" viewBox="0 0 ${HOOK_WIDTH} 20"><path d="M9.5 0V4q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
 
 // How the band's name gives way in a narrow window: so much sooner than the status that the status isn't cut at all until
 // the name is down to this many columns. 10,000 is the most Claude Code takes.
@@ -2375,16 +2381,19 @@ export const register: Register = on => {
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it, or its words with icons hidden.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
 
-    const titled = (rows.find(row => row.startsWith('Places on: ')) ?? '').slice(11).split(', ').includes('headings')
+    // The title is a heading, so it follows the project's color and the headings place as they are now, like the headings in Claude's
+    // replies. The rows below it say what was set when they were printed, and keep that. Reading the look draws this again when it changes.
+    const current = await read($, look)
+    const title = current !== null && !current.isPlain && (await readPlaces($)).includes('headings') ? current.color : undefined
 
     return (
       <Box flexDirection="column" gap={1}>
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          {/* Drawn here, in the project's color, when the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
+          {/* Drawn here, in the project's color of now, while the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
           <Box flexDirection="row" gap={1}>
-            <Text bold color={titled && shade !== undefined ? readableBoth(shade) : undefined}>Peacock status</Text>
+            <Text bold color={title === undefined ? undefined : readableBoth(title)}>Peacock status</Text>
             {release !== '' && <Text dimColor>{release}</Text>}
           </Box>
           {rows.map(row => {
@@ -2672,20 +2681,21 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
-    const Hook = ({ rowsAbove }: { rowsAbove: number }) => {
-      if (e.surface === 'terminal') {
-        return (
-          <Box flexDirection="column" flexShrink={0} width={ICON_ROOM}>
-            {Array.from({ length: rowsAbove }, () => (
-              <Text dimColor>│</Text>
-            ))}
-            <Text dimColor>╰─</Text>
-          </Box>
-        )
-      }
-      const { Svg } = $.ui.resolve(e)
+    // Down from a row's icon to the last line of that row, however its words wrap, so the line takes in the whole session.
+    const Hook = () => {
+      const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
 
-      return <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
+      return (
+        <Box flexDirection="column" flexGrow={1} gap={0}>
+          {/* No height of its own, so it never makes the row taller. It only fills what the words beside it leave. */}
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} height={0} overflow="hidden" width={Svg === undefined ? ICON_ROOM : undefined}>
+            {Svg === undefined ? <Text dimColor>{Array(STEM_LINES).fill('│').join('\n')}</Text> : <Svg source={HOOK_STEM} width={HOOK_WIDTH} height={STEM_LINES * 20} alt="" />}
+          </Box>
+          <Box flexShrink={0} width={Svg === undefined ? ICON_ROOM : undefined}>
+            {Svg === undefined ? <Text dimColor>╰─</Text> : <Svg source={HOOK_CORNER} width={HOOK_WIDTH} height={20} alt="" />}
+          </Box>
+        </Box>
+      )
     }
     // Reading these is what draws the board again when a time or Claude Code's list changes.
     await read($, checkedAt)
@@ -2841,7 +2851,7 @@ export const register: Register = on => {
         )
 
       const body = (
-        <Box key={`board-${row.id}`} gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
+        <Box key={`board-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
               hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
               in width, so each has the same room and the titles line up. */}
@@ -2852,8 +2862,8 @@ export const register: Register = on => {
                 {!icons ? <Text dimColor={!isWaiting}>{MARKS[rank(row)]}</Text> : isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
               </Box>
             </Box>
-            {/* A thin line down from there to what the session is doing, or else to the line below its title. */}
-            {(said !== undefined || hasSecond) && <Hook rowsAbove={said === undefined ? 0 : (hasSecond ? 1 : 0) + (isCostBelow ? 1 : 0)} />}
+            {/* A thin line down from there to the last line of the row. */}
+            {(said !== undefined || hasSecond || isFailed) && <Hook />}
           </Box>
           {/* No wider than the row, so a long title is cut inside it and not past it. */}
           <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>

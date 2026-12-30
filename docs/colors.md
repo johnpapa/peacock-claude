@@ -56,7 +56,7 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | `messages` | Your message bubbles. In the terminal, a bar beside them |
 | `border` | A border around your message bubbles |
 | `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop |
-| `headings` | Headings in Claude's replies |
+| `headings` | Headings in Claude's replies, and the title of each `/peacock` status |
 | `tools` | The rows for tool calls, such as reading a file |
 | `beside` | The icon and project name beside the message box |
 | `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) |

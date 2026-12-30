@@ -29,6 +29,16 @@ You may have two copies: one installed from GitHub and one added to your Claude 
 
 Keep both copies installed, update Peacock for Claude, and start a new session. The first time a copy starts, it brings over what the other one saved. After that, a color you set in one doesn't change the other.
 
+## A project shows another project's color
+
+In the desktop app, a Claude project or its threads can take the color of a session you had open before, even where Peacock for Claude isn't loaded. To remove it:
+
+1. Open **Settings** from the Code tab.
+2. Search for `code appearance` and open the result.
+3. Select **Remove colors**.
+
+Your saved colors stay. The color can come back after you open a session that uses one, because the app keeps it, not Peacock for Claude ([#189](https://github.com/johnpapa/peacock-claude/issues/189)).
+
 ## What it can't do
 
 Claude Code limits what a mod can reach or draw:

@@ -1114,6 +1114,73 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   await wrong.unmount()
 })
 
+test('an old status keeps what it said, and its title follows the color and the headings place', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('green'))
+  const { text } = await $.command.run(typed('show headings'))
+  const old = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'show headings', text, isErrored: false }, surface: 'desktop' } as never)
+  const title = async () => (await old.find({ type: 'Text', text: 'Peacock status' }))?.props.color
+  // The title a status printed now has: the color, or a shade of it where the color can't be read in both modes.
+  const newest = async () => {
+    const { text: now } = await $.command.run(typed('status'))
+    const fresh = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text: now, isErrored: false }, surface: 'desktop' } as never)
+    const color = (await fresh.find({ type: 'Text', text: 'Peacock status' }))?.props.color
+    await fresh.unmount()
+
+    return color
+  }
+  const kept = async () => {
+    expect((await old.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.green)
+    expect(await old.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()
+  }
+  expect(await title()).toBe(COLORS.green)
+
+  await $.command.run(typed('color #b42581'))
+  const pink = await title()
+  expect(pink).toBeDefined()
+  expect(pink).not.toBe(COLORS.green)
+  expect(pink).toBe(await newest())
+  await kept()
+
+  // Too pale to read in light mode: a shade of the new color, as a new status has.
+  await $.command.run(typed('color #ffff00'))
+  expect(await title()).toBeDefined()
+  expect(await title()).not.toBe('#ffff00')
+  expect(await title()).not.toBe(pink)
+
+  await $.command.run(typed('color #21b59d'))
+  const teal = await title()
+  expect(teal).toBe(await newest())
+  expect(teal).not.toBe(pink)
+  await $.command.run(typed('hide headings'))
+  expect(await title()).toBeUndefined()
+  await $.command.run(typed('show headings'))
+  expect(await title()).toBe(teal)
+  await $.command.run(typed('pause'))
+  expect(await title()).toBeUndefined()
+  await $.command.run(typed('resume'))
+  expect(await title()).toBe(teal)
+  await $.command.run(typed('clear'))
+  expect(await title()).toBeUndefined()
+  await kept()
+
+  // Changed in another session: the title follows at this one's next check.
+  store.set('look:/work/notes-web', { color: '#c9661a' })
+  await tick()
+  expect(await title()).toBe(await newest())
+  expect(await title()).toBeDefined()
+  expect(await title()).not.toBe(teal)
+  await kept()
+
+  // A damaged color reads as none.
+  store.set('look:/work/notes-web', { color: 42 })
+  await tick()
+  expect(await title()).toBeUndefined()
+  await kept()
+  await old.unmount()
+})
+
 test('the band always shows the color\'s hex value', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -2050,9 +2117,9 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   expect((await board.find({ type: 'Text', text: 'notes-web' }))?.props.wrap).toBe('truncate-end')
   // The words beside the name stay whole: the name is what gives way.
   expect(boxes.some(box => box.text === '\u00a0(this session)' && box.props.flexShrink === 0)).toBe(true)
-  // The line below the icon is a picture with nothing to say, short here because no name is between.
+  // The line below the icon is two pictures with nothing to say: a stem cut to the row's height, and the corner.
   const hooks = await board.findAll({ type: 'Svg' })
-  expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 11, '']])
+  expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 600, ''], [18, 20, '']])
   // Space between the rows shows where each starts and ends.
   expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Waiting for your answer') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
   await board.unmount()
@@ -5382,20 +5449,47 @@ test('every row with a second line has the thin line, and what a session needs i
   add('s-4', 'bare', undefined, {})
   store.set('details', false)
   await start()
-  // Hidden: a short line to the project's name on each row that has one. The row with only a name has nothing to point at.
+  // Hidden: a line to the project's name on each row that has one. The row with only a name has nothing to point at.
   let { texts, hooks } = await draw()
-  expect(hooks).toEqual([11, 11, 11])
+  expect(hooks).toEqual([600, 20, 600, 20, 600, 20])
   expect(texts.join()).not.toMatch(/Needs your|Editing|Checking/)
   expect(texts).toContain('Needs you · 1')
   expect((await draw(60, 'terminal')).texts.filter(text => text === '╰─')).toHaveLength(3)
 
-  // On: down to what it needs or does, past the project's name. The idle row keeps the short one.
+  // On: the same line on each, now down to what it needs or does.
   store.set('details', true)
   await tick()
   ;({ texts, hooks } = await draw())
   expect(texts).toContain('Needs your permission')
   expect(texts).toContain('Editing guide.md')
-  expect(hooks).toEqual([31, 31, 11])
+  expect(hooks).toEqual([600, 20, 600, 20, 600, 20])
+})
+
+test('the thin line ends at the last line of its row, however the words wrap', async ($, on) => {
+  const { add, start, store } = await figured($, on)
+  add('s-2', 'shop', 'Add refunds', { status: 'waiting', doing: { text: 'Asks: Which database should the app use for orders, and should the old one stay for a week or two?' } })
+  store.set('cost', true)
+  await start()
+  await tick()
+  for (const surface of ['desktop', 'terminal'] as const) {
+    for (const bodyColumns of [60, 20]) {
+      const board = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns } })
+      const boxes = await board.findAll({ type: 'Box' })
+      const terminal = surface === 'terminal'
+      // Only the app knows where words wrap, so the stem has no height of its own and grows into what the row leaves. Every
+      // Box around it has to grow or stretch too, or the corner stays right below the icon.
+      const stems = boxes.filter(box => box.props.height === 0)
+      expect(stems.length).toBe(2)
+      for (const stem of stems) {
+        expect(stem.props).toMatchObject({ flexGrow: 1, flexShrink: 1, overflow: 'hidden' })
+        expect(stem.text.split('\n').filter(part => part === '│')).toHaveLength(terminal ? 30 : 0)
+      }
+      const holders = boxes.filter(box => (box.children as { props?: { height?: unknown } }[]).some(child => child?.props?.height === 0))
+      expect(holders.map(box => [box.props.flexDirection, box.props.flexGrow])).toEqual([['column', 1], ['column', 1]])
+      expect(boxes.filter(box => box.props.alignItems === 'stretch')).toHaveLength(2)
+      await board.unmount()
+    }
+  }
 })
 
 test('a session in another app still says that it waits while details are off', async ($, on) => {
