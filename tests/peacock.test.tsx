@@ -122,7 +122,7 @@ const engine = (on: TestOn) => {
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.state', (_, e) => ({ status: e.status }))
-  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  on('session.end', (_, e) => ({ sessionId: e.sessionId ?? ownId }))
   ownId = 's-1'
   on('session.id', () => ({ value: ownId }))
   movedFrom = undefined
@@ -5739,7 +5739,6 @@ test('a status during the start does not keep a second copy from starting in blu
 test('a session that ends before it has started leaves no line on the board', async ($, on) => {
   const store = engine(on)
   slowDisk(on, store)
-  on('session.end', () => ({ sessionId: 's-1' }) as never)
   await Promise.all([$.session.state({ status: 'waiting', waitingFor: 'input needed' }), $.session.end({ reason: 'other' } as never)])
   expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual([])
 })

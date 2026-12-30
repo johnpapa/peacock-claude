@@ -2622,12 +2622,9 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
-<<<<<<< HEAD
     // After /clear or a resume the session goes on, and its next check-in takes up the new id.
     isEnded = e.reason !== 'clear' && e.reason !== 'resume'
-=======
     ends += 1
->>>>>>> origin/main
 
     if (sessionId !== '') {
       await lineSave.catch(() => undefined)
