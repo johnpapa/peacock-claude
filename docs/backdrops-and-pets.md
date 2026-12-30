@@ -14,6 +14,8 @@ Pick `cat`, `dog`, `penguin`, or `redpanda`. It sits large beside the message bo
 
 A pet works without a color: it is cyan until you set one.
 
+Pets move now and then, or stay still if your computer is set to reduce motion.
+
 ## Backdrops
 
 ```text
