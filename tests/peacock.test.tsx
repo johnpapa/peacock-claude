@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, COLORS, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import { Activity, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
+import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
 import type { Pet, Scene, Strength } from '../hooks/backdrop'
 
@@ -509,9 +510,10 @@ test('when a session file is missing, damaged or changed, the board loses only t
 
     return found
   }
-  const top = ['Sessions', 'Needs you · 1', '○', 'payments-api', 'Needs your input', 'Idle · 1 ⌄', '★']
+  const top = ['Sessions', 'Needs you · 1', '○', 'payments-api', 'needs reload', 'Needs your input', 'Idle · 1 ⌄', '★']
   const name = ['notes-web', '\u00a0(this session)']
-  const end = ['[ ] Show estimated cost', 'To see details for payments-api, type /reload-plugins there.', 'Every session open on this computer. None from the cloud.']
+  // Below the rows is the one choice, and one line on what to do about an older version.
+  const end = ['[ ] Show estimated cost', 'Needs reload: type /reload-plugins in that session to see more.']
   const bare = [...top, ...name, 'now', ...end]
   // A title leads its row, with the project's name below it.
   const titled = [...top, 'Fix the login page', 'now', ...name, ...end]
@@ -541,7 +543,7 @@ test('when a session file is missing, damaged or changed, the board loses only t
   for (const gone of [() => [], () => { throw new Error('ENOENT') }]) {
     folder = gone
     // Then only the sessions that check in can be known, and the board says so.
-    expect(await lines()).toEqual([...bare.slice(0, -1), 'Only sessions that run Peacock for Claude are listed.'])
+    expect(await lines()).toEqual([...bare, 'Only sessions that run Peacock for Claude are listed.'])
   }
 })
 
@@ -666,7 +668,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   const shown = await texts()
   expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
   // The project's icon, the title, for how long, the project and what it needs.
-  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 5)).toEqual(['★', 'Add refunds', '2m', 'shop', 'Needs your permission'])
+  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 6)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· needs reload', 'Needs your permission'])
   // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
   expect(shown.filter(text => PLACE.test(text) || text.startsWith('In '))).toEqual([])
 
@@ -682,7 +684,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(closed).toContain('In VS Code · 1 ·\u00a01\u00a0needs\u00a0you ›')
   // Open, the row says what it needs and, after the project's name, where to find it.
   const opened = await texts('board-elsewhere')
-  expect(opened.slice(opened.indexOf('★'), opened.indexOf('★') + 6)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', 'Needs your permission'])
+  expect(opened.slice(opened.indexOf('★'), opened.indexOf('★') + 7)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', '\u00a0· needs reload', 'Needs your permission'])
   expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
   expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
   expect(await placed({ kind: 'bg' })).toBe('Background')
@@ -714,7 +716,8 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   files['1.json'] = session('s-1', {})
   files['2.json'] = session('s-2', { cwd: '/work/docs-site' })
   files['5.json'] = session('o-win', { cwd: 'C:\\work\\win-app' })
-  expect(shown.at(-1)).toBe('Every session open on this computer. None from the cloud.')
+  // Below the rows is the one choice, and what to do about an older version.
+  expect(shown.at(-1)).toBe('Needs reload: type /reload-plugins in that session to see more.')
 
   // One closes and another starts waiting: the next check-in shows it. None of it is saved.
   delete files['3.json']
@@ -769,8 +772,9 @@ test('the board makes Needs you stand out, leads with the title, and says no tit
   // Two of one project with no title are told apart by when they started, where that is known.
   expect(texts.filter(text => text.startsWith('started '))).toHaveLength(1)
 
-  // Named, each once, and never a long list.
-  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['To see details for a1, a2, a3 and 3 more, type /reload-plugins there.'])
+  // Each row of a session that is behind says so itself, and no note below lists them.
+  expect(texts.filter(text => text.endsWith('needs reload')).length).toBeGreaterThan(1)
+  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['Needs reload: type /reload-plugins in that session to see more.'])
   expect(texts.join()).not.toMatch(/every 15 seconds/)
   await board.unmount()
 })
@@ -1746,7 +1750,7 @@ test('the prompt box offers the next word under either name', async ($, on) => {
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop', 'beside'])
   // All is offered as the first word after show or hide, and not after a place.
-  expect((await offer('/peacock hide a')).map(row => row.text)).toEqual(['accent', 'all'])
+  expect((await offer('/peacock hide a')).map(row => row.text)).toEqual(['accent', 'all', 'activity'])
   expect((await offer('/peacock show band a')).map(row => row.text)).toEqual(['accent'])
   // Any other draft is left alone.
   expect(await offer('hello pea')).toEqual([])
@@ -2018,7 +2022,8 @@ test('the board puts the longest wait first, then working, then idle, each with 
   expect(after('b-long')).toBe('1h')
   expect(after('a-short')).toBe('2m')
   // With no time, the next words are what it needs.
-  expect(after('c-older')).toBe('Needs your input')
+  // An older version's row says how to bring it up to date, then what it needs.
+  expect(texts.slice(texts.indexOf('c-older') + 1, texts.indexOf('c-older') + 3)).toEqual(['needs reload', 'Needs your input'])
   expect(after('e-busy')).toBe('6m')
   expect(after('d-idle')).toBe('3h')
   await board.unmount()
@@ -2044,7 +2049,7 @@ test('a damaged start time or a status from a newer version keeps the longest wa
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   expect(texts.filter(text => /^[a-f]-/.test(text))).toEqual(['e-long', 'c-short', 'f-ahead', 'a-text', 'b-null', 'd-newer'])
   // No time: the next words are what it needs.
-  expect(texts[texts.indexOf('a-text') + 1]).toBe('Needs your input')
+  expect(texts[texts.indexOf('a-text') + 2]).toBe('Needs your input')
   expect(texts[texts.indexOf('f-ahead') + 1]).toBe('now')
   await board.unmount()
 })
@@ -3854,7 +3859,7 @@ const readBoard = async ($: Parameters<Extract<Parameters<typeof test>[1], (...a
   return { board, texts, buttons, checks }
 }
 
-test('the board says what each session is doing without being asked, and /peacock hide details deletes what was saved', async ($, on) => {
+test('the board says what each session is doing without being asked, and /peacock hide activity deletes what was saved', async ($, on) => {
   const store = engine(on)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -3877,8 +3882,8 @@ test('the board says what each session is doing without being asked, and /peacoc
   await $.command.run(typed('pause'))
   store.set('session:s-2', { ...(store.get('session:s-1') as object), id: 's-2', doing: { text: 'Editing secret-plan.md' } })
   const off = await $.command.run(typed('hide details'))
-  expect(off.text).toMatch(/no longer shows details, and what was saved for them is deleted.*\/peacock show details turns them on again/)
-  expect(off.text).toMatch(/Board details: off/)
+  expect(off.text).toMatch(/no longer shows activity, and what was saved for it is deleted.*\/peacock show activity turns it on again/)
+  expect(off.text).toMatch(/Board activity: off/)
   await $.command.run(typed('resume'))
   expect(store.get('details')).toBe(false)
   expect(JSON.stringify([...store.entries()])).not.toMatch(/doing|secret-plan|Thinking/)
@@ -3891,7 +3896,7 @@ test('the board says what each session is doing without being asked, and /peacoc
   for (const word of ['detail', 'DETAILS']) {
     store.set('details', false)
     const shown = await $.command.run(typed(`show ${word}`))
-    expect(shown.text).toMatch(/now shows details(?![^]*Board details)/)
+    expect(shown.text).toMatch(/now shows activity(?![^]*Board activity)/)
     expect(store.get('details')).toBe(true)
     expect(saved()).toBe('Thinking')
   }
@@ -3900,7 +3905,7 @@ test('the board says what each session is doing without being asked, and /peacoc
   await $.command.run(typed('hide all'))
   expect(store.get('details')).toBe(true)
   store.set('places', places)
-  expect((await $.command.run(typed('hide detials'))).text).toMatch(/Did you mean \/peacock hide details\?/)
+  expect((await $.command.run(typed('hide detials'))).text).toMatch(/Did you mean \/peacock hide activity\?/)
   // Clearing everything is starting over.
   store.set('cost', true)
   store.set('details', false)
@@ -3980,10 +3985,10 @@ test('turning the line on shows something on every row that is working or waitin
   await board.unmount()
   await $.command.run(typed('show details'))
   ;({ board, texts } = await readBoard($))
-  // The rows show that it worked, and the chat stays out of it. The note for the others is below the rows.
-  expect(texts.indexOf('To see details for older-busy, type /reload-plugins there.')).toBeGreaterThan(texts.indexOf('idle-newer'))
+  // The rows show that it worked, and the chat stays out of it. The one that is behind says so on its own row.
+  expect(texts[texts.indexOf('older-busy') + 1]).toMatch(/needs reload$/)
   expect(logs).toEqual([])
-  // Once for the whole board, however many sessions are behind.
+  // Only on that row: an idle one that is behind has nothing to show for a reload.
   expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
   // One that waits says what for until its line is there.
   expect(texts.filter(text => text === 'Checking…')).toHaveLength(1)
@@ -4636,7 +4641,7 @@ test('a row with only its project\'s name opens too, and says so in that line', 
   const { texts } = await draw()
   expect(app.calls).toHaveLength(1)
   expect(texts).toContain('Opened on the right.')
-  expect(texts).not.toContain('payments-api')
+  expect(texts).not.toContain('needs reload')
   expect(texts).toHaveLength(before.texts.length)
   // A failure is long, so it gets a line of its own and the name stays.
   app.answer = () => ({ deny: 'No.' })
@@ -5448,7 +5453,8 @@ test('the model always shows, and the estimated cost shows and is saved only whi
     ;({ texts, row } = await draw(60, surface))
     expect(row('Add refunds', 5)).toEqual(['Add refunds', '2m', 'shop', '\u00a0· Sonnet 5.6', '$2.10'])
     expect(row('notes-web', 4)).toEqual(['notes-web', '\u00a0(this session)', '\u00a0· Opus 5.6', '$12.40'])
-    expect(texts.filter(text => text === DISCLAIMER)).toHaveLength(1)
+    // The checkbox says they are estimates. No line under it says so again.
+    expect(texts.filter(text => text === DISCLAIMER)).toHaveLength(0)
     // Only the number: no verdict on it.
     expect(texts.join()).not.toMatch(/expensive|cheap|limit/i)
   }
@@ -5523,7 +5529,16 @@ test('a missing, damaged or odd model or cost never breaks the board', async ($,
   expect(texts).toContain('$3.00')
   expect(alone).toEqual([])
   // An older version saves neither, and the board says what brings them.
-  expect(texts).toContain('To see more for older, type /reload-plugins there.')
+  expect(texts.filter(text => text.endsWith('needs reload'))).toHaveLength(1)
+  // In a narrow board it says less.
+  const hints = async (columns: number) => (await draw(columns)).texts.filter(text => /(needs )?reload$/.test(text)).map(text => text.replace(/^\u00a0· /, ''))
+  expect((await hints(200)).includes('needs reload')).toBe(true)
+  const narrow: string[] = []
+  for (const columns of [16, 18, 20, 22, 24]) {
+    narrow.push(...(await hints(columns)))
+  }
+  expect(narrow).toContain('reload')
+  expect((await hints(16)).includes('needs reload')).toBe(false)
   expect(texts).toContain('\u00a0(this session)')
 })
 
@@ -5643,4 +5658,256 @@ test('after /clear the session is on the board once, under its new id, with a co
   own.usd = 1.5
   await tick()
   expect((await draw()).texts).toContain('$1.50')
+})
+
+// ---- Sessions beyond this computer: Claude Code's own list, the one behind /list-agents. ----
+
+const awayRow = (name: unknown, ref: unknown, type: unknown, status: unknown) => ({ name, ref, type, status })
+const listed = (...rows: object[]) => ({ result: { listing: '', sections: [{ kind: 'sessions', source: 'peers', total: rows.length, rows }], notes: [] }, text: '' })
+
+test('Claude Code\'s list gives up only the sessions beyond this computer that are running, whatever its shape', () => {
+  // What was seen on a Mac with Claude Code 2.1.358: the sessions of this computer are in it too, and one can be offline.
+  const seen = listed(
+    awayRow('Trust Boundary', '5e7b5c', 'interactive', 'idle'),
+    awayRow('Claude Code features walkthrough', '0d3d51', 'cloud', 'idle'),
+    awayRow('Flock', '26c797', 'Remote Control', 'offline'),
+    awayRow('copilot v claude', 'ee36fb', 'cloud', 'busy'),
+    awayRow('Laptop', 'aa11bb', 'Remote Control', 'idle'),
+  )
+  expect(awayIn(seen)).toEqual([
+    { id: 'ee36fb', name: 'copilot v claude', where: 'Cloud', status: 'busy' },
+    { id: '0d3d51', name: 'Claude Code features walkthrough', where: 'Cloud', status: 'idle' },
+    { id: 'aa11bb', name: 'Laptop', where: 'Another computer', status: 'idle' },
+  ])
+  // With no rows of its own, the printed list says the same.
+  const printed = [
+    'This session is play-e0 [1d0f71] — the name other sessions use to message it.',
+    '',
+    'Peer sessions (4):',
+    '  Trust Boundary [5e7b5c]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 1h ago',
+    '  Claude Code features walkthrough [0d3d51]  ·  cloud  ·  idle',
+    '  Flock [26c797]  ·  Remote Control  ·  offline',
+    '  Fix [the] build · now [12c0c2]  ·  cloud  ·  busy',
+  ].join('\n')
+  const fromText = [
+    { id: '12c0c2', name: 'Fix [the] build · now', where: 'Cloud', status: 'busy' },
+    { id: '0d3d51', name: 'Claude Code features walkthrough', where: 'Cloud', status: 'idle' },
+  ]
+  expect(awayIn({ text: printed })).toEqual(fromText)
+  expect(awayIn({ result: printed })).toEqual(fromText)
+  expect(awayIn({ result: { sections: [] }, text: printed })).toEqual(fromText)
+
+  // Nothing, the wrong kind of thing, and rows that are damaged: none is listed, and nothing throws.
+  for (const junk of [undefined, null, 7, 'cloud', [], {}, { result: null }, { result: { sections: 'cloud' } }, { result: { sections: [null, 7, { rows: 'x' }, { rows: [null, 7, 'cloud', []] }] } }, { text: 7 }]) {
+    expect(awayIn(junk)).toEqual([])
+  }
+  expect(awayIn(listed(
+    awayRow('no ref', undefined, 'cloud', 'idle'),
+    awayRow('empty ref', '', 'cloud', 'idle'),
+    awayRow('no type', 'a1', undefined, 'idle'),
+    awayRow('no status', 'a2', 'cloud', undefined),
+    awayRow('new status', 'a3', 'cloud', 'dreaming'),
+    awayRow('a built-in name', 'a4', 'cloud', 'constructor'),
+    awayRow('status as a number', 'a5', 'cloud', 7),
+  ))).toEqual([])
+
+  // A name that is missing, blank, very long, on several lines, or with odd capitals in its type or status.
+  const odd = awayIn(listed(
+    awayRow(undefined, 'b1', 'CLOUD', 'IDLE'),
+    awayRow(' \n\t ', 'b2', 'cloud', 'idle'),
+    awayRow(`🦚 ${'long '.repeat(500)}`, 'b3', 'cloud', 'idle'),
+    awayRow('two\nlines\u0000 here', 'b4', 'cloud session', 'Waiting'),
+    awayRow('the same again', 'b4', 'cloud', 'idle'),
+    awayRow('r'.repeat(10), 'r'.repeat(5_000), 'cloud', 'idle'),
+  ))
+  expect(odd.map(row => row.name).filter((_, at) => at !== 3)).toEqual(['two lines here', 'Untitled session', 'Untitled session', 'rrrrrrrrrr'])
+  expect([...odd[3]!.name].length).toBe(80)
+  expect(odd[3]!.name.startsWith('🦚 long long')).toBe(true)
+  expect(odd[0]).toEqual({ id: 'b4', name: 'two lines here', where: 'Cloud', status: 'waiting' })
+  expect(odd.at(-1)!.id.length).toBe(40)
+
+  // A great many: the ones to act on are kept, and the oldest idle ones are left out.
+  const many = awayIn(listed(...Array.from({ length: 500 }, (_, at) => awayRow(`s${at}`, `c${at}`, 'cloud', at === 499 ? 'waiting' : at >= 490 ? 'busy' : 'idle'))))
+  expect(many.length).toBe(AWAY_MAX)
+  expect(many.slice(0, 11).map(row => row.name)).toEqual(['s499', 's490', 's491', 's492', 's493', 's494', 's495', 's496', 's497', 's498', 's0'])
+})
+
+test('the board lists cloud sessions in the same groups as the rest, marked as cloud, asks for them only while open, and saves none', async ($, on) => {
+  const store = engine(on)
+  const file = JSON.stringify({ sessionId: 's-1', startedAt: 1_000, cwd: '/work/notes-web', kind: 'interactive', entrypoint: 'claude-desktop', status: 'idle', statusUpdatedAt: 880_000 })
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => ({ value: [{ name: '1.json', kind: 'file', size: 1, mtimeMs: 1, isLink: false }] }) as never)
+  disk = () => file
+  let isOpen = false
+  on('ui.panes', () => ({ value: isOpen ? [{ id: 'peacock-board', title: 'Peacock', isPlaced: true }] : [] }) as never)
+  const app = { hasTool: true, calls: 0, answer: (): unknown => listed() }
+  on('tool.list', () => ({ value: app.hasTool ? [{ name: 'ListAgents', description: '', mcp: false }] : [] }) as never)
+  on('tool.call', { tool: 'ListAgents' }, () => {
+    app.calls += 1
+
+    return app.answer() as never
+  })
+  const texts = async (press?: string, surface: 'desktop' | 'terminal' = 'desktop'): Promise<string[]> => {
+    const board = await $.ui.mount({ ...PANE, surface })
+    if (press !== undefined) {
+      await board.press({ key: press })
+    }
+    const found = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+
+    return found
+  }
+  const settle = () => new Promise<void>(resolve => (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout(resolve, 20))
+  // A minute on, so the next check-in asks again.
+  const later = async (): Promise<void> => {
+    clock += AWAY_MS
+    await tick()
+  }
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // With the board closed, nothing is asked of Claude Code, at the start or at a check-in.
+  await tick()
+  expect(app.calls).toBe(0)
+
+  await $.command.run(typed('board'))
+  isOpen = true
+  await settle()
+  // Asked as the board opens. Remote Control is off here, so the list has nobody from the cloud, and the board says how to see them.
+  expect(app.calls).toBe(1)
+  const none = await texts()
+  expect(none.some(text => /cloud/i.test(text))).toBe(false)
+  expect(none.at(-1)).toMatch(/Show estimated cost$/)
+  // Not asked again at every check-in, nor at every draw: only once a minute has passed.
+  await tick()
+  await tick()
+  await texts()
+  expect(app.calls).toBe(1)
+
+  app.answer = () => listed(
+    awayRow('notes-web', 'aaaaaa', 'interactive', 'idle'),
+    awayRow('N8N 101 course walkthrough', '12c0c2', 'cloud', 'idle'),
+    awayRow('copilot v claude', 'ee36fb', 'cloud', 'busy'),
+    awayRow('Flock', '26c797', 'Remote Control', 'offline'),
+  )
+  await later()
+  expect(app.calls).toBe(2)
+  // Each is in the group for its status, after this computer's own, with a cloud where the icon would be and the word
+  // below its title. There is no part of their own, and this computer's sessions are not repeated.
+  const mixed = await texts()
+  expect(mixed.filter(text => /^(Needs you|Working|Idle|In the cloud|Beyond)/.test(text))).toEqual(['Working · 1 ⌄', 'Idle · 2 ⌄'])
+  expect(mixed.slice(mixed.indexOf('Working · 1 ⌄') + 1, mixed.indexOf('Idle · 2 ⌄'))).toEqual(['☁', 'copilot v claude', 'Cloud'])
+  expect(mixed.slice(mixed.indexOf('Idle · 2 ⌄') + 1).filter(text => text !== '1m' && text !== '2m' && !text.endsWith('Show estimated cost'))).toEqual(['★', 'notes-web', '\u00a0(this session)', '☁', 'N8N 101 course walkthrough', 'Cloud'])
+  expect(mixed.some(text => /Flock/.test(text))).toBe(false)
+  expect(mixed.at(-1)).toMatch(/Show estimated cost$/)
+  // A group folds with its cloud sessions in it.
+  expect((await texts('board-group-Working')).some(text => text === 'copilot v claude')).toBe(false)
+  await texts('board-group-Working')
+  // It reads the same in a terminal.
+  expect((await texts(undefined, 'terminal')).filter(text => text === 'Cloud').length).toBe(2)
+
+  // One on another computer says so, and one that needs the person is under Needs you, at full strength.
+  app.answer = () => listed(awayRow('Laptop fix', 'dd00dd', 'Remote Control', 'waiting'), awayRow('copilot v claude', 'ee36fb', 'cloud', 'idle'))
+  await later()
+  const far = await texts()
+  expect(far.slice(far.indexOf('Needs you · 1') + 1, far.indexOf('Needs you · 1') + 4)).toEqual(['·', 'Laptop fix', 'Another computer'])
+  // With icons hidden, the mark is for the status, as on every other row.
+  await $.command.run(typed('hide icon'))
+  const plain = await texts()
+  expect(plain.slice(plain.indexOf('Needs you · 1') + 1, plain.indexOf('Needs you · 1') + 3)).toEqual(['◉', 'Laptop fix'])
+  expect(plain[plain.indexOf('copilot v claude') - 1]).toBe('◌')
+  await $.command.run(typed('show icon'))
+
+  // A very long name is cut to one line's worth. A great many are held to a limit, and Idle shows only the first few.
+  app.answer = () => listed(...Array.from({ length: 200 }, (_, at) => awayRow(`${'wide '.repeat(100)}${at}`, `c${at}`, 'cloud', 'idle')))
+  await later()
+  const crowd = await texts()
+  expect(crowd).toContain(`Idle · ${AWAY_MAX + 1} ⌄`)
+  expect(crowd.filter(text => text === 'Cloud').length).toBe(4)
+  expect(crowd.every(text => text.length <= 400)).toBe(true)
+
+  // The tool answers with an error, refuses, throws, or answers junk: the part goes, and the rest of the board stays.
+  const bad: Record<string, () => unknown> = {
+    'an error': () => ({ ...listed(awayRow('x', 'e1', 'cloud', 'idle')), isError: true }),
+    refused: () => ({ deny: 'ListAgents is denied by a permission rule' }),
+    throws: () => { throw new Error('offline') },
+    junk: () => ({ result: 'cloud', text: 7 }),
+  }
+
+  for (const [what, answer] of Object.entries(bad)) {
+    app.answer = () => listed(awayRow('here again', 'f1', 'cloud', 'idle'))
+    await later()
+    expect([what, (await texts()).includes('here again')]).toEqual([what, true])
+    app.answer = answer
+    await later()
+    const after = await texts()
+    expect([what, after.some(text => /here again|^Cloud$/.test(text)), after.includes('notes-web')]).toEqual([what, false, true])
+  }
+  // An empty list from a tool that answers means Claude Code can list. A tool that is gone, as on an older version, does not.
+  app.answer = () => listed()
+  await later()
+  expect((await texts()).some(text => /cloud/i.test(text))).toBe(false)
+  app.hasTool = false
+  const before = app.calls
+  await later()
+  expect(app.calls).toBe(before)
+  expect((await texts()).some(text => /cloud/i.test(text))).toBe(false)
+
+  // A clock set back doesn't stop it asking.
+  app.hasTool = true
+  app.answer = () => listed(awayRow('back in time', 'f2', 'cloud', 'busy'))
+  clock -= 10 * AWAY_MS
+  await tick()
+  expect(await texts()).toContain('back in time')
+
+  // A slow answer holds up neither the check-in nor the board, and a second look doesn't ask twice.
+  let finish: (value: unknown) => void = () => {}
+  app.answer = () => new Promise(resolve => { finish = resolve })
+  const asked = app.calls
+  await later()
+  await later()
+  expect(app.calls).toBe(asked + 1)
+  expect(await texts()).toContain('back in time')
+  finish(listed(awayRow('slow one', 'f3', 'cloud', 'idle')))
+  await settle()
+  expect(await texts()).toContain('slow one')
+
+  // The board closes: nothing more is asked. And none of it was ever saved.
+  isOpen = false
+  const closedAt = app.calls
+  await later()
+  expect(app.calls).toBe(closedAt)
+  expect(JSON.stringify([...store.entries()])).not.toMatch(/copilot|N8N|Laptop|slow one|back in time|here again|wide/)
+})
+
+test('one cloud session always shows before "Show more", in place of the oldest that would have, and never of the board\'s own', () => {
+  const few = (rows: string[], own: string) => firstFew(rows, rows.indexOf(own), 5, row => row.startsWith('cloud'))
+  const here = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+  // None from the cloud: the first five, as before, or four and the board's own when it is further down.
+  expect(few(here, 'a')).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(few(here, 'g')).toEqual(['a', 'b', 'c', 'd', 'g'])
+  expect(few(here, 'nobody')).toEqual(['a', 'b', 'c', 'd', 'e'])
+  // Some from the cloud, all held back: the first of them takes the last place. Still five rows.
+  expect(few([...here, 'cloud-1', 'cloud-2'], 'a')).toEqual(['a', 'b', 'c', 'd', 'cloud-1'])
+  expect(few([...here, 'cloud-1', 'cloud-2'], 'g')).toEqual(['a', 'b', 'c', 'g', 'cloud-1'])
+  expect(few([...here, 'cloud-1'], 'e')).toEqual(['a', 'b', 'c', 'e', 'cloud-1'])
+  expect(few([...here, 'cloud-1'], 'nobody')).toEqual(['a', 'b', 'c', 'd', 'cloud-1'])
+  // One already among the first five: nothing moves.
+  expect(few(['a', 'b', 'cloud-1', 'cloud-2', 'cloud-3', 'cloud-4', 'cloud-5'], 'a')).toEqual(['a', 'b', 'cloud-1', 'cloud-2', 'cloud-3'])
+  // Only cloud sessions and the board's own.
+  expect(few(['a', ...Array.from({ length: 9 }, (_, at) => `cloud-${at}`)], 'a')).toEqual(['a', 'cloud-0', 'cloud-1', 'cloud-2', 'cloud-3'])
+  expect(few([], 'a')).toEqual([])
+})
+
+test('activity is the word for what each session is doing, and details still works', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web', surface: 'desktop', isInteractive: true })
+  for (const word of ['activity', 'Activity', 'ACTIVITIES', 'details', 'detail']) {
+    expect([word, (await $.command.run(typed(`hide ${word}`))).text]).toEqual([word, expect.stringContaining('The board no longer shows activity')])
+    expect([word, store.get('details')]).toEqual([word, false])
+    expect([word, (await $.command.run(typed(`show ${word}`))).text]).toEqual([word, expect.stringContaining('The board now shows activity')])
+    expect([word, store.get('details')]).toEqual([word, true])
+  }
+  // Beside a place it changes nothing, and a near miss is offered the new word.
+  expect((await $.command.run(typed('hide activity band'))).text).toContain('run /peacock hide activity by itself')
+  expect((await $.command.run(typed('hide activty'))).text).toContain('Did you mean /peacock hide activity?')
+  expect(store.get('details')).toBe(true)
 })

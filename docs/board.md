@@ -39,6 +39,16 @@ To close it, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows. The
 
 You need Claude Code 2.1.358 or later. Sessions in other apps can't be opened from the board.
 
+## See your cloud sessions
+
+Turn on Remote Control in the session the board is in: type `/remote-control`. The board then lists your cloud sessions too, under **Working** and **Idle** with the rest. Each has a ☁ and the word **Cloud** below its title. A session on another computer that has Remote Control on says **Another computer**.
+
+These rows can't be opened from the board. A cloud session that waits for you is listed as idle: Claude Code's list doesn't say when one needs you.
+
+Threads of a Claude project aren't listed: Claude Code doesn't list them to a mod.
+
+The names come from Claude Code's own list, the one `/list-agents` shows. Claude Code gets it from Anthropic, at most once a minute while the board is open. [Nothing is saved](privacy.md).
+
 ## See what each session is doing
 
 Each row that is working or waiting says more:
@@ -48,17 +58,18 @@ Each row that is working or waiting says more:
 - Step 4 of 7: Fixing the login tests
 - Editing notes.md
 
-Each session saves that line [on your computer](privacy.md) while it's open. To turn it off and delete what was saved, type `/peacock hide details`. `/peacock show details` turns it back on.
+Each session saves that line [on your computer](privacy.md) while it's open. To turn it off and delete what was saved, type `/peacock hide activity`. `/peacock show activity` turns it back on.
 
-## If a session or its details are missing
+## If a session or its activity is missing
 
 Find what you see:
 
 | What you see | Why |
 | --- | --- |
-| A session isn't listed | It runs in the cloud or from a script, such as `claude -p` |
-| A row has no details | It's idle, you hid details, or it needs `/reload-plugins`. A note on the board names those |
-| A row has no model or cost | It runs without Peacock for Claude, or it needs `/reload-plugins`. A new session has no cost yet |
+| A session isn't listed | It runs from a script, such as `claude -p`, or it's a thread of a Claude project |
+| No cloud sessions are listed | Remote Control is off in the session the board is in. Type `/remote-control` |
+| A row has no activity | It's idle, you hid activity, or its row says **needs reload**: type `/reload-plugins` in that session to update it |
+| A row has no model or cost | It runs without Peacock for Claude, it runs in the cloud, or its row says **needs reload**. A new session has no cost yet |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
 | A closed session is still there | It crashed. It goes away when you next start Claude Code |
