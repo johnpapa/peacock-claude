@@ -13,7 +13,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
-- **`beside` is now `footer`:** the project's icon and name at the bottom right, next to the message box. Turn it on with `/peacock show footer`. If you had `beside` on, `footer` is on. ([#199](https://github.com/johnpapa/peacock-claude/pull/199))
+- **`beside` is now `footer`:** the project's icon and name at the bottom right, next to the message box. Turn it on with `/peacock show footer`. If you had `beside` on, `footer` is on. ([#200](https://github.com/johnpapa/peacock-claude/pull/200))
 - **`border` now covers both lines:** the one around the band and the one around your messages, turned on and off together with `/peacock show border` and `/peacock hide border`. `outline` was the line around the band and is no longer a place. If you had either one on, `border` is on, so you may see a line you didn't have before. ([#198](https://github.com/johnpapa/peacock-claude/pull/198))
 - **`/peacock clear all` starts over, as on a new install:** every project is blue, only the places that start on are on, and the line that says how to pick a color shows again. It used to leave Peacock for Claude paused, so you had to type `/peacock resume` too. In the cloud, projects have no color, as before. ([#196](https://github.com/johnpapa/peacock-claude/pull/196))
 - **The board always says what each session is doing or asking.** It used to wait for you to press **Show details**, and that button is gone. Each open session saves that line on your computer. If you hid details before, they stay hidden, and `/peacock hide details` still turns them off and deletes what was saved. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
