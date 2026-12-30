@@ -1939,7 +1939,6 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
-
     const wasOutline = (word: string): boolean => /^outlines?$/i.test(word)
 
     if (unknown.length > 0 && unknown.every(wasOutline)) {
