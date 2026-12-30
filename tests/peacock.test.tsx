@@ -5475,6 +5475,88 @@ test('a new install gives each project its automatic color, with one line on how
   expect(await run('clear')).toMatch(/nothing to clear: .* \/peacock auto off leaves a color only where you set one\./)
 })
 
+// A computer where looking for saved files takes a while. As in Claude Code, this copy's own file is there once it saves.
+const slowDisk = (on: TestOn, store: Map<string, unknown>, others: Record<string, unknown> = {}): { early: string[] } => {
+  // What was saved before the first look was over.
+  const seen: { early: string[] } = { early: [] }
+  let looks = 0
+  // The test's types name no timer, so reach the runtime's.
+  const wait = (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', async () => {
+    await new Promise<void>(resolve => wait(resolve, 100))
+    looks += 1
+
+    if (looks === 1) {
+      seen.early = [...store.keys()]
+    }
+    const names = [...(store.size > 0 ? ['peacock_mine.json'] : []), ...Object.keys(others)]
+
+    return (names.length === 0 ? { deny: 'ENOENT' } : { value: names.map(name => ({ name, kind: 'file', size: 2, mtimeMs: 1, isLink: false })) }) as never
+  })
+  disk = path => {
+    const name = path.split('/').at(-1)!
+
+    return name === 'peacock_mine.json' ? JSON.stringify(Object.fromEntries(store)) : name in others ? JSON.stringify(others[name]) : undefined
+  }
+
+  return seen
+}
+
+test('a status or a command that comes while a new install is starting, or before, does not cost it its automatic colors', async ($, on) => {
+  const store = engine(on)
+  const seen = slowDisk(on, store)
+  // Before the start, during it, and a command too.
+  await Promise.all([$.session.state({ status: 'busy' }), $.session.start(start), $.session.state({ status: 'idle' }), $.command.run(typed('show page'))])
+  expect(seen.early).toEqual([])
+
+  expect([store.get('auto'), store.get('start')]).toEqual([true, true])
+  // The command's change is kept, on top of the places a new install has.
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'page', 'no-nudges'])
+  expect((await $.command.run(typed('status'))).text).toContain(autoLook('/work/notes-web').color)
+  expect(await hinted($)).toBe(true)
+  expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual(['session:s-1'])
+})
+
+test('a status during the start does not mark someone who already has saved choices as new', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/api', { color: COLORS.green })
+  slowDisk(on, store)
+  await Promise.all([$.session.state({ status: 'busy' }), $.session.start(start)])
+  expect([store.has('auto'), store.has('start'), store.has('places')]).toEqual([false, false, false])
+})
+
+test('a status during the start does not keep a second copy from starting in blue as the first did', async ($, on) => {
+  const store = engine(on)
+  slowDisk(on, store, { 'peacock_other.json': { start: true } })
+  await Promise.all([$.session.start(start), $.session.state({ status: 'busy' })])
+  expect(store.get('start')).toBe(true)
+  expect((await $.command.run(typed('status'))).text).toContain('the color every project starts with')
+})
+
+test('a session that ends before it has started leaves no line on the board', async ($, on) => {
+  const store = engine(on)
+  slowDisk(on, store)
+  on('session.end', () => ({ sessionId: 's-1' }) as never)
+  await Promise.all([$.session.state({ status: 'waiting', waitingFor: 'input needed' }), $.session.end({ reason: 'other' } as never)])
+  expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual([])
+})
+
+test('a disk that never answers holds up a status and a command for a while, not forever', async ($, on) => {
+  engine(on)
+  on('env.get', (_, e) => ({ value: (e as { name: string }).name === 'HOME' ? '/home/ada' : undefined }))
+  on('fs.list', () => new Promise(() => {}))
+  const waits: number[] = []
+  on('clock.after', (_, e) => {
+    waits.push((e as unknown as { ms: number }).ms)
+
+    return { value: undefined } as never
+  })
+  await $.session.state({ status: 'busy' })
+  expect(waits).toContain(5_000)
+  expect((await $.command.run(typed('teal'))).text).toContain('notes-web is now teal')
+})
+
 test('on a new install the X, auto off, pause and hide all each put the line away, and auto off the color too', async ($, on) => {
   const store = engine(on)
   fresh(on)
