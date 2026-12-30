@@ -1317,6 +1317,27 @@ test('headings and tool rows are the color as chosen where it can be read, and a
   expect(shade('light')).not.toBe(COLORS.orange)
 })
 
+test('with the page tinted, a heading that is too faint on the tint takes a shade, and is the color as chosen again without it', { timeoutMs: 20_000 }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('show headings'))
+  const inputs = (): Record<'light' | 'dark', Record<string, string>> => (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+
+  for (const [name, color] of Object.entries(COLORS)) {
+    await $.command.run(typed(name))
+    await $.command.run(typed('hide page'))
+    const faint = ['blue', 'brown', 'purple'].includes(name)
+    const plain = inputs().light['text-user-message']
+    await $.command.run(typed('show page'))
+    const tinted = inputs()
+    expect(contrast(tinted.light['text-user-message']!, tinted.light['gray-10']!), `${name}, light`).toBeGreaterThanOrEqual(4.6)
+    expect(contrast(tinted.dark['text-user-message']!, tinted.dark['gray-850']!), `${name}, dark`).toBeGreaterThanOrEqual(4.6)
+    // Only the three that are too faint on the tint change.
+    expect(tinted.light['text-user-message'] === plain, name).toBe(!faint)
+    if (faint) expect(plain).toBe(color)
+  }
+})
+
 test('border draws a border in the color around your own bubbles', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })

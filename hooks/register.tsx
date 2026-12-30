@@ -1642,10 +1642,13 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
       const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
+      const { light, dark } = theme.inputs as { light: Record<string, string>; dark: Record<string, string> }
+      // With the page tinted, the words sit on the tint, which can be darker in light mode than the plain page.
+      const reads = (plain: string, tinted?: string): boolean => [plain, ...(page && tinted !== undefined ? [tinted] : [])].every(on => contrast(c, on) >= HEADING_BAR)
       theme.inputs = {
         ...theme.inputs,
-        light: { ...theme.inputs.light, 'text-user-message': (contrast(c, HEADING_ON.light) >= HEADING_BAR ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
-        dark: { ...theme.inputs.dark, 'text-user-message': (contrast(c, HEADING_ON.dark) >= HEADING_BAR ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
+        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light, light['gray-10']) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
+        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark, dark['gray-850']) ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
       }
       style.UserMessage = { color: 'text-primary' }
     }

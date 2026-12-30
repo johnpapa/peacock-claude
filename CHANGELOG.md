@@ -33,6 +33,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
+- **Headings and tool rows keep your project's color in light mode with `page` on.** Blue headings turned black there, because the color was too faint on the tint. Blue, brown and purple now take a darker shade there. ([#217](https://github.com/johnpapa/peacock-claude/pull/217))
 - A row on the board no longer gets stuck on "Opening" when Peacock for Claude reloads, as after an update, while the app is still answering. ([#216](https://github.com/johnpapa/peacock-claude/pull/216))
 - **A new install always gets its automatic colors.** If the session's status changed while Peacock for Claude was still starting for the first time, the install could be taken for an old one, with no automatic colors, ever. This never showed in real first runs. ([#214](https://github.com/johnpapa/peacock-claude/pull/214))
 - **Turning on only `footer` keeps your app theme.** So does `border`, a pet or a backdrop on its own, or `backdrop` with none picked. Each used to replace your theme with default grays and blue. ([#209](https://github.com/johnpapa/peacock-claude/pull/209))
