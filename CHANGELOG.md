@@ -33,7 +33,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
-- **Bubbles, fireflies and pets stay still when your computer is set to reduce motion.** Only snowflakes and nudges did before. ([#PRNUM](https://github.com/johnpapa/peacock-claude/pull/PRNUM))
+- **Bubbles, fireflies and pets stay still when your computer is set to reduce motion.** Only snowflakes and nudges did before. ([#215](https://github.com/johnpapa/peacock-claude/pull/215))
 - **Turning on only `footer` keeps your app theme.** So does `border`, a pet or a backdrop on its own, or `backdrop` with none picked. Each used to replace your theme with default grays and blue. ([#209](https://github.com/johnpapa/peacock-claude/pull/209))
 - **`/peacock show` and `/peacock hide` work while Peacock for Claude is paused:** the change is saved and shows when you resume, and the reply says so. They used to answer that it is paused and forget what you asked for. ([#197](https://github.com/johnpapa/peacock-claude/pull/197))
 - `/peacock pet` and `/peacock backdrop` work while paused in the same way. ([#199](https://github.com/johnpapa/peacock-claude/pull/199))
