@@ -13,7 +13,7 @@ import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
-const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'clear']
+const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'reset', 'clear']
 const BEAT_MS = 15_000
 // How often a session looks whether the board's details were turned on or off in another one. It reads one saved value.
 const PEEK_MS = 3_000
@@ -70,6 +70,7 @@ const NEXT: Record<string, string> = {
   ask: 'let Claude run Peacock for Claude when you ask in plain words',
   pause: 'no Peacock colors anywhere',
   resume: 'bring the colors back',
+  reset: 'only the places it starts with, and no backdrop or pet here',
   clear: "forget this project's color, icon, backdrop and pet",
 }
 const GROUPS: [string, [string, string][]][] = [
@@ -127,6 +128,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Undo', [
     ['/peacock pause', 'no Peacock colors anywhere: Claude looks as it did before Peacock, in every project. Your choices are kept'],
     ['/peacock resume', 'bring the colors back'],
+    ['/peacock reset', 'go back to how it starts: only the accent, band and icon places on, in every project, and this project\'s backdrop and pet forgotten. Colors, icons and favorites are kept'],
     ['/peacock clear', 'forget everything you set for this project: its color, icon, backdrop and pet. The project has no color again, or its automatic one if /peacock auto is on'],
     ['/peacock clear all', 'delete everything Peacock has saved, in every project: colors, icons, backdrops, pets, places and favorites. Peacock is left paused; this cannot be undone'],
   ]],
@@ -658,6 +660,9 @@ function savedWords(saved: Saved): string[] {
 
   return [...new Set(words)]
 }
+
+/** Words as they read in a sentence: a, b and c. */
+const sentence = (words: string[]): string => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && typeof (value as Row).id === 'string' && typeof (value as Row).at === 'number'
@@ -1769,6 +1774,71 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     return done($, 'Everything Peacock saved is cleared: every project\'s color, icon, backdrop and pet, your places and your favorites. Peacock is paused, so Claude looks as it did before Peacock. /peacock resume starts fresh.')
   }
 
+  if (verb === 'reset') {
+    if (value !== '') {
+      return { text: `Peacock for Claude doesn't know "reset ${value}". /peacock reset is the whole command.${/^icons?$/i.test(value) ? ' /peacock icon reset drops the icon you chose.' : ''} Nothing changed.` }
+    }
+    if (await isOff($)) {
+      return { text: 'Peacock for Claude is paused, so nothing was reset. /peacock resume brings it back.' }
+    }
+    const places = await savedPlaces($)
+    const extra = places.filter(place => !DEFAULT_PLACES.includes(place))
+    const missing = DEFAULT_PLACES.filter(place => !places.includes(place))
+    // The backdrop and the pet, with their strengths. The color and the icon are not part of a reset.
+    const { color: _color, glyph: _glyph, isCleared: _isCleared, ...scenery } = saved
+    const mine = savedWords(scenery)
+    const isMoved = extra.length > 0 || missing.length > 0
+
+    if (!isMoved && mine.length === 0) {
+      return done($, `There is nothing to reset: only the places Peacock for Claude starts with are on, and ${project} has no backdrop or pet.`)
+    }
+    const changes = [
+      ...(extra.length > 0 ? [`turns off ${sentence(extra)}`] : []),
+      ...(missing.length > 0 ? [`turns on ${sentence(missing)}`] : []),
+    ]
+    const question = `Go back to how Peacock for Claude starts? ${isMoved ? `This ${changes.join(' and ')}, in every project.` : ''}${mine.length > 0 ? `${isMoved ? ' It also' : 'This'} forgets the ${sentence(mine)} of ${current.name}.` : ''} Colors, icons and favorites are kept.`
+    const { scene, strength } = await readBackdrop($, current.root)
+    const pet = await readPet($, current.root)
+
+    if (!(await sure($, question, 'Reset'))) {
+      return { text: 'Nothing was reset.' }
+    }
+    // The yes was about what the question named, as with clear. The project is saved first: if it changed, so do no places.
+    let isSame = JSON.stringify(await savedPlaces($)) === JSON.stringify(places)
+
+    if (isSame) {
+      await edit($, key, now => {
+        isSame = JSON.stringify(now ?? {}) === JSON.stringify(saved)
+
+        if (!isSame || mine.length === 0) {
+          return now
+        }
+        const { scene: _scene, strength: _strength, pet: _pet, petStrength: _petStrength, ...kept } = saved
+
+        return Object.keys(kept).length === 0 ? undefined : kept
+      })
+    }
+    if (!isSame) {
+      return { text: 'Nothing was reset: your choices changed while the question was open. Run /peacock reset again to see what it would do now.' }
+    }
+    if (isMoved) {
+      await editPlaces($, () => DEFAULT_PLACES)
+    }
+    await apply($)
+    await watchAsks($)
+    await $.ui.invalidate('ui.render')
+    // Picking a scene or a pet turns its place on too, so these come before the places that were hidden.
+    const hide = [...missing, ...(scene !== undefined && !places.includes('backdrop') ? ['backdrop'] : []), ...(pet !== undefined && !places.includes('pet') ? ['pet'] : [])]
+    const back = [
+      ...(scene === undefined ? [] : [`/peacock backdrop ${scene} ${strength}`]),
+      ...(pet === undefined ? [] : [`/peacock pet ${pet.pet} ${pet.strength}`]),
+      ...(extra.length > 0 ? [`/peacock show ${extra.join(' ')}`] : []),
+      ...(hide.length > 0 ? [`/peacock hide ${hide.join(' ')}`] : []),
+    ]
+
+    return done($, `Peacock for Claude is back to how it starts${isMoved ? ', in every project' : ''}.${mine.length > 0 ? ` The ${sentence(mine)} of ${project} ${mine.length > 1 ? 'are' : 'is'} forgotten.` : ''} Colors, icons and favorites are kept.${back.length === 0 ? '' : ` To undo this: ${back.map(line => `\`${line}\``).join(', then ')}.`}`)
+  }
+
   if (verb === 'clear') {
     const mine = savedWords(saved)
 
@@ -1778,7 +1848,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const question =
       mine.length === 0
         ? `Clear the blue ${current.name} started with? It will have no color until you set one.`
-        : `Forget everything you set for ${current.name}: its ${mine.join(', ').replace(/, ([^,]*)$/, ' and $1')}?${(await isAuto($)) ? ' Its color and icon will be the automatic ones.' : current.isStart ? ' The blue it started with goes too.' : ''} It cannot be undone.`
+        : `Forget everything you set for ${current.name}: its ${sentence(mine)}?${(await isAuto($)) ? ' Its color and icon will be the automatic ones.' : current.isStart ? ' The blue it started with goes too.' : ''} It cannot be undone.`
 
     if (!(await sure($, question, 'Clear this project'))) {
       return { text: 'Nothing was cleared.' }

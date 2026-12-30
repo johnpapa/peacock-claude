@@ -108,10 +108,11 @@ Pick by how much you want to undo:
 | Command | What it does | What it keeps |
 | --- | --- | --- |
 | `/peacock pause` | Makes Claude look as it did before, in every project | Everything. `/peacock resume` brings it back |
+| `/peacock reset` | Leaves only [the places that start on](defaults.md), in every project, and forgets this project's backdrop and pet. The reply gives the commands that undo it | Every color, icon, and favorite, and the backdrops and pets of other projects, hidden until you show them |
 | `/peacock clear` | Forgets this project's color, icon, backdrop, and pet, and leaves it with no color | Your places, your favorites, and every other project |
 | `/peacock clear all` | Deletes what is saved for every project, and pauses. Can't be undone | Only whether Claude can run commands for you |
 
-Both `clear` commands ask first. So does deleting a favorite, or replacing one with another color.
+`reset` and both `clear` commands ask first. So does deleting a favorite, or replacing one with another color.
 
 ## Ask in plain words
 
