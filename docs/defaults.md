@@ -12,7 +12,7 @@ To go back to this and keep your colors and icons, type:
 /peacock reset
 ```
 
-It turns off [nudges](nudges.md) and every other place that starts off, in every project, and forgets this project's backdrop and pet. The estimated cost, details, plain words, and automatic colors stay as you set them.
+It turns off [nudges](nudges.md) and every other place that starts off, in every project, and forgets this project's backdrop and pet. The estimated cost, activity, plain words, and automatic colors stay as you set them.
 
 ## On
 
