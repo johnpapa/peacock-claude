@@ -5057,7 +5057,7 @@ test('a hidden nudge stays hidden through sleep, activity off and on, and nudges
   const permission = { ...asking, id: 's-3', name: 'shop', root: '/shop', since: 900_000, doing: { text: 'Asks to edit cart.ts' } }
   const { doing: _question, ...questionUntold } = question
   const { doing: _permission, ...permissionUntold } = permission
-  const save = (...lines: { id: string }[]) => lines.forEach(line => store.set(`session:${line.id}`, { ...line, at: clock }))
+  const save = (...lines: { id: string; since?: number; doing?: unknown }[]) => lines.forEach(line => store.set(`session:${line.id}`, { ...line, at: clock }))
   store.delete('session:s-4')
   save(question, permission)
   expect(await seen()).toEqual(['peacock-nudge-hide-all'])
@@ -5091,7 +5091,7 @@ test('a hidden nudge stays hidden through sleep, activity off and on, and nudges
   }
 
   // A new question, even in the same wait, and a new permission each nudge again.
-  save({ ...question, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10' } } } as never)
+  save({ ...question, doing: { text: 'Asks: Again?', question: { ...simulator, id: 'toolu_10' } } })
   expect(await seen()).toEqual(['peacock-nudge-hide-0'])
   save(question, { ...permission, since: clock })
   expect(await seen()).toEqual(['peacock-nudge-hide-all'])
