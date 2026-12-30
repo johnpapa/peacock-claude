@@ -2453,11 +2453,15 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Whether a message came since the last turn began. A turn doesn't say who began it: with none, it goes on with the same job.
+  let isAsked = false
+
   // What this session is doing, for its line on the board. Each of these only watches: the answer is always the one
   // beneath. An agent's own calls are left out, because the session's line is about the session.
   on('turn.start', ($, e, next) => {
     if (e.agentId === undefined) {
-      activity.start()
+      activity.start(!isAsked)
+      isAsked = false
       void retell($)
     }
 
@@ -2574,6 +2578,8 @@ export const register: Register = on => {
   // Claude's tool is listed as each message is sent, in time for that message, so it follows /peacock ask.
   // Not at session start: with a tool listed there, the desktop app's spinner kept going when the first thing sent was a command.
   on('prompt.submit', async ($, e, next) => {
+    // Claude Code sends these itself, such as when work in the background ended.
+    isAsked ||= e.origin?.kind !== 'task-notification' && e.origin?.kind !== 'auto-continuation'
     await listTool($)
     // From the first message on, this session shows who else waits.
     if (!(await read($, spoken))) {

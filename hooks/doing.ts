@@ -101,6 +101,9 @@ export class Activity {
   private tasks = new Map<string, Task>()
   // Whether a task was seen that this copy never saw made, as after an update of the mod. Then a count would be wrong.
   private isPartial = false
+  // The steps made or changed since the person's last message, by id. Any other is left from an earlier job, which the
+  // person may have stopped: Claude keeps it on its list, so it still counts, but it isn't what the session does now.
+  private readonly touched = new Set<string>()
   private isTurn = false
   // The files changed since the person's last message, by path, each with its name.
   private readonly edited = new Map<string, string>()
@@ -109,7 +112,11 @@ export class Activity {
   private isRefused = false
   private ended: string | undefined
 
-  start(): void {
+  /** A turn begins. `isSameJob` is for one that no message began, such as when work in the background ended. */
+  start(isSameJob = false): void {
+    if (!isSameJob || this.ended === 'aborted') {
+      this.touched.clear()
+    }
     this.running.clear()
     this.edited.clear()
     this.isRefused = false
@@ -181,11 +188,15 @@ export class Activity {
     if (tool === 'TodoWrite' && Array.isArray(result.newTodos ?? input.todos)) {
       this.isPartial = false
       this.tasks = new Map(((result.newTodos ?? input.todos) as unknown[]).map(fields).filter(todo => isTaskStatus(todo.status)).map((todo, at) => [String(at), { name: oneLine(todo.activeForm) || oneLine(todo.content), status: todo.status as string }]))
+      this.touched.clear()
+      this.touch(...this.tasks.keys())
     }
     if (tool === 'TaskList' && Array.isArray(result.tasks)) {
       const was = this.tasks
       this.isPartial = false
       this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
+      // Claude only read its list, so a step is no newer for that, unless it changed meanwhile. One never seen before can be old.
+      this.touch(...[...this.tasks].filter(([id, task]) => (was.get(id)?.status ?? task.status) !== task.status).map(([id]) => id))
     }
     if (tool === 'TaskCreate' && fields(result.task).id !== undefined) {
       // A new list starts once every step of the last one is done.
@@ -193,6 +204,7 @@ export class Activity {
         this.tasks.clear()
         this.isPartial = false
       }
+      this.touch(String(fields(result.task).id))
       this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending' })
     }
     if (tool === 'TaskUpdate' && typeof input.taskId === 'string' && result.success !== false) {
@@ -200,6 +212,7 @@ export class Activity {
 
       if (status === 'deleted') {
         this.tasks.delete(id)
+        this.touched.delete(id)
 
         return
       }
@@ -211,12 +224,19 @@ export class Activity {
         this.tasks.delete(id)
       }
       this.tasks.set(id, next)
+      this.touch(id)
+    }
+  }
+
+  private touch(...ids: string[]): void {
+    for (const id of ids) {
+      this.touched.add(id)
     }
   }
 
   private steps(): { done: number; of: number; name?: string } {
     const all = [...this.tasks.values()]
-    const current = all.filter(task => task.status === 'in_progress').at(-1)
+    const current = [...this.tasks].filter(([id, task]) => task.status === 'in_progress' && this.touched.has(id)).at(-1)?.[1]
 
     return { done: all.filter(task => task.status === 'completed').length, of: all.length, ...(current === undefined ? {} : { name: current.name }) }
   }
@@ -265,7 +285,7 @@ export class Activity {
       return this.isTurn && this.running.size === 0 ? say('Thinking') : say('Working on your last message')
     }
     // One that stopped early says so, before anything it did.
-    const left = !this.isPartial && done < of ? `${done} of ${of} steps done` : ''
+    const left = !this.isPartial && this.touched.size > 0 && done < of ? `${done} of ${of} steps done` : ''
     const why = this.ended === 'aborted' ? 'You stopped it' : this.ended === 'error' ? 'Stopped by an error' : this.ended === 'refusal' ? 'Claude declined to go on' : ''
 
     return why === '' && left === '' ? say(this.outcome()) : say(why === '' ? `Stopped with ${left}` : left === '' ? why : `${why}, with ${left}`)
