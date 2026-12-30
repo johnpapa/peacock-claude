@@ -4624,6 +4624,59 @@ test('show and hide typed while paused are saved, draw nothing until resume, and
   expect(await run('hide messages')).toMatch(/^Turned off messages\./)
 })
 
+test('a pet or a backdrop picked while paused is saved, draws nothing until resume, and says so', async ($, on) => {
+  const store = engine(on)
+  const key = 'look:/work/notes-web'
+  await $.session.start(start)
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+  const scene = (): string | undefined => (painted.at(-1) as { backdrop?: { scene: string } } | null)?.backdrop?.scene
+  const waits = 'Peacock for Claude is paused, so nothing shows until you type /peacock resume.'
+  await run('green')
+  await run('pause')
+  painted.length = 0
+
+  expect(await run('pet dog soft')).toMatch(/Saved\. notes-web now has a pet [^]*is paused, so nothing shows until[^]*Places on: .*pet/)
+  expect(await run('pet strength bold')).toContain('Saved. ')
+  expect(await run('backdrop firefly')).toContain('Saved. notes-web now has the firefly backdrop, soft.')
+  expect(await run('backdrop strength medium')).toContain(`Saved. The backdrop is now medium. ${waits}`)
+  expect(await run('backdrop cat')).toContain('Saved. ')
+  expect(await run('pet')).toContain(waits)
+  expect(await run('backdrop')).toContain(waits)
+  expect(store.get(key)).toEqual({ color: COLORS.green, pet: 'cat', petStrength: 'bold', scene: 'firefly', strength: 'medium' })
+  expect(store.get('off')).toBe(true)
+  await tick()
+  expect(painted.every(one => one === null)).toBe(true)
+
+  // A word that is wrong saves nothing, paused or not.
+  const saved = [store.get(key), store.get('places')]
+  for (const args of ['pet dgo', 'pet cat loud', 'backdrop aurora', 'backdrop firefly loud', 'pet strength']) {
+    expect(await run(args)).not.toContain('Saved')
+    expect([store.get(key), store.get('places')]).toEqual(saved)
+  }
+
+  expect(await run('resume')).toContain('Backdrop: firefly, medium · Pet: ')
+  expect(scene()).toBeDefined()
+
+  // Off is saved too, and once it runs again the reply no longer says saved.
+  await run('pause')
+  expect(await run('pet off')).toContain('Saved. Hid the pet.')
+  expect(await run('backdrop off')).toContain('Saved. Turned off the backdrop.')
+  await run('resume')
+  expect(scene()).toBeUndefined()
+  expect(await run('pet cat')).toMatch(/^notes-web now has a pet/)
+})
+
+test('a pet picked while paused in a project with no color shows after resume', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('pause'))
+  painted.length = 0
+  await $.command.run(typed('pet cat'))
+  expect(painted.every(one => one === null)).toBe(true)
+  await $.command.run(typed('resume'))
+  expect(painted.at(-1)).toMatchObject({ backdrop: {} })
+})
+
 test('with icons hidden, a project with only an icon looks like one with nothing set', async ($, on) => {
   const store = engine(on)
   await $.session.start(start)

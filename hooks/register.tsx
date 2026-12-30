@@ -1642,6 +1642,9 @@ const flagged = async ($: EngineInterface, text: string): Promise<{ text: string
 // A command that changed something says what it did, then shows the status.
 const done = async ($: EngineInterface, did: string): Promise<{ text: string }> => flagged($, `${did}\n\n${await statusBlock($)}`)
 
+/** Said while paused, after a choice is saved or listed: it is kept, and draws nothing yet. */
+const UNTIL_RESUMED = 'Peacock for Claude is paused, so nothing shows until you type /peacock resume.'
+
 /** Said when a project has no backdrop to show: what to pick, and why when the one it had is gone. */
 const noScene = (project: string, gone?: string): string =>
   `${gone === undefined ? '' : `The ${gone} backdrop is gone. `}${project} has no backdrop yet: pick one with ${Object.keys(SCENES).map(scene => `/peacock backdrop ${scene}`).join(', ').replace(/, (?=[^,]*$)/, ' or ')}.`
@@ -1933,12 +1936,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     }
     // A change made while paused is saved like any other, and draws nothing until the person resumes. The reply says so.
     const paused = await isOff($)
-    const later = 'Peacock for Claude is paused, so nothing shows until you type /peacock resume.'
     const places = await savedPlaces($)
     const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
 
     if (rest.length === 0) {
-      return flagged($, `${paused ? `${later} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
+      return flagged($, `${paused ? `${UNTIL_RESUMED} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
     }
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
@@ -1969,11 +1971,15 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return done($, `${paused ? 'Saved: every place is off, in every project, so nothing will show after /peacock resume either.' : 'Turned off every place, in every project, so nothing from Peacock for Claude shows now.'} Your colors and other choices are kept. ${places.length === 0 ? '/peacock show accent band icon turns on the three it starts with.' : `/peacock show ${places.join(' ')} turns on what was on.`}`)
     }
 
-    return done($, `${paused ? 'Saved: turned' : 'Turned'} ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${paused ? ` ${later}` : ''}${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
+    return done($, `${paused ? 'Saved: turned' : 'Turned'} ${verb === 'show' ? 'on' : 'off'} ${isAll ? 'every place, in every project' : named.join(', ')}.${paused ? ` ${UNTIL_RESUMED}` : ''}${petless ? ` ${project} has no pet yet: pick one with /peacock pet cat, or see them all with /peacock pet.` : ''}${isBare ? ` ${noScene(project, chosen.gone)}` : ''}`)
   }
 
   // The cat and dog were once scenes, so /peacock backdrop cat still works. It leaves the backdrop alone.
   const wasScene = verb === 'backdrop' && isPet((rest[0] ?? '').toLowerCase())
+
+  // As with show and hide, a pet or a backdrop picked while paused is saved and waits for the person to resume.
+  const paused = (verb === 'pet' || verb === 'backdrop') && (await isOff($))
+  const kept = (did: string): Promise<{ text: string }> => done($, paused ? `Saved. ${did} ${UNTIL_RESUMED}` : did)
 
   if (verb === 'pet' || wasScene) {
     // "red panda" and "red-panda" work too.
@@ -1986,17 +1992,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (first === '') {
       const state = mine === undefined ? `${project} has no pet yet.` : isShowing ? `The pet is on: ${petLabel(mine.pet)}, ${mine.strength}.` : `The pet is hidden. /peacock show pet brings back the ${petLabel(mine.pet)}.`
 
-      return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock pet <pet> or /peacock pet strength <level>.` }
-    }
-    if (await isOff($)) {
-      return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
+      return { text: `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.${paused ? ` ${UNTIL_RESUMED}` : ''}\n\n${choices}\n\nPick with /peacock pet <pet> or /peacock pet strength <level>.` }
     }
     if (first === 'off') {
       await editPlaces($, now => now.filter(place => place !== 'pet'))
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, 'Hid the pet. /peacock show pet brings it back.')
+      return kept('Hid the pet. /peacock show pet brings it back.')
     }
     if (first === 'strength') {
       if (!isStrength(second) || extra.length > 0) {
@@ -2009,7 +2012,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, isShowing ? `The ${petLabel(mine.pet)} is now ${second}.` : `The ${petLabel(mine.pet)} will be ${second}. It is hidden: /peacock show pet brings it back.`)
+      return kept(isShowing ? `The ${petLabel(mine.pet)} is now ${second}.` : `The ${petLabel(mine.pet)} will be ${second}. It is hidden: /peacock show pet brings it back.`)
     }
     if (!isPet(first) || (second !== '' && !isStrength(second)) || extra.length > 0) {
       const meant = nearest(first, [...Object.keys(PETS), 'strength', 'off'])
@@ -2023,7 +2026,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${wasScene ? `The ${petLabel(first)} is a pet now, so it leaves the backdrop alone. ` : ''}${project} now has a pet ${petLabel(first)}, ${strength}. It shows in the desktop app.${current.isPlain ? ' It is cyan until this project has a color, such as /peacock green.' : ''}`)
+    return kept(`${wasScene ? `The ${petLabel(first)} is a pet now, so it leaves the backdrop alone. ` : ''}${project} now has a pet ${petLabel(first)}, ${strength}. It shows in the desktop app.${current.isPlain ? ' It is cyan until this project has a color, such as /peacock green.' : ''}`)
   }
 
   if (verb === 'backdrop') {
@@ -2036,17 +2039,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (first === '') {
       const state = isShowing ? `The backdrop is on: ${chosen.scene}, ${chosen.strength}.` : chosen.scene === undefined ? noScene(project, chosen.gone) : `The backdrop is off. /peacock backdrop ${chosen.scene} turns it on.`
 
-      return flagged($, `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.`)
-    }
-    if (await isOff($)) {
-      return { text: 'Peacock is paused, so nothing shows anywhere. /peacock resume brings it back.' }
+      return flagged($, `${state} It shows in the desktop app, not the terminal, VS Code or the mobile app yet.${paused ? ` ${UNTIL_RESUMED}` : ''}\n\n${choices}\n\nPick with /peacock backdrop <scene> or /peacock backdrop strength <level>.`)
     }
     if (first === 'off') {
       await editPlaces($, now => now.filter(place => place !== 'backdrop'))
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, 'Turned off the backdrop.')
+      return kept('Turned off the backdrop.')
     }
     if (first === 'strength') {
       if (!isStrength(second) || extra.length > 0) {
@@ -2056,7 +2056,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       await apply($)
       await $.ui.invalidate('ui.render')
 
-      return done($, isShowing ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. ${chosen.scene === undefined ? noScene(project, chosen.gone) : `It is off: /peacock backdrop ${chosen.scene} turns it on.`}`)
+      return kept(isShowing ? `The backdrop is now ${second}.` : `The backdrop will be ${second}. ${chosen.scene === undefined ? noScene(project, chosen.gone) : `It is off: /peacock backdrop ${chosen.scene} turns it on.`}`)
     }
     if (GONE_SCENES.includes(first)) {
       return { text: `The ${first} backdrop is gone, so nothing changed. ${choices} Pick one with /peacock backdrop bubbles.` }
@@ -2078,7 +2078,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await apply($)
     await $.ui.invalidate('ui.render')
 
-    return done($, `${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
+    return kept(`${project} now has the ${first} backdrop, ${strength}. It shows in the desktop app.`)
   }
 
   if (verb === 'surprise') {
