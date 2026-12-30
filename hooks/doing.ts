@@ -93,7 +93,9 @@ export function questionIn(id: string, input: unknown): Doing['question'] {
   return { id, text, options, ...(first.multiSelect === true ? { multi: true as const } : {}), ...(rest.length === 0 ? {} : { more: rest.length }) }
 }
 
-type Task = { name: string; status: string }
+// `agent` is the agent that added the step, and `isAgents` says that agent is also the one that started it.
+// `isOld` marks a step of an earlier list, all done. It is kept because Claude Code still lists it.
+type Task = { name: string; status: string; agent?: string; isAgents?: boolean; isOld?: boolean }
 const isTaskStatus = (status: unknown): status is string => status === 'pending' || status === 'in_progress' || status === 'completed'
 
 /** What this session has seen itself do. It is kept in memory only: `now` makes the line that is saved. */
@@ -104,9 +106,12 @@ export class Activity {
   private asks: { key: string; text: string }[] = []
   private question: Doing['question']
   private tasks = new Map<string, Task>()
+  // The agents whose steps the session carries out. The steps of any other agent are known but not the session's:
+  // Claude Code keeps them all in one list.
+  private readonly plans = new Set<string>()
   // Whether a task was seen that this copy never saw made, as after an update of the mod. Then a count would be wrong.
   private isPartial = false
-  // The steps made or changed since the person's last message, by id. Any other is left from an earlier job, which the
+  // The steps the session made or changed since the person's last message, by id. Any other is left from an earlier job, which the
   // person may have stopped: Claude keeps it on its list, so it still counts, but it isn't what the session does now.
   private readonly touched = new Set<string>()
   private isTurn = false
@@ -154,8 +159,8 @@ export class Activity {
     this.asks.push({ key: keyOf(tool, input), text: said === undefined ? `Asks to use ${oneLine(tool, 60)}` : `Asks to ${said.does} ${said.what}` })
   }
 
-  /** A call ended, whether or not it worked. */
-  done(id: string, tool: string, input: unknown, result?: unknown): void {
+  /** A call ended, whether or not it worked. `agent` is the id of the agent that made it, if one did. */
+  done(id: string, tool: string, input: unknown, result?: unknown, agent?: string): void {
     this.running.delete(id)
 
     if (this.question?.id === id) {
@@ -172,7 +177,7 @@ export class Activity {
     if (EDITS.has(tool) && typeof changed === 'string' && fields(result).success !== false) {
       this.edited.set(changed, file(changed))
     }
-    this.track(tool, fields(input), fields(result))
+    this.track(tool, fields(input), fields(result), agent)
   }
 
   /** No call is running any more, whatever became of each. */
@@ -188,29 +193,50 @@ export class Activity {
     this.question = undefined
   }
 
-  // Claude's own list of steps, from the calls that change it.
-  private track(tool: string, input: Input, result: Input): void {
-    if (tool === 'TodoWrite' && Array.isArray(result.newTodos ?? input.todos)) {
-      this.isPartial = false
-      this.tasks = new Map(((result.newTodos ?? input.todos) as unknown[]).map(fields).filter(todo => isTaskStatus(todo.status)).map((todo, at) => [String(at), { name: oneLine(todo.activeForm) || oneLine(todo.content), status: todo.status as string }]))
-      this.touched.clear()
-      this.touch(...this.tasks.keys())
+  // The steps that count as the session's: its own, and those of an agent whose plan it carries out.
+  private own(): [string, Task][] {
+    return [...this.tasks].filter(([, task]) => task.isOld !== true && (task.agent === undefined || this.plans.has(task.agent)))
+  }
+
+  // Sets these steps aside if all are done, and says whether they were.
+  private retire(steps: [string, Task][]): boolean {
+    const isDone = steps.every(([, task]) => task.status === 'completed')
+
+    if (isDone) {
+      steps.forEach(([id, task]) => this.tasks.set(id, { ...task, isOld: true }))
     }
-    if (tool === 'TaskList' && Array.isArray(result.tasks)) {
+
+    return isDone
+  }
+
+  // A new list starts once every step of the last one is done.
+  private startOver(): void {
+    if (this.retire(this.own())) {
+      this.plans.clear()
+      this.isPartial = false
+    }
+  }
+
+  // Claude's own list of steps, from the calls that change it. An agent's calls can change it too.
+  private track(tool: string, input: Input, result: Input, agent?: string): void {
+    if (agent === undefined && tool === 'TodoWrite' && Array.isArray(result.newTodos ?? input.todos)) {
+      this.isPartial = false
+      this.tasks = new Map(((result.newTodos ?? input.todos) as unknown[]).map(fields).filter(todo => isTaskStatus(todo.status)).map((todo, at) => [`todo ${at}`, { name: oneLine(todo.activeForm) || oneLine(todo.content), status: todo.status as string }]))
+      this.tasks.forEach((_task, id) => this.touched.add(id))
+    }
+    if (agent === undefined && tool === 'TaskList' && Array.isArray(result.tasks)) {
       const was = this.tasks
       this.isPartial = false
-      this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
-      // Claude only read its list, so a step is no newer for that, unless it changed meanwhile. One never seen before can be old.
-      this.touch(...[...this.tasks].filter(([id, task]) => (was.get(id)?.status ?? task.status) !== task.status).map(([id]) => id))
+      this.tasks = new Map(result.tasks.map(fields).filter(task => isTaskStatus(task.status)).map(task => [String(task.id), { ...was.get(String(task.id)), ...(task.status === 'completed' ? {} : { isOld: false }), name: was.get(String(task.id))?.name || oneLine(task.subject), status: task.status as string }]))
     }
     if (tool === 'TaskCreate' && fields(result.task).id !== undefined) {
-      // A new list starts once every step of the last one is done.
-      if ([...this.tasks.values()].every(task => task.status === 'completed')) {
-        this.tasks.clear()
-        this.isPartial = false
+      if (agent === undefined || this.plans.has(agent)) {
+        this.startOver()
+      } else {
+        this.retire([...this.tasks].filter(([, task]) => task.agent === agent))
       }
-      this.touch(String(fields(result.task).id))
-      this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending' })
+      this.tasks.set(String(fields(result.task).id), { name: oneLine(input.activeForm) || oneLine(input.subject), status: 'pending', ...(agent === undefined ? {} : { agent }) })
+      this.touch(String(fields(result.task).id), agent)
     }
     if (tool === 'TaskUpdate' && typeof input.taskId === 'string' && result.success !== false) {
       const { taskId: id, status } = input
@@ -222,28 +248,45 @@ export class Activity {
         return
       }
       const was = this.tasks.get(id)
+
+      // A step this copy never saw made is taken for the session's own only when the session works on it.
+      if (was === undefined && agent !== undefined) {
+        return
+      }
       this.isPartial ||= was === undefined
-      const next = { name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
+
+      // By starting a step an agent planned, the session takes on that agent's whole plan.
+      if (agent === undefined && status === 'in_progress' && was?.agent !== undefined && !this.plans.has(was.agent)) {
+        this.startOver()
+        this.plans.add(was.agent)
+      }
+      const next = { ...was, name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
+      next.isOld = next.isOld === true && next.status === 'completed'
+
       // The step started last is the one to show, so it goes to the end.
-      if (next.status === 'in_progress') {
+      if (status === 'in_progress') {
+        next.isAgents = agent !== undefined && agent === was?.agent && (was.status !== 'in_progress' || was.isAgents === true)
         this.tasks.delete(id)
       }
       this.tasks.set(id, next)
-      this.touch(id)
+      this.touch(id, agent)
     }
   }
 
-  private touch(...ids: string[]): void {
-    for (const id of ids) {
+  // Only the session's own calls count: an agent of a job the person stopped can still be moving its steps.
+  private touch(id: string, agent?: string): void {
+    if (agent === undefined) {
       this.touched.add(id)
     }
   }
 
-  private steps(): { done: number; of: number; name?: string } {
-    const all = [...this.tasks.values()]
-    const current = [...this.tasks].filter(([id, task]) => task.status === 'in_progress' && this.touched.has(id)).at(-1)?.[1]
+  private steps(): { done: number; of: number; isTouched: boolean; name?: string } {
+    const own = this.own()
+    const all = own.map(([, task]) => task)
+    const touched = own.filter(([id]) => this.touched.has(id)).map(([, task]) => task)
+    const current = touched.filter(task => task.status === 'in_progress' && task.isAgents !== true).at(-1)
 
-    return { done: all.filter(task => task.status === 'completed').length, of: all.length, ...(current === undefined ? {} : { name: current.name }) }
+    return { done: all.filter(task => task.status === 'completed').length, of: all.length, isTouched: touched.length > 0, ...(current === undefined ? {} : { name: current.name }) }
   }
 
   // What became of the last message, for a session that is idle.
@@ -269,7 +312,7 @@ export class Activity {
 
       return first === undefined ? say('Waiting for your answer') : say(rest.length === 0 ? first.text : `${first.text}, and ${rest.length} more`)
     }
-    const { done, of, name } = this.steps()
+    const { done, of, isTouched, name } = this.steps()
 
     if (status.status === 'busy') {
       if (name !== undefined && this.isTurn) {
@@ -290,7 +333,7 @@ export class Activity {
       return this.isTurn && this.running.size === 0 ? say('Thinking') : say('Working on your last message')
     }
     // One that stopped early says so, before anything it did.
-    const left = !this.isPartial && this.touched.size > 0 && done < of ? `${done} of ${of} steps done` : ''
+    const left = !this.isPartial && isTouched && done < of ? `${done} of ${of} steps done` : ''
     const why = this.ended === 'aborted' ? 'You stopped it' : this.ended === 'error' ? 'Stopped by an error' : this.ended === 'refusal' ? 'Claude declined to go on' : ''
 
     return why === '' && left === '' ? say(this.outcome()) : say(why === '' ? `Stopped with ${left}` : left === '' ? why : `${why}, with ${left}`)
