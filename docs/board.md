@@ -68,8 +68,8 @@ Find what you see:
 | --- | --- |
 | A session isn't listed | It runs from a script, such as `claude -p`, or it's a thread of a Claude project |
 | No cloud sessions are listed | Remote Control is off in the session the board is in. Type `/remote-control` |
-| A row has no details | It's idle, you hid details, or it needs `/reload-plugins`. A note on the board names those |
-| A row has no model or cost | It runs without Peacock for Claude, it runs in the cloud, or it needs `/reload-plugins`. A new session has no cost yet |
+| A row has no details | It's idle, you hid details, or it needs a reload: its row says **↻ /reload-plugins**. Type that in the session |
+| A row has no model or cost | It runs without Peacock for Claude, it runs in the cloud, or its row says **↻ /reload-plugins**. A new session has no cost yet |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
 | A closed session is still there | It crashed. It goes away when you next start Claude Code |

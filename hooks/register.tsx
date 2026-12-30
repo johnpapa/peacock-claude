@@ -587,6 +587,9 @@ const hasCards = async ($: EngineInterface): Promise<boolean> => {
 // this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
 const EDGE = 1
 
+// What a row says when its session must be reloaded to show more: the first that fits.
+const RELOADS = ['↻ /reload-plugins', '↻ reload', '↻']
+
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
 const IDLE_MAX = 5
 
@@ -597,13 +600,6 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 // When an idle session became idle, or 0 when that isn't known.
 const finished = (row: Row): number => (typeof row.since === 'number' && Number.isFinite(row.since) ? row.since : 0)
-
-// "shop", "shop and api", or "shop, api, notes and 2 more": short enough for one note.
-const nameList = (names: string[]): string => {
-  const said = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names
-
-  return said.length === 1 ? said[0]! : `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`
-}
 
 // A session whose line is on its way: it can say what it is doing, and hasn't yet. An idle one has nothing to say.
 const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
@@ -2699,8 +2695,6 @@ export const register: Register = on => {
     const isDetailed = await hasDetails($)
     const isCost = await hasCost($)
     const paused = await isOff($)
-    // Documented: set in every cloud session, a project's threads too. Each has a computer of its own.
-    const isCloud = (await $.env.get('CLAUDE_CODE_REMOTE').catch(() => undefined)) === 'true'
     const icons = await isIcons($)
     const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const { folded, isAllIdle, isElsewhereOpen } = await read($, view)
@@ -2781,7 +2775,11 @@ export const register: Register = on => {
       const cost = isCost ? dollars(row.cost) : undefined
       const costRoom = cost === undefined ? 0 : cost.length + 2
       const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
-      const model = row.model !== undefined && words.length + (words === '' ? 0 : 3) + row.model.length + costRoom <= width ? row.model : undefined
+      // A session on an older version has no model or cost to show, or no details. Its row says how to get them, where the
+      // model would be: the command to type there, or less of it in a narrow board.
+      const isBehind = (isCost && !row.canPrice) || (isDetailed && rank(row) < 2 && row.doing === undefined && !row.canTell)
+      const fits = (text: string): boolean => words.length + (words === '' ? 0 : 3) + text.length + costRoom <= width
+      const model = isBehind ? RELOADS.find(fits) : row.model !== undefined && fits(row.model) ? row.model : undefined
       const isCostBelow = cost !== undefined && words !== '' && Math.min(words.length, NAME_KEEPS + (title === undefined || after === undefined ? 0 : after.length + 1)) + costRoom > width
       const hasSecond = words !== '' || model !== undefined || cost !== undefined
       // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
@@ -2923,26 +2921,11 @@ export const register: Register = on => {
     )
     const anyLine = (row: Row | Away) => ('where' in row ? awayLine(row) : line(row))
     const farOf = (status: Away['status']) => far.rows.filter(row => row.status === status)
-    // What the rows can't say goes below them, so the sessions come first: that nothing is colored while paused, that a
-    // session runs an older version with nothing to show, and which sessions the board lists.
-    const behind = isDetailed ? [...new Set((isElsewhereOpen ? list : near).filter(row => rank(row) < 2 && row.doing === undefined && !row.canTell).map(row => row.name))] : []
-    // The same for the cost, which an idle session has too.
-    const priceless = isCost ? [...new Set((isElsewhereOpen ? list : near).filter(row => !row.canPrice).map(row => row.name))] : []
+    // Below the rows is only what no row can say, and it is rare: that nothing is colored while paused, and that the board
+    // has only the sessions that check in. A session to reload says so on its own row.
     const notes = [
-      ...(isCost ? ['Costs are estimates, not your bill.'] : []),
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...(behind.length > 0 && priceless.length === 0 ? [`To see details for ${nameList(behind)}, type /reload-plugins there.`] : []),
-      ...(priceless.length > 0 ? [`To see more for ${nameList(priceless)}, type /reload-plugins there.`] : []),
-      // Which sessions these are. Without Claude Code's own list, only the ones that check in can be known.
-      labels.size === 0
-        ? 'Only sessions that run Peacock for Claude are listed.'
-        : isCloud
-          ? 'Every session open on this cloud computer.'
-          : far.rows.length > 0
-            ? 'Every session open on this computer, and your cloud sessions, which can\'t say when they need you. No threads of a Claude project.'
-            : far.canList
-              ? 'Every session open on this computer. Cloud sessions show while Remote Control is on here.'
-              : 'Every session open on this computer. None from the cloud.',
+      ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
     ]
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
