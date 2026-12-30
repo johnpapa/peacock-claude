@@ -2112,9 +2112,9 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   expect((await board.find({ type: 'Text', text: 'notes-web' }))?.props.wrap).toBe('truncate-end')
   // The words beside the name stay whole: the name is what gives way.
   expect(boxes.some(box => box.text === '\u00a0(this session)' && box.props.flexShrink === 0)).toBe(true)
-  // The line below the icon is a picture with nothing to say, short here because no name is between.
+  // The line below the icon is two pictures with nothing to say: a stem cut to the row's height, and the corner.
   const hooks = await board.findAll({ type: 'Svg' })
-  expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 11, '']])
+  expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 600, ''], [18, 20, '']])
   // Space between the rows shows where each starts and ends.
   expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Waiting for your answer') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
   await board.unmount()
@@ -5438,20 +5438,47 @@ test('every row with a second line has the thin line, and what a session needs i
   add('s-4', 'bare', undefined, {})
   store.set('details', false)
   await start()
-  // Hidden: a short line to the project's name on each row that has one. The row with only a name has nothing to point at.
+  // Hidden: a line to the project's name on each row that has one. The row with only a name has nothing to point at.
   let { texts, hooks } = await draw()
-  expect(hooks).toEqual([11, 11, 11])
+  expect(hooks).toEqual([600, 20, 600, 20, 600, 20])
   expect(texts.join()).not.toMatch(/Needs your|Editing|Checking/)
   expect(texts).toContain('Needs you · 1')
   expect((await draw(60, 'terminal')).texts.filter(text => text === '╰─')).toHaveLength(3)
 
-  // On: down to what it needs or does, past the project's name. The idle row keeps the short one.
+  // On: the same line on each, now down to what it needs or does.
   store.set('details', true)
   await tick()
   ;({ texts, hooks } = await draw())
   expect(texts).toContain('Needs your permission')
   expect(texts).toContain('Editing guide.md')
-  expect(hooks).toEqual([31, 31, 11])
+  expect(hooks).toEqual([600, 20, 600, 20, 600, 20])
+})
+
+test('the thin line ends at the last line of its row, however the words wrap', async ($, on) => {
+  const { add, start, store } = await figured($, on)
+  add('s-2', 'shop', 'Add refunds', { status: 'waiting', doing: { text: 'Asks: Which database should the app use for orders, and should the old one stay for a week or two?' } })
+  store.set('cost', true)
+  await start()
+  await tick()
+  for (const surface of ['desktop', 'terminal'] as const) {
+    for (const bodyColumns of [60, 20]) {
+      const board = await $.ui.mount({ ...PANE, surface, props: { ...PANE.props, bodyColumns } })
+      const boxes = await board.findAll({ type: 'Box' })
+      const terminal = surface === 'terminal'
+      // Only the app knows where words wrap, so the stem has no height of its own and grows into what the row leaves. Every
+      // Box around it has to grow or stretch too, or the corner stays right below the icon.
+      const stems = boxes.filter(box => box.props.height === 0)
+      expect(stems.length).toBe(2)
+      for (const stem of stems) {
+        expect(stem.props).toMatchObject({ flexGrow: 1, flexShrink: 1, overflow: 'hidden' })
+        expect(stem.text.split('\n').filter(part => part === '│')).toHaveLength(terminal ? 30 : 0)
+      }
+      const holders = boxes.filter(box => (box.children as { props?: { height?: unknown } }[]).some(child => child?.props?.height === 0))
+      expect(holders.map(box => [box.props.flexDirection, box.props.flexGrow])).toEqual([['column', 1], ['column', 1]])
+      expect(boxes.filter(box => box.props.alignItems === 'stretch')).toHaveLength(2)
+      await board.unmount()
+    }
+  }
 })
 
 test('a session in another app still says that it waits while details are off', async ($, on) => {
