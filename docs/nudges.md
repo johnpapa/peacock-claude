@@ -19,7 +19,7 @@ Nudges start off. Once on, they work in every project.
 | Asks a question | Asks: Which database should the app use? |
 | Waits for permission | Asks to run a command: npm install |
 
-If you hid [the board's details](board.md#see-what-each-session-is-doing), a nudge says only **Needs your input** or **Needs your permission**.
+If you hid [the board's activity](board.md#see-what-each-session-is-doing), a nudge says only **Needs your input** or **Needs your permission**.
 
 Only sessions that wait on you nudge. One that has finished its reply doesn't.
 
