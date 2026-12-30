@@ -33,7 +33,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
-- **`/peacock icon` takes one character or emoji, as it says:** it also took two, such as `ab` or 🚀🚀, and invisible ones that left the icon blank. If you already have an icon of two characters, it stays until you change it. ([#NNN](https://github.com/johnpapa/peacock-claude/pull/NNN))
+- **`/peacock icon` takes one character or emoji, as it says:** it also took two, such as `ab` or 🚀🚀, and invisible ones that left the icon blank. If you already have an icon of two characters, it stays until you change it. ([#210](https://github.com/johnpapa/peacock-claude/pull/210))
 - **`/peacock show` and `/peacock hide` work while Peacock for Claude is paused:** the change is saved and shows when you resume, and the reply says so. They used to answer that it is paused and forget what you asked for. ([#197](https://github.com/johnpapa/peacock-claude/pull/197))
 - `/peacock pet` and `/peacock backdrop` work while paused in the same way. ([#199](https://github.com/johnpapa/peacock-claude/pull/199))
 - After `/clear`, the band stays, and the session keeps one up-to-date row on the board. The band used to disappear, and the board listed the session twice. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
