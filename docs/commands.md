@@ -61,7 +61,7 @@ These cover every project. See [what each place looks like](colors.md#choose-whe
 | Command | What it does |
 | --- | --- |
 | `/peacock show` | Lists the places, and which are on |
-| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `outline`, `messages`, `border`, `page`, `headings`, `tools`, `beside`, `backdrop`, or `pet` |
+| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `page`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
 | `/peacock hide <place>` | Turns one off |
 | `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages page`. `hide` works the same way |
 | `/peacock show all` | Turns every place on |
@@ -107,7 +107,7 @@ Pick by how much you want to undo:
 
 | Command | What it does | What it keeps |
 | --- | --- | --- |
-| `/peacock pause` | Makes Claude look as it did before, in every project | Everything. `/peacock resume` brings it back, with any place you turned on or off while it was paused |
+| `/peacock pause` | Makes Claude look as it did before, in every project | Everything. `/peacock resume` brings it back, with any place, pet, or backdrop you changed while it was paused |
 | `/peacock reset` | Leaves only [the places that start on](defaults.md), in every project, and forgets this project's backdrop and pet. The reply gives the commands that undo it | Every color, icon, and favorite, and the backdrops and pets of other projects, hidden until you show them |
 | `/peacock clear` | Forgets this project's color, icon, backdrop, and pet, and leaves it with no color | Your places, your favorites, and every other project |
 | `/peacock clear all` | Deletes what is saved for every project and starts over, as on a new install: every project is [blue](colors.md#choose-a-color). Can't be undone | Only whether Claude can run commands for you |
