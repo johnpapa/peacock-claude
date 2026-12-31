@@ -23,14 +23,6 @@ Each row shows the session's title, its project, and how long since its status c
 
 Each row also names the session's model, such as Opus 5.6. In a narrow panel the model gives way to the rest.
 
-## Show what each session costs
-
-Check **Show estimated cost** at the bottom of the board. It starts off, and applies to every session on your computer.
-
-Each row then shows what its session has cost so far. A new amount shows within 15 seconds, and `/clear` starts it over.
-
-Costs are Claude Code's estimates at list price, not your bill. On a Pro or Max plan, use within the plan isn't charged this way.
-
 ## Open a session
 
 In the desktop app, click a row with an **→**. The arrow stands out when you point at the row. The session opens on the right, beside the one you're in.
@@ -69,7 +61,7 @@ Find what you see:
 | A session isn't listed | It runs from a script, such as `claude -p`, or it's a thread of a Claude project |
 | No cloud sessions are listed | Remote Control is off in the session the board is in. Type `/remote-control` |
 | A row has no activity | It's idle, you hid activity, or its row says **needs reload**: type `/reload-plugins` in that session to update it |
-| A row has no model or cost | It runs without Peacock for Claude, it runs in the cloud, or its row says **needs reload**. A new session has no cost yet |
+| A row has no model | It runs without Peacock for Claude, it runs in the cloud, or it still runs an older version: type `/reload-plugins` in that session to update it |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
 | A closed session is still there | It crashed. It goes away when you next start Claude Code |

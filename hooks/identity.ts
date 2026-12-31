@@ -311,12 +311,3 @@ export function modelName(id: string): string {
 
   return family === undefined ? id : `${family.charAt(0).toUpperCase()}${family.slice(1).toLowerCase()} ${major}${minor === undefined ? '' : `.${minor}`}`
 }
-
-/** An amount in US dollars: "$2.10", "$1,204.00". Under half a cent is "<$0.01", and nothing at all is undefined. */
-export function dollars(amount: number | undefined): string | undefined {
-  if (amount === undefined || !Number.isFinite(amount) || amount <= 0) {
-    return undefined
-  }
-
-  return amount < 0.005 ? '<$0.01' : `$${amount.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`
-}

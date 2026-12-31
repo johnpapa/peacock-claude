@@ -12,7 +12,7 @@ To go back to this and keep your colors and icons, type:
 /peacock reset
 ```
 
-It turns on the places that start on, turns off [nudges](nudges.md) and every other place that starts off, in every project, and forgets this project's backdrop and pet. The estimated cost, activity, plain words, and automatic colors stay as you set them.
+It turns on the places that start on, turns off [nudges](nudges.md) and every other place that starts off, in every project, and forgets this project's backdrop and pet. Activity, plain words, and automatic colors stay as you set them.
 
 ## On
 
@@ -32,7 +32,6 @@ It turns on the places that start on, turns off [nudges](nudges.md) and every ot
 | What | To turn it on |
 | --- | --- |
 | **[Nudges](nudges.md):** a line when another session needs you | `/peacock show nudges` |
-| **[Estimated cost](board.md#show-what-each-session-costs):** what each session has cost so far, on the board | Check **Show estimated cost** at the bottom of the board |
 | **[Pet](backdrops-and-pets.md#pets):** an animal beside the message box. Starts at bold | `/peacock pet cat` |
 | **[Backdrop](backdrops-and-pets.md#backdrops):** a scene behind the chat. Starts at soft | `/peacock backdrop bubbles` |
 | **`messages`:** your color on your messages | `/peacock show messages` |
