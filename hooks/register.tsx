@@ -413,9 +413,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
       </Text>
     )
   }
-  // The session's icon as the board shows it, so the same session looks the same in both. With icons hidden, a mark in
-  // no color, so the pointer line has somewhere to start.
-  const icon = (ask: Ask) => (!icons ? <Text>{MARKS[0]}</Text> : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
+  // The session's icon as the board shows it, so the same session looks the same in both. With icons hidden, the board's
+  // mark for one that needs you, so the pointer line has somewhere to start.
+  const icon = (ask: Ask) => (!icons ? statusMark($, e, 0) : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
   const Hook = ({ rowsAbove }: { rowsAbove: number }) =>
     Svg !== undefined ? (
       <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
@@ -630,8 +630,28 @@ const foldArrow = (isOpen: boolean): string =>
 // The box of the choice at the bottom of the board, checked or not.
 const checkBox = (isOn: boolean): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><g fill="none" stroke="#8a8a86"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.25"/>${isOn ? '<path d="M3.8 7.2l2.2 2.2 4.2-4.6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</g></svg>`
-// What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
-const MARKS = ['◉', '◐', '◌']
+// What stands where the icon was with icons hidden, by rank: needs you, working, idle. They are the marks of Claude's own
+// list of threads, so nobody has to learn them: an amber ring, half filled, an open ring that turns, and a ring
+// of dots. The colors show on light and dark. Where no picture can be drawn, the nearest characters.
+const MARKS = ['◐', '◡', '◌']
+const markSvg = (at: number): string => {
+  const gray = '#8f8f8a'
+  const amber = '#cc8500'
+  const drawn = [
+    `<circle cx="9.5" cy="10" r="6.5" fill="none" stroke="${amber}" stroke-width="1.5"/><path d="M9.5 6.7a3.3 3.3 0 0 1 0 6.6z" fill="${amber}"/>`,
+    // Only this one moves, and it stands still for someone who asked for less motion.
+    `<style>.peacock-turn{transform-origin:9.5px 10px;animation:peacock-turn 1.2s linear infinite}@keyframes peacock-turn{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.peacock-turn{animation:none}}</style><g class="peacock-turn"><path d="M15.41 11.04A6 6 0 1 1 4.41 6.82" fill="none" stroke="${gray}" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.5" cy="4" r="1" fill="${gray}" fill-opacity=".35"/><circle cx="13.6" cy="5.6" r="1" fill="${gray}" fill-opacity=".7"/></g>`,
+    [[15.5, 10], [13.74, 14.24], [9.5, 16], [5.26, 14.24], [3.5, 10], [5.26, 5.76], [9.5, 4], [13.74, 5.76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="${gray}"/>`).join(''),
+  ][at]
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="20" viewBox="0 0 18 20">${drawn}</svg>`
+}
+function statusMark($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], at: number) {
+  const table = $.ui.resolve(e)
+  const { Text } = table
+
+  return e.surface === 'desktop' && 'Svg' in table ? <table.Svg source={markSvg(at)} width={18} height={20} alt="" /> : <Text {...(at === 0 ? { color: 'warning' as const } : { dimColor: true })}>{MARKS[at]}</Text>
+}
 // The line from a nudge's icon down to what its session needs, in pixels of the app: a text line is 20 tall, and the line
 // ends halfway down the one it points at. The gray shows on light and dark.
 const HOOK_WIDTH = 18
@@ -3243,6 +3263,7 @@ export const register: Register = on => {
       // The part for other apps has no groups, so its rows say where to find each session and its status, unless details say it.
       const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' && isDetailed ? [] : [statusText(row)])].join(' · ') : undefined
       const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
+      const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
         after !== undefined ? (
           // In a narrow panel the name is cut, and the words after it stay whole.
@@ -3268,7 +3289,6 @@ export const register: Register = on => {
       const said = !isDetailed || rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const under = [place, started].filter(part => part !== undefined).join(' · ')
-      const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
       // The model follows the words of the second line, and the cost ends it, below the time. In a narrow board the model goes
       // first. Then the cost takes a line of its own, before the name is cut to nothing.
       const cost = isCost ? dollars(row.cost) : undefined
@@ -3340,13 +3360,13 @@ export const register: Register = on => {
       const body = (
         <Box key={`board-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
           {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
-              hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
+              hidden, a mark for the status is here, so the line below it has somewhere to start. Icons differ
               in width, so each has the same room and the titles line up. */}
           <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={room}>
             <Box gap="sm">
               {needsDot(row) && <Text color={row.color}>●</Text>}
               <Box justifyContent="center" minWidth={ICON_ROOM}>
-                {!icons ? <Text dimColor={!isWaiting}>{MARKS[rank(row)]}</Text> : isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
+                {!icons ? statusMark($, e, rank(row)) : isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
               </Box>
             </Box>
             {/* A thin line down from there to the last line of the row. */}
@@ -3374,10 +3394,11 @@ export const register: Register = on => {
                     {lasted === 'just now' ? 'now' : lasted}
                   </Text>
                 )}
-                {/* Every row keeps the arrow's place, also the board's own, which has none. */}
+                {/* Every row keeps the arrow's place, also the board's own, which has none. The arrow is bright and bold with the
+                    pointer anywhere on its row. */}
                 {canOpenRows && (
                   <Box flexShrink={0} width={ARROW_ROOM} justifyContent="flex-end">
-                    {appId !== undefined && <Text dimColor>→</Text>}
+                    {appId !== undefined && <Text dimColor hover={{ dimColor: false, bold: true }}>→</Text>}
                   </Box>
                 )}
               </Box>
@@ -3408,7 +3429,7 @@ export const register: Register = on => {
       <Box key={`away-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom}>
         <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={room}>
           <Box justifyContent="center" minWidth={ICON_ROOM}>
-            <Text dimColor={row.status !== 'waiting'}>{!icons ? MARKS[rank(row)] : row.where === CLOUD ? '☁' : '·'}</Text>
+            {!icons ? statusMark($, e, rank(row)) : <Text dimColor={row.status !== 'waiting'}>{row.where === CLOUD ? '☁' : '·'}</Text>}
           </Box>
           {/* The same thin line as every row with a line below its title. */}
           <Hook />
@@ -3543,18 +3564,8 @@ export const register: Register = on => {
             <Text dimColor>No sessions are open yet.</Text>
           </Box>
         )}
-        {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
-        {waiting.length + farOf('waiting').length > 0 && (
-          <Box flexDirection="column" gap={titleGap}>
-            <Box paddingX={EDGE} paddingY="xs">
-              <Text bold>{`Needs you · ${waiting.length + farOf('waiting').length}`}</Text>
-            </Box>
-            <Box flexDirection="column" gap={rowGap}>
-              {waiting.map(line)}
-              {farOf('waiting').map(awayLine)}
-            </Box>
-          </Box>
-        )}
+        {/* Folded, its title still says how many need the person. */}
+        {group('Needs you', [...waiting, ...farOf('waiting')])}
         {group('Working', [...near.filter(row => rank(row) === 1), ...farOf('busy')])}
         {group('Idle', idle, shownIdle)}
         {elsewhere.length > 0 && (

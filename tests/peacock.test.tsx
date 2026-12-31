@@ -272,7 +272,7 @@ test('/peacock color saves the choice for the project and the board lists sessio
   await $.command.run(typed('board'))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /^payments-api$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^Needs you · 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Needs you · 1 ⌄$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Needs your input$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^old$/ })).toBeUndefined()
@@ -457,7 +457,7 @@ test('the board marks the session you are in with bold and with words, and fills
       expect(boxes.some(box => box.text === '\u00a0(this session)' && box.props.flexShrink === 0)).toBe(true)
       expect(boxes.filter(box => box.props.backgroundColor !== undefined)).toEqual([])
       // Each icon or mark has the same room, however wide it is, so the names line up.
-      expect(boxes.filter(box => /^\S$/u.test(box.text) && box.props.minWidth === 2 && box.props.justifyContent === 'center')).toHaveLength(2)
+      expect(boxes.filter(box => /^\S?$/u.test(box.text) && box.props.minWidth === 2 && box.props.justifyContent === 'center')).toHaveLength(2)
     }
   }
 })
@@ -554,11 +554,11 @@ test('when a session file is missing, damaged or changed, the board loses only t
     expect(found).toContain('notes-web')
     expect(found).toContain('\u00a0(this session)')
     expect(found).toContain('payments-api')
-    expect(found).toContain('Needs you · 1')
+    expect(found).toContain('Needs you · 1 ⌄')
 
     return found
   }
-  const top = ['Sessions', 'Needs you · 1', '○', 'payments-api', 'needs reload', 'Needs your input', 'Idle · 1 ⌄', '★']
+  const top = ['Sessions', 'Needs you · 1 ⌄', '○', 'payments-api', 'needs reload', 'Needs your input', 'Idle · 1 ⌄', '★']
   const name = ['notes-web', '\u00a0(this session)']
   // Below the rows is the one choice, and one line on what to do about an older version.
   const end = ['[ ] Show estimated cost', 'Needs reload: type /reload-plugins in that session to see more.']
@@ -778,7 +778,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(JSON.stringify([...store.values()])).not.toMatch(/refunds|win-app/)
 })
 
-test('the board makes Needs you stand out, leads with the title, and says no title twice', async ($, on) => {
+test('the board gives every group the same title, leads with the title, and says no title twice', async ($, on) => {
   const store = engine(on)
   const other = (id: string, name: string, more: object = {}) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', status: 'idle', at: 999_000, since: 990_000, ...more })
   const files: Record<string, string> = {}
@@ -812,7 +812,7 @@ test('the board makes Needs you stand out, leads with the title, and says no tit
   const { board, texts } = await readBoard($)
 
   const heads = (await board.findAll({ type: 'Text' })).filter(node => /^(Needs you|Working|Idle) ·/.test(node.text))
-  expect(heads.map(node => [node.text, node.props.bold === true, node.props.dimColor === true])).toEqual([['Needs you · 6', true, false], ['Working · 2 ⌄', false, true], ['Idle · 6 ⌄', false, true]])
+  expect(heads.map(node => [node.text, node.props.bold === true, node.props.dimColor === true])).toEqual([['Needs you · 6 ⌄', false, true], ['Working · 2 ⌄', false, true], ['Idle · 6 ⌄', false, true]])
 
   // A title that only repeats the name is left out, and the name leads. Any other leads, with the name below it.
   expect(texts.filter(text => /^(deal.?desk|my.?app|blog)$/i.test(text.trim()))).toEqual(['my_app', 'blog', 'blog', 'deal-desk'])
@@ -2312,7 +2312,7 @@ test('the board puts the longest wait first, then working, then idle, each with 
   const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
   expect(texts.filter(text => /^[a-e]-/.test(text))).toEqual(['b-long', 'a-short', 'c-older', 'e-busy', 'd-idle'])
   // Each under its own group, which says the status once for all of them.
-  expect(texts.filter(text => /^((Needs you|Working|Idle|working|idle) .*|e-busy|a-short|d-idle)$/.test(text))).toEqual(['Needs you · 3', 'a-short', 'Working · 1 ⌄', 'e-busy', 'Idle · 2 ⌄', 'd-idle'])
+  expect(texts.filter(text => /^((Needs you|Working|Idle|working|idle) .*|e-busy|a-short|d-idle)$/.test(text))).toEqual(['Needs you · 3 ⌄', 'a-short', 'Working · 1 ⌄', 'e-busy', 'Idle · 2 ⌄', 'd-idle'])
   const after = (name: string) => texts[texts.indexOf(name) + 1]
   expect(after('b-long')).toBe('1h')
   expect(after('a-short')).toBe('2m')
@@ -2480,7 +2480,7 @@ test('where Claude Code can draw a card, a group title has room around it and an
   await plain.unmount()
 })
 
-test('a group folds and opens again, never the one that needs you, and a long Idle group shows its newest', async ($, on) => {
+test('a group folds and opens again, and a long Idle group shows its newest', async ($, on) => {
   const store = engine(on)
   clock = 100_000_000
   const other = (id: string, name: string, more: object = {}) => store.set(`session:${id}`, { id, name, root: `/work/${name}`, color: '#c9661a', glyph: '▲', status: 'idle', at: clock, ...more })
@@ -2533,7 +2533,7 @@ test('a group folds and opens again, never the one that needs you, and a long Id
   expect(await names()).toEqual(['asks', 'Working · 1 ›', 'Idle · 8 ›'])
   // Where a surface draws only a button's label, it says the same.
   const { board } = await readBoard($)
-  expect((await board.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Working · 1, folded', 'Idle · 8, folded', 'Show estimated cost, off'])
+  expect((await board.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Needs you · 1, open', 'Working · 1, folded', 'Idle · 8, folded', 'Show estimated cost, off'])
   await board.unmount()
   await press('board-group-Idle')
   await press('board-group-Working')
@@ -2554,9 +2554,9 @@ test('the board is grouped by what each session needs, with a color or without, 
   for (const surface of ['desktop', 'terminal'] as const) {
     const { board, texts } = await readBoard($, surface)
     // A session that waits is first, also with no color. A group with nobody in it isn't there.
-    expect(texts.filter(text => /^((Needs you|Working|Idle) .*|scratch|payments-api|notes-web)$/.test(text))).toEqual(['Needs you · 1', 'scratch', 'Idle · 2 ⌄', 'notes-web', 'payments-api'])
+    expect(texts.filter(text => /^((Needs you|Working|Idle) .*|scratch|payments-api|notes-web)$/.test(text))).toEqual(['Needs you · 1 ⌄', 'scratch', 'Idle · 2 ⌄', 'notes-web', 'payments-api'])
     // The title, then the sessions.
-    expect([texts[0], texts[1]]).toEqual(['Sessions', 'Needs you · 1'])
+    expect([texts[0], texts[1]]).toEqual(['Sessions', 'Needs you · 1 ⌄'])
     expect(texts.join()).not.toMatch(/is paused/)
     await board.unmount()
   }
@@ -3102,7 +3102,8 @@ test('a nudge says what a session waits for, and never has a button that answers
     const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
     const texts = await nudgeTexts(band)
     const buttons = (await band.findAll({ type: 'Button' })).map(node => node.props.label)
-    const icons = texts.filter(text => text === '○' || text === '·' || text === '◉').join('')
+    const marks = (await band.findAll({ type: 'Svg' })).filter(node => String(node.props.source).includes('#cc8500')).map(() => 'needs you')
+    const icons = [...texts.filter(text => text === '○' || text === '·'), ...marks].join('')
     await band.unmount()
 
     return { texts, buttons, icons }
@@ -3129,7 +3130,7 @@ test('a nudge says what a session waits for, and never has a button that answers
   expect(seen.icons).toBe('·')
   await $.command.run(typed('hide icon'))
   seen = await card({ text: 'Asks: Which?', question: simulator })
-  expect(seen.icons).toBe('◉')
+  expect(seen.icons).toBe('needs you')
   // Very long, with control characters: cut and cleaned by the time it is drawn.
   seen = await card({ text: `Asks: Deploy${' now'.repeat(400)}\u001b[31m`, question: { id: 'q', text: 'x', options: ['Ok'] } })
   expect(seen.texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
@@ -5024,10 +5025,12 @@ test('hide icon leaves nothing where each icon was, gives the name the color, ke
   }
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // A mark for the status stands where the icon was, in no color, so it is no project's icon. No icon and no dot, not even the gray one of a project with no color. The other project's name has its
+  // A mark for the status stands where the icon was: all three are idle, a gray ring of dots. No icon and no dot, not even the gray one of a project with no color. The other project's name has its
   // color, this session's too.
   expect(await board.find({ type: 'Text', text: /●|^·$|🚀|🐙|🐸/ })).toBeUndefined()
-  expect((await board.findAll({ type: 'Text', text: '◌' })).map(mark => [mark.props.color, mark.props.dimColor])).toEqual([[undefined, true], [undefined, true], [undefined, true]])
+  const marks = (await board.findAll({ type: 'Svg' })).map(node => String(node.props.source)).filter(source => source.includes('<circle'))
+  expect(marks).toHaveLength(3)
+  expect(new Set(marks).size).toBe(1)
   expect((await board.find({ type: 'Text', text: /^payments-api$/ }))?.props.color).toBe('#c9661a')
   expect((await board.find({ type: 'Text', text: /^plain-icon$/ }))?.props.color).toBeUndefined()
   // With its icon hidden, a project with no color is listed like any other with none.
@@ -5388,6 +5391,10 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   const card = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')
   expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api' })
   for (const part of ['Title s-2', 'payments-api', '→']) expect(JSON.stringify(card)).toContain(part)
+  // With the pointer on the row the arrow stands out, and nothing else changes. Only a row that opens has one.
+  const drawn = JSON.stringify(await board.drawn())
+  expect(drawn.match(/"hover":\{[^}]*\}/g)).toEqual(['"hover":{"dimColor":false,"bold":true}'])
+  expect(card && JSON.stringify(card)).toContain('"hover":{"dimColor":false,"bold":true}')
   // The app draws a box around it under the pointer: every row keeps the same room inside, so none is out of line.
   const boxes = await board.findAll({ type: 'Box' })
   for (const key of ['board-s-1', 'board-s-2']) expect(boxes.find(node => node.key === key)?.props).toMatchObject({ paddingX: 1, paddingY: 'xs' })
@@ -6062,7 +6069,36 @@ test('a session that starts later calls out for the same waits again, at any wid
   }
 })
 
-test('with icons hidden a nudge still has a mark for the pointer line to start from, in no color, and the titles line up', async ($, on) => {
+test('with icons hidden the board has the marks of Claude\'s own threads, only the working one turns, and Needs you folds like the rest', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which?', question: simulator } })
+  store.set('session:s-3', { ...asking, id: 's-3', name: 'busy-one', root: '/busy', status: 'busy', doing: { text: 'Running a command' } })
+  await $.prompt.submit({ text: 'hello' } as never)
+  await $.command.run(typed('hide icon'))
+  await $.command.run(typed('board'))
+  await tick()
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const marks = async () => (await board.findAll({ type: 'Svg' })).filter(node => String(node.props.source).includes('<circle')).map(node => String(node.props.source))
+  const drawn = await marks()
+  expect(drawn[0]).toContain('#cc8500')
+  const turning = drawn.filter(source => source.includes('animation:'))
+  expect(turning).toHaveLength(1)
+  // Its rules name nothing but its own part, and it stands still for someone who asked for less motion.
+  expect(turning[0]?.match(/\.[a-z][\w-]*(?=\{)/g)).toEqual(['.peacock-turn', '.peacock-turn'])
+  expect(turning[0]).toContain('prefers-reduced-motion:reduce')
+  // Working has an open ring, so no two of the three look alike.
+  expect(new Set(drawn).size).toBe(3)
+  // Folded, the title still says how many need the person, and its sessions are out of the way.
+  await board.press({ key: 'board-group-Needs you' })
+  expect((await board.findAll({ type: 'Text' })).map(node => node.text)).toContain('Needs you · 1 ›')
+  expect((await marks()).some(source => source.includes('#cc8500'))).toBe(false)
+  await board.press({ key: 'board-group-Needs you' })
+  expect(await marks()).toEqual(drawn)
+  await board.unmount()
+})
+
+test('with icons hidden a nudge still has a mark for the pointer line to start from, and the titles line up', async ($, on) => {
   const opened = await crowd($, on)
   if (opened === undefined) {
     return
@@ -6074,7 +6110,7 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   const seen = await look()
   // No project's icon, and the board's marks in their place: one that needs you, and one that is only finished.
   expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual([])
-  expect(seen.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◉'])
+  expect(seen.svgs.filter(svg => svg.source.includes('#cc8500'))).toHaveLength(3)
   expect(seen.rooms).toBe(3)
   expect(seen.svgs.filter(svg => svg.source.includes('q0 6 6 6'))).toHaveLength(3)
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all', 'peacock-nudge-open-0', 'peacock-nudge-hide-0', 'peacock-nudge-open-1', 'peacock-nudge-hide-1', 'peacock-nudge-open-2', 'peacock-nudge-hide-2'])
@@ -6085,7 +6121,7 @@ test('with icons hidden a nudge still has a mark for the pointer line to start f
   await names.unmount()
   expect(colored).toEqual([['shop', 'string', false], ['web', 'string', false], ['api', 'string', false]])
   const terminal = await look('terminal')
-  expect(terminal.texts.filter(text => text === '◉' || text === '◌')).toEqual(['◉', '◉', '◉'])
+  expect(terminal.texts.filter(text => text === '◐')).toEqual(['◐', '◐', '◐'])
   expect(terminal.texts.filter(text => text === '╰─')).toHaveLength(3)
 })
 
@@ -6819,7 +6855,7 @@ test('every row with a second line has the thin line, and what a session needs i
   let { texts, hooks } = await draw()
   expect(hooks).toEqual([600, 20, 600, 20, 600, 20])
   expect(texts.join()).not.toMatch(/Needs your|Editing|Checking/)
-  expect(texts).toContain('Needs you · 1')
+  expect(texts).toContain('Needs you · 1 ⌄')
   expect((await draw(60, 'terminal')).texts.filter(text => text === '╰─')).toHaveLength(3)
 
   // On: the same line on each, now down to what it needs or does.
@@ -7045,12 +7081,12 @@ test('the board lists cloud sessions in the same groups as the rest, marked as c
   app.answer = () => listed(awayRow('Laptop fix', 'dd00dd', 'Remote Control', 'waiting'), awayRow('copilot v claude', 'ee36fb', 'cloud', 'idle'))
   await later()
   const far = await texts()
-  expect(far.slice(far.indexOf('Needs you · 1') + 1, far.indexOf('Needs you · 1') + 4)).toEqual(['·', 'Laptop fix', 'Another computer'])
+  expect(far.slice(far.indexOf('Needs you · 1 ⌄') + 1, far.indexOf('Needs you · 1 ⌄') + 4)).toEqual(['·', 'Laptop fix', 'Another computer'])
   // With icons hidden, the mark is for the status, as on every other row.
   await $.command.run(typed('hide icon'))
-  const plain = await texts()
-  expect(plain.slice(plain.indexOf('Needs you · 1') + 1, plain.indexOf('Needs you · 1') + 3)).toEqual(['◉', 'Laptop fix'])
-  expect(plain[plain.indexOf('copilot v claude') - 1]).toBe('◌')
+  const plain = await texts(undefined, 'terminal')
+  expect(plain[plain.indexOf('Needs you · 1 ⌄') + 1]).toBe('◐')
+  expect(plain[plain.indexOf('Idle · 2 ⌄') + 1]).toBe('◌')
   await $.command.run(typed('show icon'))
 
   // A very long name is cut to one line's worth. A great many are held to a limit, and Idle shows only the first few.

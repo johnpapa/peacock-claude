@@ -14,9 +14,9 @@ It opens in the side panel, under **Peacock for Claude**.
 
 Sessions are in groups:
 
-- **Needs you:** sessions waiting for your answer or permission, the longest wait first.
-- **Working:** sessions where Claude is busy. Click the title to fold the group.
-- **Idle:** sessions with nothing to do, the last to finish first. With more than six, **Show more** shows the rest. This group folds too.
+- **Needs you:** sessions waiting for your answer or permission, the longest wait first. Click a group's title to fold it. The title still says how many it holds.
+- **Working:** sessions where Claude is busy.
+- **Idle:** sessions with nothing to do, the last to finish first. With more than six, **Show more** shows the rest.
 - **In other apps:** sessions in another app than the one you're in. The title names one app or two, such as **In Terminal** or **In Terminal and VS Code**. It says **In other apps** for more. The group starts folded, and its title says if one needs you. Open it, and each row says where to find that session. **Terminal** means any terminal, including the one inside VS Code or a JetBrains IDE.
 
 Each row shows the session's title, its project, and how long since its status changed. To set a title, type `/rename` in that session.
@@ -33,7 +33,7 @@ Costs are Claude Code's estimates at list price, not your bill. On a Pro or Max 
 
 ## Open a session
 
-In the desktop app, click a row with an **→**. The session opens on the right, beside the one you're in.
+In the desktop app, click a row with an **→**. The arrow stands out when you point at the row. The session opens on the right, beside the one you're in.
 
 To close it, click in it and press `Cmd+Ctrl+W`, or `Ctrl+Alt+W` on Windows. The session keeps running.
 
