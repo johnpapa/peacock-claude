@@ -689,6 +689,47 @@ let wasScript = false
 // What this session is doing, from its own events.
 let activity = new Activity()
 
+// Every session saves to one file, and with many open two can reach for it at once. Claude Code then refuses one of them
+// after a short wait. The next check-in saves the same line again.
+const isBusy = (error: unknown): boolean => /lock file is already being held/i.test(String(error))
+// A file read while another session writes it looks damaged for a moment. One that is damaged stays that way.
+const isTorn = (error: unknown): boolean => /store file .* is malformed/is.test(String(error))
+// How long a file can look damaged before the chat says so.
+const TORN_MS = 30_000
+// When the file first looked damaged, and whether the chat said so. Undefined once a check-in works.
+let torn: { since: number; isTold: boolean } | undefined
+
+/** Say in the chat why something the mod does by itself failed, unless trying again, at the next check-in or start, is all it takes. */
+async function report($: EngineInterface, error: unknown, what = ''): Promise<void> {
+  if (isBusy(error)) {
+    return
+  }
+  if (isTorn(error)) {
+    const now = await $.clock.now()
+    torn ??= { since: now, isTold: false }
+
+    if (torn.isTold || now - torn.since < TORN_MS) {
+      return
+    }
+    torn.isTold = true
+  }
+  $.ui.log(`${what}${String(error)}`)
+}
+
+// For a save that the next check-in makes again: a busy file is left for then, and anything else still fails. Resolves to
+// whether it was saved.
+const orLater = (save: Promise<unknown>): Promise<boolean> =>
+  save.then(
+    () => true,
+    error => {
+      if (!isBusy(error)) {
+        throw error
+      }
+
+      return false
+    },
+  )
+
 // The version of the copy that is running, or '' if it can't be read. Read once at start, not each time it is shown:
 // an update can change the file on disk while the old code is still running.
 let version = ''
@@ -960,20 +1001,26 @@ async function readDrawn($: EngineInterface, root: string, places: Place[]): Pro
 // looks as it did. The scene stays saved as it was, for a session still running an older version. Only a project with no
 // pet yet is changed, so this finds nothing the next time, and a pet the person hid stays hidden.
 async function movePets($: EngineInterface): Promise<void> {
-  let moved = false
+  const moves: [string, Saved][] = []
+  let hasPet = false
 
   for (const key of await $.store.keys()) {
     const saved = key.startsWith('look:') ? (((await $.store.get(key)) ?? {}) as Saved) : {}
+    hasPet ||= saved.pet !== undefined
 
     if (typeof saved.scene === 'string' && isPet(saved.scene) && saved.pet === undefined) {
-      await editLook($, key, { pet: saved.scene, petStrength: levelOf(saved.strength) })
-      moved = true
+      moves.push([key, { pet: saved.scene, petStrength: levelOf(saved.strength) }])
     }
   }
   const places = await savedPlaces($)
 
-  if (moved && places.includes('backdrop') && !places.includes('pet')) {
+  // The place comes first. A project's own save is what says it is done, so one that stops partway goes on at the next start.
+  // Once a project has a pet, pets hidden since then stay hidden.
+  if (moves.length > 0 && !hasPet && places.includes('backdrop') && !places.includes('pet')) {
     await editPlaces($, now => (now.includes('pet') ? now : [...now, 'pet']))
+  }
+  for (const [key, change] of moves) {
+    await editLook($, key, change)
   }
 }
 
@@ -1335,7 +1382,7 @@ async function prepare($: EngineInterface): Promise<void> {
   await markNew($).catch(() => undefined)
   // A file that can't be read is left for the next session to try.
   await bringOver($).catch(() => undefined)
-  await movePets($).catch(error => $.ui.log(`peacock: pets not carried over: ${String(error)}`))
+  await movePets($).catch(error => report($, error, 'peacock: pets not carried over: '))
 }
 
 // How long a status or a command waits for that. A drive that is offline can take forever.
@@ -1460,7 +1507,7 @@ async function retell($: EngineInterface): Promise<void> {
       await beat($)
     }
   } catch (error) {
-    $.ui.log(`peacock: board line not saved: ${String(error)}`)
+    await report($, error, 'peacock: board line not saved: ')
   }
 }
 
@@ -1754,29 +1801,42 @@ async function beat($: EngineInterface): Promise<void> {
   }
   // The board leaves a script's run out. Claude Code's own list can call it an app's session, so it says here that it isn't.
   lineSave = isScript ? $.store.set(`${SCRIPT}${sessionId}`, now) : $.store.set(`session:${sessionId}`, mine)
-  await lineSave
+  // The other sessions' lines are read either way, so this board stays up to date.
+  let canSave = await orLater(lineSave)
+  // Each refusal takes a while, so after the first one the rest is left for the next check-in.
+  const drop = async (key: string): Promise<void> => {
+    canSave = canSave && (await orLater($.store.delete(key)))
+  }
 
   if (wasScript && !isScript) {
-    await $.store.delete(`${SCRIPT}${sessionId}`)
+    await drop(`${SCRIPT}${sessionId}`)
   }
-  wasScript = isScript
+  // Left as it was when that failed, so the next check-in tries again.
+  wasScript = isScript || (wasScript && !canSave)
 
   const isCost = await hasCost($)
   const seen: Row[] = []
+  const keys = await $.store.keys()
+  // This session's own line is the one just made, also when it could not be saved: the saved one can be old or missing.
+  const ownKey = isScript ? undefined : `session:${mine.id}`
 
-  for (const key of await $.store.keys()) {
+  if (ownKey !== undefined && !keys.includes(ownKey)) {
+    keys.push(ownKey)
+  }
+
+  for (const key of keys) {
     if (key.startsWith(SCRIPT) && !isFresh(await $.store.get(key), now)) {
-      await $.store.delete(key)
+      await drop(key)
     }
 
     if (!key.startsWith('session:')) {
       continue
     }
-    const row = await $.store.get(key)
+    const row = key === ownKey ? mine : await $.store.get(key)
 
     if (!isRow(row) || !(Math.abs(now - row.at) <= STALE_MS)) {
       // A session that stopped checking in has closed or crashed. One from the future was written before the clock was set back.
-      await $.store.delete(key)
+      await drop(key)
       continue
     }
     if (isWholeRow(row)) {
@@ -1785,6 +1845,7 @@ async function beat($: EngineInterface): Promise<void> {
       seen.push({ ...line, ...(theirs === undefined ? {} : { doing: theirs }), ...readFigures({ model, cost }, isCost) })
     }
   }
+  torn = undefined
   // Only when a time on show would change, so the band isn't drawn again at every check-in for nothing.
   const last = await read($, checkedAt)
 
@@ -1868,8 +1929,8 @@ async function sync($: EngineInterface): Promise<void> {
       const left = sessionId
       sessionId = id
       activity = new Activity()
-      await $.store.delete(`session:${left}`)
-      await $.store.delete(`${SCRIPT}${left}`)
+      await orLater($.store.delete(`session:${left}`))
+      await orLater($.store.delete(`${SCRIPT}${left}`))
     }
     await apply($)
     await $.ui.invalidate('ui.render')
@@ -2530,8 +2591,9 @@ export const register: Register = on => {
     // A session starts out idle, from now. One that already has a start time, as after an update of the mod, keeps it.
     const startedAt = await $.clock.now()
     await update($, status, was => ({ ...was, since: was.since ?? startedAt }))
-    await apply($)
-    $.clock.every(BEAT_MS, () => void sync($).catch(error => $.ui.log(String(error))))
+    // One that fails here is made up for at the next check-in, so the timers start either way.
+    await apply($).catch(error => report($, error))
+    $.clock.every(BEAT_MS, () => void sync($).catch(error => report($, error)))
     // Another session's question should show soon after it is asked, sooner than a check-in comes round.
     $.clock.every(ASK_MS, () => void watchAsks($).catch(() => undefined))
     $.clock.every(PEEK_MS, () => void peek($).catch(() => undefined))
@@ -2551,7 +2613,7 @@ export const register: Register = on => {
 
     if (ends === before) {
       // A full look, not only a check-in: the session may have moved to its project since the last one.
-      await sync($).catch(error => $.ui.log(String(error)))
+      await sync($).catch(error => report($, error))
     }
 
     return next(e)
