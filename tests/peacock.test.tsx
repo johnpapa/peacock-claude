@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, freeColor, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
+import { autoLook, COLORS, DEFAULT_PLACES, freeColor, contrast, dollars, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
+import type { Place } from '../hooks/identity'
 import { Activity, hideLogins, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
 import { PETS, PET_WIDTH, PLAIN_PET, SCENES, STRENGTHS, parseSceneName, petSvg, sceneName, sceneSvg } from '../hooks/backdrop'
@@ -354,6 +355,18 @@ test('help lists every command, and /peacock alone shows it under the look', asy
   for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'peacock reset', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
     expect(help.text).toContain(word)
   }
+
+  // Every default is marked the same way, beside what it belongs to.
+  for (const mark of ['/peacock auto on', '/peacock hide backdrop', '/peacock hide pet', '/peacock ask on', '/peacock show activity']) {
+    expect(help.text).toContain(`\`${mark}\` (default): `)
+  }
+  expect(help.text?.match(/` \(default\): /g)).toHaveLength(5)
+  for (const place of Object.keys(PLACES) as Place[]) {
+    expect(help.text).toContain(`\`${place}\` (${DEFAULT_PLACES.includes(place) ? 'on' : 'off'} by default): `)
+  }
+  expect(help.text).toContain('how strong it draws: soft (default), medium, bold')
+  expect(help.text).toContain('apart from the backdrop: soft, medium, bold (default)')
+  expect(help.text).not.toContain('to begin with')
 
   const bare = await $.command.run(typed(''))
   expect(bare.text).toMatch(/notes-web: color #/)
@@ -1077,7 +1090,7 @@ test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   expect(await said('color gren')).toMatch(/Did you mean \/peacock color green\?/)
   expect(await said('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   // Nothing close: the whole list, as before.
-  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\.\n\n\*\*Color\*\*/)
+  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\. Default means how a new install starts\.\n\n\*\*Color\*\*/)
 })
 
 test('a change made in another session is picked up at the next 15-second check', async ($, on) => {
@@ -2120,7 +2133,10 @@ test('a project has no color until one is set', async ($, on) => {
   await band.unmount()
   expect(painted.at(-1)).toBeNull()
 
-  expect((await $.command.run(typed(''))).text).toMatch(/^\*\*⚠️ This project has no color/)
+  // It names the way to color every project too, once.
+  const bare = (await $.command.run(typed(''))).text ?? ''
+  expect(bare).toMatch(/^\*\*⚠️ This project has no color.* `\/peacock auto on` to give every project a color\./)
+  expect(bare.split('\n\n**Color**')[0]?.match(/auto on/g)).toHaveLength(1)
   expect((await $.command.run(typed('status'))).text).toMatch(/Color: none set for this project/)
   expect((await $.command.run(typed('favorite save work'))).text).toMatch(/has no color to save yet/)
   expect(store.has('favorites')).toBe(false)
@@ -5157,7 +5173,7 @@ test('icon is listed, offered and covered by all like any other place', async ($
   await $.session.start(start)
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
   await run('blue')
-  expect(await run('help')).toMatch(/- `icon`: the project's icon/)
+  expect(await run('help')).toMatch(/- `icon` \(on by default\): the project's icon/)
   expect(await run('status')).toMatch(/Places on: accent, band, icon\n/)
   expect(await run('hide band ICON')).toMatch(/Turned off band, icon\./)
   expect(await run('show')).toMatch(/\*\*off\*\* `icon`/)

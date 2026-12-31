@@ -74,13 +74,17 @@ const NEXT: Record<string, string> = {
   reset: 'only the places it starts with, and no backdrop or pet here',
   clear: "forget this project's color, icon, backdrop and pet",
 }
+
+// The strengths in words, with the one a new backdrop or pet has marked.
+const strengths = (start: Strength): string => Object.keys(STRENGTHS).map(level => (level === start ? `${level} (default)` : level)).join(', ')
+
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
-    ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left. On to begin with on a new install'],
+    ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left'],
     ['/peacock auto off', 'only the projects you set have a color'],
   ]],
   ['Icon', [
@@ -98,13 +102,13 @@ const GROUPS: [string, [string, string][]][] = [
   ['Backdrop', [
     ['/peacock backdrop', 'the scene and strength this project uses, and the choices'],
     ['/peacock backdrop <scene> [level]', `pick the scene and turn the backdrop on: ${Object.keys(SCENES).join(', ')}. Add a strength to set both, such as /peacock backdrop bubbles bold`],
-    ['/peacock backdrop strength <level>', `how strong it draws: ${Object.keys(STRENGTHS).join(', ')}. Soft to begin with`],
-    ['/peacock hide backdrop', 'turn it off; it is off to begin with'],
+    ['/peacock backdrop strength <level>', `how strong it draws: ${strengths(DEFAULT_STRENGTH)}`],
+    ['/peacock hide backdrop', 'turn it off'],
   ]],
   ['Pet', [
     ['/peacock pet', 'the pet this project has, and the choices'],
     ['/peacock pet <pet> [level]', `pick a pet and show it, on any backdrop or none: ${Object.keys(PETS).join(', ')}. Add a strength to set both, such as /peacock pet dog bold`],
-    ['/peacock pet strength <level>', 'how strong it draws, apart from the backdrop. Bold to begin with'],
+    ['/peacock pet strength <level>', `how strong it draws, apart from the backdrop: ${strengths(DEFAULT_PET_STRENGTH)}`],
     ['/peacock hide pet', 'hide it; /peacock show pet brings it back'],
   ]],
   ['Favorites', [
@@ -114,13 +118,13 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock favorite remove <name>', 'delete a saved color'],
   ]],
   ['Ask Claude', [
-    ['/peacock ask on', 'let Claude run these for you when you name Peacock, such as "make Peacock teal with a rocket icon". On to begin with'],
+    ['/peacock ask on', 'let Claude run these for you when you name Peacock, such as "make Peacock teal with a rocket icon"'],
     ['/peacock ask off', 'Claude has to ask you to turn it back on first'],
     ['/peacock ask', 'whether it is on'],
   ]],
   ['Board and help', [
-    ['/peacock board', 'open the board of every open session'],
-    ['/peacock show activity', 'on the board, say what each working session is doing and what each waiting one asks. On to begin with'],
+    ['/peacock board', 'open the board of every open session. Show estimated cost, at the bottom of it, is off by default'],
+    ['/peacock show activity', 'on the board, say what each working session is doing and what each waiting one asks'],
     ['/peacock hide activity', 'stop that, and delete what was saved for it'],
     ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
@@ -142,9 +146,14 @@ function commandOf(typed: string): string {
   return place !== undefined && own(NEXT, place) ? place : typed
 }
 
+// What a new install starts with, marked beside its command in the help. Each place says whether it starts on or off.
+const STARTS = ['/peacock auto on', '/peacock hide backdrop', '/peacock hide pet', '/peacock ask on', '/peacock show activity']
+const startOf = (command: string): string =>
+  own(PLACES, command) ? ` (${DEFAULT_PLACES.includes(command as Place) ? 'on' : 'off'} by default)` : STARTS.includes(command) ? ' (default)' : ''
+
 const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
 
-const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
+const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command. Default means how a new install starts.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`${startOf(command)}: ${does}`).join('\n')}`).join('\n\n')
 
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
@@ -1980,7 +1989,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
 
 // The first line of a reply in a project with no color, where most changes can't be seen: only an icon and a pet are
 // drawn without one. In bold and with a sign, so it isn't read past.
-const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, or \`/peacock pick\` to choose from a list. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
+const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, \`/peacock pick\` to choose from a list, or \`/peacock auto on\` to give every project a color. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
 
 // Whether a place draws the project's color. An icon shows without one, and nudges have none.
 const needsColor = (place: Place): boolean => place !== 'icon' && place !== 'nudges'
@@ -2044,7 +2053,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${await iconBefore($, current)}${project}, color ${current.color}.`}\n\n${HELP}` }
     }
     if (current.isPlain) {
-      return flagged($, `To give every project a color without asking, use /peacock auto on.\n\n${HELP}`)
+      return flagged($, HELP)
     }
     return { text: `${await iconBefore($, current)}${project}: color ${current.color}${current.isStart ? ', the one every project starts with. Choose its own with /peacock pick' : saved.color === undefined ? ', its automatic one. Choose another with /peacock pick' : ''}.\n\n${HELP}` }
   }
