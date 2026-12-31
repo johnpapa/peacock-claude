@@ -30,6 +30,15 @@ let clock = 1_000_000
 let whileAsked: () => void = () => {}
 // Whether saving fails, as on a full disk.
 let refusesSaves = false
+// What Claude Code says when it can't read or save a key, as when another session is saving; undefined when it can.
+let trouble: (call: 'get' | 'set' | 'delete', key: string) => string | undefined = () => undefined
+const BUSY = 'Lock file is already being held'
+const TORN = 'store file /home/me/.claude/plugins/store/peacock.json is malformed (JSON Parse error: Unexpected EOF)'
+const orTrouble = (call: 'get' | 'set' | 'delete', key: string): { deny: string } | undefined => {
+  const said = trouble(call, key)
+
+  return said === undefined ? undefined : { deny: said }
+}
 // What another session saves just as this one saves a key.
 let whileSaving: (key: string) => void = () => {}
 // Every line the mod wrote to the chat.
@@ -177,8 +186,14 @@ const engine = (on: TestOn) => {
 
     return { value: undefined }
   })
-  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  trouble = () => undefined
+  on('store.get', (_, e) => (orTrouble('get', e.key) ?? { value: store.get(e.key) }) as never)
   on('store.set', (_, e) => {
+    const refusal = orTrouble('set', e.key)
+
+    if (refusal !== undefined) {
+      return refusal as never
+    }
     if (refusesSaves) {
       throw new Error('ENOSPC')
     }
@@ -188,6 +203,11 @@ const engine = (on: TestOn) => {
     return { value: undefined }
   })
   on('store.delete', (_, e) => {
+    const refusal = orTrouble('delete', e.key)
+
+    if (refusal !== undefined) {
+      return refusal as never
+    }
     store.delete(e.key)
 
     return { value: undefined }
@@ -7488,4 +7508,166 @@ test('after /clear or a resume the session keeps a line, also under the same id'
   await $.session.end({ reason: 'resume', sessionId: 's-2', resume: { id: 's-2' } } as never)
   await tick()
   expect(linesIn(store, 'session:')).toEqual(['session:s-2'])
+})
+
+const otherRow = (id: string, at: number, more: object = {}) => ({ id, name: 'shop', root: `/work/${id}`, color: '#c9661a', glyph: '▲', status: 'idle', at, ...more })
+
+test('a check-in while another session is saving says nothing, and still shows the others', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  logs.length = 0
+  trouble = call => (call === 'get' ? undefined : BUSY)
+  store.set('session:s-2', otherRow('s-2', clock))
+  store.set('session:s-old', otherRow('s-old', 1))
+  store.set('script:old', 1)
+  await tick()
+  await $.session.state({ status: 'busy' })
+  expect(logs).toEqual([])
+
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await board.find({ type: 'Text', text: /shop/ })).toBeDefined()
+  await board.unmount()
+
+  // The next check-in that gets through saves what was missed, and clears what was left.
+  trouble = () => undefined
+  await tick()
+  expect((store.get('session:s-1') as { status: string }).status).toBe('busy')
+  expect(store.has('session:s-old')).toBe(false)
+  expect(store.has('script:old')).toBe(false)
+  expect(logs).toEqual([])
+})
+
+test('a session that starts while another is saving still checks in later', async ($, on) => {
+  const store = engine(on)
+  logs.length = 0
+  for (const said of [BUSY, TORN]) {
+    store.delete('session:s-1')
+    trouble = () => said
+    await $.session.start(start)
+    expect(store.has('session:s-1')).toBe(false)
+    trouble = () => undefined
+    await tick()
+    expect(store.has('session:s-1'), said).toBe(true)
+  }
+  expect(logs).toEqual([])
+})
+
+test('a file that looks damaged for a moment is not told, and one that stays so is told once', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  logs.length = 0
+  trouble = () => TORN
+  await tick()
+  clock += 15_000
+  await tick()
+  expect(logs).toEqual([])
+  clock += 15_000
+  await tick()
+  clock += 15_000
+  await tick()
+  expect(logs.filter(line => line.includes('is malformed'))).toHaveLength(1)
+
+  // Once it can be read again, the next time counts from the start.
+  trouble = () => undefined
+  await tick()
+  logs.length = 0
+  trouble = () => TORN
+  await tick()
+  expect(logs).toEqual([])
+})
+
+test('a check-in that fails for another reason is still told, and so is a color that was not saved', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  logs.length = 0
+  trouble = (call, key) => (call === 'set' && key.startsWith('session:') ? 'ENOSPC' : undefined)
+  await tick()
+  expect(logs.some(line => line.includes('ENOSPC'))).toBe(true)
+
+  trouble = (call, key) => (call === 'set' && key.startsWith('look:') ? BUSY : undefined)
+  await expect($.command.run(typed('blue'))).rejects.toThrow()
+  expect(store.has('look:/work/notes-web')).toBe(false)
+
+  // The color was saved and only the check-in after it was not: the reply says it worked.
+  trouble = (call, key) => (call === 'set' && key.startsWith('session:') ? BUSY : undefined)
+  expect((await $.command.run(typed('green'))).text).toMatch(/notes-web is now green/)
+})
+
+test('a session keeps its line and its own row when its save is refused, even after a long sleep', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  // Only the save is refused: the file is free again by the time old lines are cleared.
+  trouble = call => (call === 'set' ? BUSY : undefined)
+  clock += 600_000
+  await $.session.state({ status: 'busy' })
+  expect(store.has('session:s-1')).toBe(true)
+
+  store.delete('session:s-1')
+  await tick()
+  const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await board.find({ type: 'Text', text: /^Working · 1/ })).toBeDefined()
+  await board.unmount()
+})
+
+test('a busy file is tried once in a check-in, not once for each old line', async ($, on) => {
+  const store = engine(on)
+  await $.session.start(start)
+  for (let n = 0; n < 10; n += 1) store.set(`session:old-${n}`, otherRow(`old-${n}`, 1))
+  let refused = 0
+  trouble = call => {
+    if (call !== 'delete') return undefined
+    refused += 1
+
+    return BUSY
+  }
+  await tick()
+  expect(refused).toBe(1)
+  trouble = () => undefined
+  await tick()
+  expect([...store.keys()].filter(key => key.startsWith('session:old'))).toEqual([])
+})
+
+test('an old cat backdrop that could not become a pet does so at the next start', async ($, on) => {
+  const store = engine(on)
+  for (const refused of ['places', 'look:/work/notes-web']) {
+    store.clear()
+    store.set('places', ['accent', 'band', 'backdrop'])
+    store.set('look:/work/notes-web', { color: '#2f6fd0', scene: 'cat' })
+    logs.length = 0
+    trouble = (call, key) => (call === 'set' && key === refused ? BUSY : undefined)
+    await $.session.start(start)
+    expect(logs).toEqual([])
+    trouble = () => undefined
+    await $.session.start(start)
+    expect(store.get('places') as string[], refused).toContain('pet')
+    expect((store.get('look:/work/notes-web') as { pet?: string }).pet, refused).toBe('cat')
+  }
+})
+
+test('a move of old pets that stopped partway does not bring back pets hidden since', async ($, on) => {
+  const store = engine(on)
+  store.set('places', ['accent', 'band', 'backdrop'])
+  store.set('look:/work/notes-web', { color: '#2f6fd0', scene: 'cat' })
+  store.set('look:/work/shop', { color: '#c9661a', scene: 'dog' })
+  trouble = (call, key) => (call === 'set' && key === 'look:/work/shop' ? BUSY : undefined)
+  await $.session.start(start)
+  trouble = () => undefined
+  await $.command.run(typed('hide pet'))
+  await $.session.start(start)
+  expect((store.get('look:/work/shop') as { pet?: string }).pet).toBe('dog')
+  expect(store.get('places') as string[]).not.toContain('pet')
+})
+
+test('a mark that a script runs this session is cleared later when the file was busy', async ($, on) => {
+  const store = engine(on)
+  scripted(on, { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode', CLAUDECODE: '1' })
+  await $.session.start(quiet)
+  surfaces = ['vscode']
+  trouble = call => (call === 'get' ? undefined : BUSY)
+  await tick()
+  expect(linesIn(store, 'script:')).toEqual(['script:s-1'])
+  trouble = () => undefined
+  await tick()
+  expect(linesIn(store, 'script:')).toEqual([])
+  expect(linesIn(store, 'session:')).toEqual(['session:s-1'])
 })
