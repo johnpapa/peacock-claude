@@ -2013,6 +2013,12 @@ const whichColor = (words: string[]): string | undefined => {
     : `A project has one color at a time. Did you mean ${commands.slice(0, -1).join(', ')} or ${commands.at(-1)}?`
 }
 
+/** Why a panel didn't open. Claude Code's own reason for a session that draws nothing, as through Remote Control, is written for developers. */
+const notShown = (what: string, command: string, reason: string): string =>
+  reason.startsWith('no-surface')
+    ? `This session can't show the ${what}. Nothing Peacock for Claude draws shows in a session you open through Remote Control, or in a script. Start a session in a terminal, or a Local one in the desktop app, and type /peacock ${command} there.`
+    : `The ${what} could not be shown here: ${reason}.`
+
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
@@ -2057,14 +2063,14 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     // The sessions beyond this computer come a moment later, and the board draws again when they do.
     void lookAway($)
 
-    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock for Claude. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
+    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock for Claude. Open the panel if it is closed.' : notShown('board', 'board', opened.reason) }
   }
 
 
   if (verb === 'pick') {
     const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
 
-    return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
+    return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }
 
   if (verb === 'off' || verb === 'on') {

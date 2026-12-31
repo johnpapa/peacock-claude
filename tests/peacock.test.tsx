@@ -46,6 +46,7 @@ const logs: string[] = []
 // Every toast the mod showed.
 const toasts: string[] = []
 // While set, a question's dialog stays open: nobody has answered it in its own session yet.
+let notPlaced: string | undefined
 let dialog: Promise<void> | undefined
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
 let period: () => void = () => {}
@@ -155,6 +156,7 @@ const engine = (on: TestOn) => {
   period = () => waiting.splice(0).forEach(end => end())
   on('clock.every', () => new Promise(resolve => { waiting.push(() => resolve({ value: undefined } as never)) }))
   toasts.length = 0
+  notPlaced = undefined
   dialog = undefined
   on('ui.toast', (_, e) => {
     toasts.push((e as { text: string }).text)
@@ -175,7 +177,7 @@ const engine = (on: TestOn) => {
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
   on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => ({ value: notPlaced === undefined ? { isPlaced: true } : { isPlaced: false, reason: notPlaced } }))
   on('ui.close', (_, e) => {
     closed.push((e as { id: string }).id)
 
@@ -932,6 +934,23 @@ test('pause is for every project, clear is for this one, and clear all asks firs
   expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'no-nudges'])
   expect(store.has('off')).toBe(false)
   expect(painted.at(-1)).not.toBeNull()
+})
+
+test('where nothing draws, as through Remote Control, the board and the color list say so in plain words and where to go', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web', surface: null, isInteractive: false })
+  notPlaced = 'no-surface: no surface is attached ($.session.surfaces() is empty)'
+  for (const word of ['board', 'pick']) {
+    const { text } = await $.command.run(typed(word))
+    expect(text).toMatch(/^This session can't show the (board|color list)\. .*Remote Control/)
+    expect(text).toContain(`type /peacock ${word} there.`)
+    expect(text).not.toMatch(/surface|\$/)
+  }
+  expect((await $.command.run(typed('pick'))).text).toMatch(/Or type a color's name after \/peacock: red, .*slate\.$/)
+
+  // Any other reason still shows as Claude Code gives it.
+  notPlaced = 'the terminal is 60 columns wide and a pane needs 110'
+  expect((await $.command.run(typed('board'))).text).toBe('The board could not be shown here: the terminal is 60 columns wide and a pane needs 110.')
 })
 
 test('/peacock pick lists the built-in colors and the favorites to click', async ($, on) => {

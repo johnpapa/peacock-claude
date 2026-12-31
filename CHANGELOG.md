@@ -33,6 +33,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
+- **The board and the color list say why they can't show in a Remote Control session,** in plain words, and where to open them instead. They gave a technical error. ([#222](https://github.com/johnpapa/peacock-claude/issues/222))
 - **"Lock file is already being held" no longer fills the chat when many sessions are open.** Two sessions sometimes save at the same moment, and one has to try again. That now happens quietly, within 15 seconds, and the board stays up to date meanwhile. A color or another choice of yours that isn't saved still says so. Thanks to [@gius](https://github.com/gius) for the report. ([#205](https://github.com/johnpapa/peacock-claude/issues/205))
 - **The board no longer shows a step from a job you left.** When you stop Claude partway through a list and ask something else, the session's row says what Claude does now. It used to keep the old step. ([#218](https://github.com/johnpapa/peacock-claude/pull/218))
 - **Runs from a script stay off the board.** `claude -p` and the Agent SDK each showed up as a session, for up to a minute after they ended too. The same goes for a run that Claude starts from the desktop app. A session you close right after a reply no longer stays on the board either. ([#219](https://github.com/johnpapa/peacock-claude/pull/219))
