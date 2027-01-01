@@ -599,10 +599,13 @@ const hasCards = async ($: EngineInterface): Promise<boolean> => {
 // this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
 const EDGE = 1
 
-// What a row says in place of the model when its session still runs the code from before an update, so it has less to show.
-// What to do about it is said once, below the rows.
-const BEHIND = 'needs reload'
-const BEHIND_NOTE = 'Needs reload: type /reload-plugins in that session to see more.'
+// What a row says in place of the model. One that checks in without a model still runs the code from before an update. One that
+// never checks in here has no Peacock for Claude, or runs another copy, which saves its line elsewhere: no reload changes that.
+// What each means is said once, below the rows.
+const BEHIND = 'needs update'
+const BEHIND_NOTE = 'Needs update: update Peacock for Claude, then type /reload-plugins in that session.'
+const UNTOLD = 'model unknown'
+const UNTOLD_NOTE = 'Model unknown: that session runs without Peacock for Claude, or with another copy of it.'
 
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
 const IDLE_MAX = 5
@@ -1998,11 +2001,39 @@ const whichColor = (words: string[]): string | undefined => {
     : `A project has one color at a time. Did you mean ${commands.slice(0, -1).join(', ')} or ${commands.at(-1)}?`
 }
 
+const drawsNothing = (reason: string): boolean => reason.startsWith('no-surface')
+
 /** Why a panel didn't open. Claude Code's own reason for a session that draws nothing, as through Remote Control, is written for developers. */
 const notShown = (what: string, command: string, reason: string): string =>
-  reason.startsWith('no-surface')
-    ? `This session can't show the ${what}. Nothing Peacock for Claude draws shows in a session you open through Remote Control, or in a script. Start a session in a terminal, or a Local one in the desktop app, and type /peacock ${command} there.`
+  drawsNothing(reason)
+    ? `This session can't show the ${what} right now. If it just opened, type /peacock ${command} again. Nothing Peacock for Claude draws shows in a session you open through Remote Control, or in a script: there, start a session in a terminal, or a Local one in the desktop app.`
     : `The ${what} could not be shown here: ${reason}.`
+
+// How long a command waits for the app's window, and how often it looks. The desktop app can run the first command a moment
+// before its window joins the session, and until then Claude Code says that nothing can draw.
+const WINDOW_MS = 3_000
+const WINDOW_STEP_MS = 100
+
+/** Open a panel the person asked for. In a session that just started, that waits for the window. */
+async function openPanel($: EngineInterface, id: string, title: string): ReturnType<EngineInterface['ui']['open']> {
+  const pane = { id, title, focus: true as const }
+  const first = await $.ui.open(pane)
+
+  // A script has no window to wait for.
+  if (first.isPlaced || !drawsNothing(first.reason) || (await isScripted($))) {
+    return first
+  }
+
+  for (let waited = 0; waited < WINDOW_MS; waited += WINDOW_STEP_MS) {
+    await $.clock.sleep(WINDOW_STEP_MS)
+
+    if ((await $.session.surfaces()).length > 0) {
+      return $.ui.open(pane)
+    }
+  }
+
+  return first
+}
 
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
@@ -2044,7 +2075,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === 'board') {
     await beat($)
-    const opened = await $.ui.open({ id: BOARD, title: 'Peacock for Claude', focus: true })
+    const opened = await openPanel($, BOARD, 'Peacock for Claude')
     // The sessions beyond this computer come a moment later, and the board draws again when they do.
     void lookAway($)
 
@@ -2053,7 +2084,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
 
   if (verb === 'pick') {
-    const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
+    const opened = await openPanel($, PICKER, 'Peacock colors')
 
     return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }
@@ -3194,8 +3225,8 @@ export const register: Register = on => {
     // here. Where the app doesn't say how wide the board is, all do.
     const columns = e.props.bodyColumns
     const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - ICON_ROOM - 2 : Infinity
-    // Every session that can say its model does, idle or not, so one that didn't runs an older version or hasn't loaded this.
-    const isOlder = (row: Row): boolean => row.id !== sessionId && row.model === undefined
+    // Every session that can say its model does, idle or not. This says why one didn't.
+    const lacking = (row: Row): string | undefined => (row.id === sessionId || row.model !== undefined ? undefined : row.at === 0 ? UNTOLD : BEHIND)
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
@@ -3234,12 +3265,12 @@ export const register: Register = on => {
       const under = [place, started].filter(part => part !== undefined).join(' · ')
       const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
       // Every row names its model, after the words of its second line. In a narrow board the project's name is cut for it,
-      // and where even that isn't enough the model has a line of its own. A session on an older version has no model to
-      // show, and its row says why there.
-      const isBehind = isOlder(row)
+      // and where even that isn't enough the model has a line of its own. A session that didn't say its
+      // model has the reason there.
+      const lack = lacking(row)
       // Smaller than the model's name would be, where the app has sizes: it is a hint, not something about the session's work.
-      const small = isBehind ? ({ size: 'caption' } as const) : {}
-      const known = isBehind ? BEHIND : row.model || undefined
+      const small = lack !== undefined ? ({ size: 'caption' } as const) : {}
+      const known = lack ?? (row.model || undefined)
       const least = words.length - (title === undefined ? 0 : Math.max(0, row.name.length - NAME_KEEPS))
       const isBeside = known !== undefined && (words === '' || least + 3 + known.length <= width)
       const model = isBeside ? known : undefined
@@ -3364,7 +3395,7 @@ export const register: Register = on => {
     // has only the sessions that check in. A row can say that its session is on an older version, and how to update one is here, once.
     const notes = [
       ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...((isElsewhereOpen ? list : near).some(isOlder) ? [BEHIND_NOTE] : []),
+      ...[[BEHIND, BEHIND_NOTE] as const, [UNTOLD, UNTOLD_NOTE] as const].flatMap(([lack, note]) => ((isElsewhereOpen ? list : near).some(row => lacking(row) === lack) ? [note] : [])),
       ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
     ]
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
