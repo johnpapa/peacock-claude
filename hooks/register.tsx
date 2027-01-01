@@ -78,10 +78,11 @@ function inColor($: EngineInterface, e: Drawing, color: string, words: string, s
     return line('suggestion')
   }
 
-  // The first takes no room, so the second lands on it. Not position="absolute": a button can't hold that.
+  // The first takes no room, so the second lands on it. Its words start at its top: the app would center them on no height,
+  // half a line too high. Not position="absolute": a button can't hold that.
   return (
     <Box flexDirection="column" gap={0} flexShrink={1} minWidth={0}>
-      <Box height={0} flexShrink={0} minWidth={0} overflow="visible">
+      <Box height={0} alignItems="flex-start" flexShrink={0} minWidth={0} overflow="visible">
         {line('text')}
       </Box>
       {line(shadesOf(color).over)}

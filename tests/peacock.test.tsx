@@ -5133,7 +5133,8 @@ test('the layer under a name takes no room, and both are cut in the same place',
   expect(above.wrap).toBe('truncate-end')
   const layer = (await board.findAll({ type: 'Box' })).filter(box => box.text === 'other' && box.props.height === 0)
   expect(layer).toHaveLength(1)
-  expect(layer[0]!.props.overflow).toBe('visible')
+  // Without the start, the app centers the words on no height and draws them half a line too high.
+  expect(layer[0]!.props).toMatchObject({ alignItems: 'flex-start', overflow: 'visible' })
   await board.unmount()
 })
 
