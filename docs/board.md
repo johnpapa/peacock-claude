@@ -23,6 +23,14 @@ Each row starts with a mark for its status, the same ones as Claude's own list o
 
 Each row also names the session's model, such as Opus 5.6. Cloud sessions have none: Claude Code doesn't say which model they use.
 
+## Show what each session costs
+
+Check **Show estimated cost** at the bottom of the board. It starts off, and applies to every session on your computer.
+
+Each row then shows what its session has cost so far. A new amount shows within 15 seconds, and `/clear` starts it over.
+
+Costs are Claude Code's estimates at list price, not your bill. On a Pro or Max plan, use within the plan isn't charged this way.
+
 ## Open a session
 
 In the desktop app, click a row with an **→**. The arrow stands out when you point at the row. The session opens on the right, beside the one you're in.
@@ -63,6 +71,7 @@ Find what you see:
 | A row has no activity | It's idle, or you hid activity |
 | A row says **update Peacock** | Its session runs an older version of Peacock for Claude. Type `/reload-plugins` in that session. If it still says so, [update](../README.md#update) and type it again |
 | A row says **model unknown** | Its session runs without Peacock for Claude, or with [another copy](troubleshooting.md#your-colors-are-gone-after-a-restart) of it |
+| A row has no cost | Its session is new, runs in the cloud, or runs an older version of Peacock for Claude |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
 | A closed session is still there | It crashed. It goes away when you next start Claude Code |
