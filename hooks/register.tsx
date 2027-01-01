@@ -3391,13 +3391,6 @@ export const register: Register = on => {
     )
     const anyLine = (row: Row | Away) => ('where' in row ? awayLine(row) : line(row))
     const farOf = (status: Away['status']) => far.rows.filter(row => row.status === status)
-    // Below the rows is only what no row can say, and it is rare: that nothing is colored while paused, and that the board
-    // has only the sessions that check in. A row can say that its session is on an older version, and how to update one is here, once.
-    const notes = [
-      ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...[[BEHIND, BEHIND_NOTE] as const, [UNTOLD, UNTOLD_NOTE] as const].flatMap(([lack, note]) => ((isElsewhereOpen ? list : near).some(row => lacking(row) === lack) ? [note] : [])),
-      ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
-    ]
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
     // only a label can be drawn, it says the same.
@@ -3469,6 +3462,17 @@ export const register: Register = on => {
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
     const ownAt = idle.findIndex(row => !('where' in row) && row.id === sessionId)
     const shownIdle = isCut ? firstFew(idle, ownAt, IDLE_MAX, row => 'where' in row) : idle
+    // The rows in view: not in a folded group, and not held back by "Show more".
+    const inView = [...(folded.includes('Needs you') ? [] : waiting), ...(folded.includes('Working') ? [] : near.filter(row => rank(row) === 1)), ...(folded.includes('Idle') ? [] : shownIdle), ...(isElsewhereOpen ? elsewhere : [])]
+    const isLacking = (lack: string): boolean => inView.some(row => !('where' in row) && lacking(row) === lack)
+    // Below the rows is only what no row can say, and it is rare: that nothing is colored while paused, and that the board
+    // has only the sessions that check in. Why a row in view has no model, and what to do about it, is here once.
+    const notes = [
+      ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
+      ...(isLacking(BEHIND) ? [BEHIND_NOTE] : []),
+      ...(isLacking(UNTOLD) ? [UNTOLD_NOTE] : []),
+      ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
+    ]
 
     return (
       <Box flexDirection="column" gap={groupGap}>

@@ -6844,6 +6844,32 @@ test('a session on an older version says "update Peacock", whole in every panel'
   }
 })
 
+test('why a row has no model is said below the board only while such a row is in view', async ($, on) => {
+  const { add, draw, start } = await figured($, on)
+  for (let at = 2; at <= 7; at += 1) {
+    add(`s-${at}`, `new-${at}`, `Title ${at}`, { model: 'Opus 5.6', since: 900_000 + at })
+  }
+  // The oldest, so "Show more" holds it back.
+  add('s-8', 'older', 'Title Older', { model: undefined, since: 100_000 })
+  await start()
+  const isSaid = async (press?: string) => {
+    const { texts } = await draw(60, 'desktop', press)
+
+    return [texts.includes('Title Older'), texts.some(text => text.startsWith('Update Peacock: '))]
+  }
+  expect(await isSaid()).toEqual([false, false])
+  expect(await isSaid('board-more')).toEqual([true, true])
+  // A folded group holds its rows back too.
+  expect(await isSaid('board-group-Idle')).toEqual([false, false])
+  expect(await isSaid('board-group-Idle')).toEqual([true, true])
+  expect(await isSaid('board-more')).toEqual([false, false])
+  // One that works is in a group of its own.
+  add('s-8', 'older', 'Title Older', { model: undefined, status: 'busy' })
+  await tick()
+  expect(await isSaid()).toEqual([true, true])
+  expect(await isSaid('board-group-Working')).toEqual([false, false])
+})
+
 test('every row names its model, idle or not, however narrow the board', async ($, on) => {
   const { add, draw, start, store } = await figured($, on)
   add('s-2', 'shop', 'Add refunds', { model: 'Sonnet 5.6' })
