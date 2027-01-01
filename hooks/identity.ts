@@ -203,6 +203,61 @@ export const contrast = (a: string, b: string): number => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+/** One color, made to read in both modes: how it looks in each, and the color to lay over the app's own text to get there. */
+export type Shades = { light: `#${string}`; dark: `#${string}`; over: `#${string}` }
+
+// The goal for words, and the pages they are measured on. The app's own are a little lighter and a little darker, and its
+// panels are these.
+const WORDS_BAR = 4.5
+const WORDS_ON = { light: '#f9f9f7', dark: '#20201f' } as const
+// The app's own text color on those pages: near black, and near white.
+const APP_TEXT = { light: [25, 25, 25], dark: [239, 239, 239] } as const
+const made = new Map<string, Shades>()
+
+/**
+ * The shades a color takes as words: the color itself in a mode where it reads, and a darker one in light mode or a lighter
+ * one in dark mode where it doesn't. Words the mod draws get one color for both modes, and the mod is never told the mode.
+ * So they are drawn twice in one spot: in the app's text color, which is dark in light mode and light in dark mode, and over
+ * it in `over`, which lets a little of that through. These shades are what comes out, so words the theme colors match.
+ */
+export const shadesOf = (hex: string): Shades => {
+  const known = made.get(hex)
+
+  if (known !== undefined) {
+    return known
+  }
+  const color = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
+  const write = (parts: number[]): `#${string}` => `#${parts.map(part => Math.round(part).toString(16).padStart(2, '0')).join('')}`
+  // Black and white over each other, for want of anything closer.
+  let best: Shades = { light: '#191919', dark: '#efefef', over: `${write(color)}00` }
+
+  // From the least of the app's text that is enough, so the color stays as near as it can to the one chosen.
+  for (let alpha = 255, isFound = false; alpha >= 0 && !isFound; alpha -= 1) {
+    const through = 1 - alpha / 255
+    let least = Infinity
+
+    // Which mode keeps the color as it is: light at 0, dark at 1, and some of each between.
+    for (let step = 0; step <= 10; step += 1) {
+      const top = color.map((part, at) => {
+        const app = APP_TEXT.light[at]! + (step / 10) * (APP_TEXT.dark[at]! - APP_TEXT.light[at]!)
+
+        return alpha === 0 ? part : Math.round(Math.min(255, Math.max(0, (part - through * app) / (1 - through))))
+      })
+      const [light, dark] = [APP_TEXT.light, APP_TEXT.dark].map(app => top.map((part, at) => (1 - through) * part + through * app[at]!)) as [number[], number[]]
+      const off = Math.min(...[light, dark].map(shade => shade.reduce((sum, part, at) => sum + Math.abs(part - color[at]!), 0)))
+
+      if (off < least && contrast(write(light), WORDS_ON.light) >= WORDS_BAR && contrast(write(dark), WORDS_ON.dark) >= WORDS_BAR) {
+        best = { light: write(light), dark: write(dark), over: `${write(top)}${alpha.toString(16).padStart(2, '0')}` }
+        least = off
+        isFound = true
+      }
+    }
+  }
+  made.set(hex, best)
+
+  return best
+}
+
 // How far apart a color's strongest and weakest parts are, from 0 to 1. Below this it looks gray, and its hue means little.
 const GRAY_BELOW = 0.06
 // A color less saturated than this, such as slate, gets tints as much quieter: at full strength slate's would be blue's.

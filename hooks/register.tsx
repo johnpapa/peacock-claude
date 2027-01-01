@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, shadesOf, statusText, surpriseColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -32,8 +32,8 @@ const SOLID = { backgroundColor: 'bg-assistant-message', padding: 0 } as const
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
 const DRAWN_BAR = 3
-// The bar for a project's name, drawn in its color. A little lower, so that every built-in color
-// is drawn exactly: the lowest is indigo at 2.71, on a dark page counted lighter than the app's own.
+// The bar for a project's name where one color has to do for both modes: a terminal, VS Code or a phone. A little lower, so
+// that every built-in color is drawn exactly: the lowest is indigo at 2.71, on a dark page counted lighter than the app's own.
 const NAME_BAR = 2.7
 
 // The color for a line the mod draws itself: the color as chosen when it reads on both pages, else the
@@ -50,6 +50,43 @@ function readableBoth(c: string, bar = DRAWN_BAR): string | undefined {
   } catch {
     return undefined
   }
+}
+
+// The color whose shades the app's links have now, one for each mode: this project's, while the accent place is on.
+let linked: string | undefined
+
+type Drawing = Parameters<EngineInterface['ui']['resolve']>[0]
+
+/**
+ * Words on one line in a project's color, readable in light and in dark mode. Where the app's links have that color, the words
+ * take it from them by name, and the app follows the mode. Any other color is laid over the same words in the app's text
+ * color: see shadesOf. Only the desktop app is known to lay one over the other, so elsewhere it is one color for both.
+ */
+function inColor($: EngineInterface, e: Drawing, color: string, words: string, style: { bold?: boolean; size?: 'footnote' } = {}) {
+  const { Box, Text } = $.ui.resolve(e)
+  const line = (ink: string | undefined) => (
+    <Text {...style} color={ink} wrap="truncate-end">
+      {words}
+    </Text>
+  )
+
+  if (e.surface !== 'desktop') {
+    return line(readableBoth(color, NAME_BAR))
+  }
+
+  if (color === linked) {
+    return line('suggestion')
+  }
+
+  // The first takes no room, so the second lands on it. Not position="absolute": a button can't hold that.
+  return (
+    <Box flexDirection="column" gap={0} flexShrink={1} minWidth={0}>
+      <Box height={0} flexShrink={0} minWidth={0} overflow="visible">
+        {line('text')}
+      </Box>
+      {line(shadesOf(color).over)}
+    </Box>
+  )
 }
 
 // Every command, grouped: shown by /peacock help, by /peacock on its own, and for a word Peacock doesn't know.
@@ -420,14 +457,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     return pet === undefined || ask === undefined || Svg === undefined ? null : <Svg source={petNudgeSvg(pet, ask.petColor ?? PLAIN_PET, isCalling)} alt={`A small ${petLabel(pet)}`} height={NUDGE_PET.height} width={NUDGE_PET.width} />
   }
   const psst = (ask: Ask) => {
-    const color = (ask.petColor === undefined ? undefined : readableBoth(ask.petColor, NAME_BAR)) ?? PLAIN_WORD
-
+    // The word is white on the color, so it reads in either mode on the shade for light mode, which is the darker one.
     return Svg !== undefined ? (
-      <Svg source={psstSvg(color)} alt="psst!" height={PET_HEIGHT} width={PSST_WIDTH} />
+      <Svg source={psstSvg(ask.petColor === undefined ? PLAIN_WORD : shadesOf(ask.petColor).light)} alt="psst!" height={PET_HEIGHT} width={PSST_WIDTH} />
+    ) : ask.petColor === undefined ? (
+      <Text bold>psst!</Text>
     ) : (
-      <Text bold color={ask.petColor === undefined ? undefined : color}>
-        psst!
-      </Text>
+      inColor($, e, ask.petColor, 'psst!', { bold: true })
     )
   }
   const Hook = ({ rowsAbove }: { rowsAbove: number }) =>
@@ -452,7 +488,14 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     const canOpenIt = canOpenAny && ask.appId !== undefined
     const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
     // The project's name takes its color, as on the board.
-    const named = ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
+    const nameLine = (words: string) =>
+      ask.color === undefined ? (
+        <Text dimColor wrap="truncate-end">
+          {words}
+        </Text>
+      ) : (
+        inColor($, e, ask.color, words)
+      )
     // Alone, the session's own pet stands in its title's line, in the room of the row's top padding.
     const lonePet = isStack ? null : petOf(ask)
     const body = (
@@ -469,9 +512,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
             {lonePet}
             {!isStack && ask.pet !== undefined && calling.includes(ask) && psst(ask)}
             <Box flexShrink={1} minWidth={0}>
-              <Text bold wrap="truncate-end" {...(ask.title === undefined && named !== undefined ? { color: named } : {})}>
-                {ask.title ?? ask.name}
-              </Text>
+              {ask.title === undefined && ask.color !== undefined ? (
+                inColor($, e, ask.color, ask.name, { bold: true })
+              ) : (
+                <Text bold wrap="truncate-end">
+                  {ask.title ?? ask.name}
+                </Text>
+              )}
             </Box>
             {/* The arrow follows the words a press acts on. At the row's end it read as pointing at the X. */}
             {canOpenIt && isCard && (
@@ -488,11 +535,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
               )}
             </Box>
           </Box>
-          {hasNameLine && (
-            <Text dimColor={named === undefined} color={named} wrap="truncate-end">
-              {ask.name}
-            </Text>
-          )}
+          {hasNameLine && nameLine(ask.name)}
           <Box gap={0}>
             <Box flexShrink={1} minWidth={0}>
               <Text wrap="truncate-end">{needs(ask)}</Text>
@@ -503,7 +546,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
             {ask.title !== undefined && !hasNameLine && columns - ROW_ROOM - needs(ask).length * LETTER >= NAME_LEAST && (
               <Box flexShrink={NAME_GIVES} minWidth={0}>
                 {/* The app would drop a plain space here. */}
-                <Text dimColor={named === undefined} color={named} wrap="truncate-end">{`\u00a0·\u00a0${ask.name}`}</Text>
+                {nameLine(`\u00a0·\u00a0${ask.name}`)}
               </Box>
             )}
           </Box>
@@ -1597,6 +1640,10 @@ const TINTED: Place[] = ['accent', 'messages', 'headings', 'tools']
 
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
+  const before = linked
+  // Until the links are known to have the color, no words take it from them.
+  linked = undefined
+
   try {
     if (current.isPlain) {
       await paintPlain($, current)
@@ -1616,22 +1663,23 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
 
       return
     }
-    // The app works its own shades out of an accent. Pin them to the color as chosen instead: the fill
-    // (switches, buttons) always, and the text (links, slash commands) in each mode where it can still be
-    // read. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
+    // The app works its own shades out of an accent. Pin them instead: the fill (switches, buttons) to the color as chosen,
+    // and the text (links, slash commands) in each mode to the color's shade for it. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
     // Shade 450 is the fill; the text shade is 600 in light mode and 300 in dark.
-    const pins = (text?: number): Record<number, string> => (text === undefined ? { 450: c } : { 450: c, [text]: c })
+    const shades = shadesOf(c)
+    const pins = (text: number, shade: string, isPinned: boolean): Record<number, string> => ({ 450: c, ...(isPinned && { [text]: shade }) })
     const headings = places.includes('headings')
     const build = (lightText: boolean, darkText: boolean, pinFill: boolean) =>
       makeColors({
         label: `Peacock: ${current.name}`,
         ...(places.includes('accent') ? { roles: { accent: c } } : {}),
-        light: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}) } },
-        dark: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}) } },
+        light: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(600, shades.light, lightText) } } : {}) } },
+        dark: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(300, shades.dark, darkText) } } : {}) } },
       })
     const paints = (made: { problems: string[] }): boolean => !made.problems.some(line => line.startsWith("Desktop won't paint"))
     const tries: [boolean, boolean, boolean][] = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [false, false, false]]
     let theme = build(false, false, false).theme
+    let links: string | undefined
 
     for (const [lightText, darkText, pinFill] of tries) {
       try {
@@ -1639,6 +1687,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
 
         if (paints(made)) {
           theme = made.theme
+          links = places.includes('accent') && lightText && darkText ? c : undefined
           break
         }
       } catch {
@@ -1662,12 +1711,12 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       // theme may give per mode; this borrows the one for the words in your bubbles, and hands those words back
       // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
-      const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
+      const stock = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
       const reads = (on: string): boolean => contrast(c, on) >= HEADING_BAR
       theme.inputs = {
         ...theme.inputs,
-        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
-        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark) ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
+        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light) ? c : (stock.light?.['role-pro-600'] ?? c)) as `#${string}` },
+        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark) ? c : (stock.dark?.['role-pro-300'] ?? c)) as `#${string}` },
       }
       style.UserMessage = { color: 'text-primary' }
     }
@@ -1708,8 +1757,14 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       .set({ ...colors, ...(styled ? { style } : {}), ...backdrop })
       .catch(() => $.theme.set({ ...colors, ...backdrop }))
       .catch(() => (isTinted ? $.theme.set(colors) : $.theme.clear()))
+    linked = links
   } catch (error) {
     $.ui.log(`peacock: color not set: ${String(error)}`)
+  }
+
+  // A name drawn in the links' color has to let go of it when they change to another.
+  if (linked !== before) {
+    await Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined)
   }
 }
 
@@ -2768,9 +2823,9 @@ export const register: Register = on => {
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
         {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
         <Box flexDirection="column">
-          {/* Drawn here, in the project's color of now, while the headings place is on: the app drops a heading handed to it from this row, and a drawn line can't use the per-mode heading color, so it takes one that reads in both. */}
+          {/* Drawn here, in the project's color of now, while the headings place is on: the app drops a heading handed to it from this row. */}
           <Box flexDirection="row" gap={1}>
-            <Text bold color={title === undefined ? undefined : readableBoth(title)}>Peacock status</Text>
+            {title === undefined ? <Text bold>Peacock status</Text> : inColor($, e, title, 'Peacock status', { bold: true })}
             {release !== '' && <Text dimColor>{release}</Text>}
           </Box>
           {rows.map((row, index) => {
@@ -2789,7 +2844,11 @@ export const register: Register = on => {
                   <Box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
                     {/* There is no icon row while icons are hidden. Then there is no dot either, and the color's own words show it. */}
                     {label === 'Color' && shade !== undefined && hasIcon && <Text color={shade} size="footnote">●</Text>}
-                    <Text color={shade === undefined ? undefined : label === 'Icon' ? shade : label === 'Color' && !hasIcon ? readableBoth(shade, NAME_BAR) : undefined} size="footnote">{value}</Text>
+                    {label === 'Color' && shade !== undefined && !hasIcon ? (
+                      inColor($, e, shade, value, { size: 'footnote' })
+                    ) : (
+                      <Text color={label === 'Icon' ? shade : undefined} size="footnote">{value}</Text>
+                    )}
                   </Box>
                 </Box>
               </Box>
@@ -2934,9 +2993,13 @@ export const register: Register = on => {
             )}
             {/* The name takes the color, as on the board and a nudge. */}
             <Box flexShrink={NAME_FIRST} minWidth={Math.min(current.name.length, NAME_KEEPS)}>
-              <Text bold color={color === undefined ? undefined : readableBoth(color, NAME_BAR)} wrap="truncate-end">
-                {current.name}
-              </Text>
+              {color === undefined ? (
+                <Text bold wrap="truncate-end">
+                  {current.name}
+                </Text>
+              ) : (
+                inColor($, e, color, current.name, { bold: true })
+              )}
             </Box>
             <Box flexShrink={1} minWidth={0}>
               <Text {...statusLook(now)} wrap="truncate-end">
@@ -3107,7 +3170,14 @@ export const register: Register = on => {
       const lasted = elapsedText(row.since, now)
       const title = titleOf(row)
       // The name takes the color. With no color set it is quiet below a title.
-      const named = row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
+      const nameIn = (style: { bold?: boolean; dimColor?: boolean }) =>
+        row.isPlain ? (
+          <Text {...style} wrap="truncate-end">
+            {row.name}
+          </Text>
+        ) : (
+          inColor($, e, row.color, row.name, { bold: style.bold })
+        )
       // The part for other apps has no groups, so its rows say where to find each session and its status, unless details say it.
       const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' && isDetailed ? [] : [statusText(row)])].join(' · ') : undefined
       const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
@@ -3117,9 +3187,7 @@ export const register: Register = on => {
           // In a narrow panel the name is cut, and the words after it stay whole.
           <Box flexShrink={1} minWidth={0}>
             <Box flexShrink={1} minWidth={0}>
-              <Text {...style} color={named} wrap="truncate-end">
-                {row.name}
-              </Text>
+              {nameIn(style)}
             </Box>
             <Box flexShrink={0}>
               {/* The app would drop a plain space here, and draws any gap wider than one. */}
@@ -3127,9 +3195,7 @@ export const register: Register = on => {
             </Box>
           </Box>
         ) : (
-          <Text {...style} color={named} wrap="truncate-end">
-            {row.name}
-          </Text>
+          nameIn(style)
         )
       // The group's name says working, idle or needs you. With details on, what a waiting session needs is said at full
       // strength, and the rest is quiet.
@@ -3158,7 +3224,7 @@ export const register: Register = on => {
         answer && hasSecond ? (
           answer
         ) : title !== undefined ? (
-          nameLine({ dimColor: named === undefined })
+          nameLine({ dimColor: row.isPlain })
         ) : under !== '' ? (
           <Text dimColor wrap="truncate-end">
             {under}
