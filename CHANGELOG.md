@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- **Installing gets the latest release:** a new install or an update now gives you the newest release, not changes on `main` that are still waiting for one. The commands stay the same. ([#245](https://github.com/johnpapa/peacock-claude/issues/245))
+
 ## v0.8.0, 2027-01-01
 
 ### Added

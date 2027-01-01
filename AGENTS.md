@@ -65,7 +65,8 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 2. Move the **Unreleased** lines in `CHANGELOG.md` under the new version.
 3. Validate, test and scan for secrets; merge through a pull request once CI passes.
 4. `gh release create vX.Y.Z --target main`, with notes taken from the changelog.
-5. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
+5. Raise `ref` in `.claude-plugin/marketplace.json` to the new tag, in its own pull request. People get the release only once this merges. Do it after step 4, because installs fail while `ref` names a tag that doesn't exist.
+6. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
 
 ## Product rules
 
