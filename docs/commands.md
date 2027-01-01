@@ -23,7 +23,7 @@ Each project has one color. These set it:
 
 ## Icon
 
-Each project can have its own icon:
+Each project can have its own icon. It shows in the row above the message box and in the footer:
 
 | Command | What it does |
 | --- | --- |

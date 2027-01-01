@@ -69,6 +69,9 @@ let refusedInTheme: string[] = []
 
 // Each hook here stands for the engine beneath the mod.
 type TestEngine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
+// The marks for a status are the pictures with a circle in them.
+const isMark = (node: { props: Record<string, unknown> }): boolean => String(node.props.source).includes('<circle')
+const marksOf = async (ui: { findAll: (query: never) => Promise<unknown[]> }) => ((await ui.findAll({ type: 'Svg' } as never)) as { props: Record<string, unknown> }[]).filter(isMark)
 type TestOn = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
 
 // Whether the Claude Code that runs the tests draws a button that holds a Box. An older one, such as 2.1.333, refuses it
@@ -402,7 +405,7 @@ test('the accent is the color as chosen, and pause and resume undo and restore i
   expect(light()['role-accent-450']).toBe('#f9e64f')
 })
 
-test('an emoji icon gets a dot in the color, on the band and the board', async ($, on) => {
+test('an emoji icon gets a dot in the color on the band, and no icon or dot is on the board', async ($, on) => {
   const store = engine(on)
   store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
@@ -426,12 +429,10 @@ test('an emoji icon gets a dot in the color, on the band and the board', async (
 
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const dots = await board.findAll({ type: 'Text', text: '●' })
-  expect(dots.map(dot => dot.props.color)).toEqual(['#2f6fd0', '#c9661a'])
-  // A row with no dot keeps room for one, so the titles line up.
-  store.set('session:s-3', { id: 's-3', name: 'shop', root: '/work/shop', color: '#c9661a', glyph: '○', status: 'idle', at: 999_000 })
-  await tick()
-  expect((await board.findAll({ type: 'Box' })).filter(box => box.props.minWidth === 4 && box.props.alignItems === 'flex-end')).toHaveLength(3)
+  // The name has the color there, and every row has the mark for its status.
+  expect(await board.findAll({ type: 'Text', text: /●|🚀|🐙/ })).toHaveLength(0)
+  expect(await marksOf(board)).toHaveLength(2)
+  expect((await board.find({ type: 'Text', text: 'payments-api' }))?.props.color).toBe('#c9661a')
   await board.unmount()
 })
 
@@ -558,7 +559,7 @@ test('when a session file is missing, damaged or changed, the board loses only t
 
     return found
   }
-  const top = ['Sessions', 'Needs you · 1 ⌄', '○', 'payments-api', 'needs reload', 'Needs your input', 'Idle · 1 ⌄', '★']
+  const top = ['Sessions', 'Needs you · 1 ⌄', 'payments-api', 'needs reload', 'Needs your input', 'Idle · 1 ⌄']
   const name = ['notes-web', '\u00a0(this session)']
   // Below the rows is one line on what to do about an older version.
   const end = ['Needs reload: type /reload-plugins in that session to see more.']
@@ -715,8 +716,8 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   const names = (found: string[]) => found.map(text => text.replace(/ · \d+( ⌄)?$/, '')).filter(text => /^(Needs you|Working|Idle|shop|plain|win-app|docs-site|notes-web|script|status|new|no|)$/.test(text))
   const shown = await texts()
   expect(names(shown)).toEqual(['Needs you', 'shop', 'Working', 'plain', 'Idle', 'notes-web', 'win-app', 'docs-site'])
-  // The project's icon, the title, for how long, the project and what it needs.
-  expect(shown.slice(shown.indexOf('★'), shown.indexOf('★') + 6)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· needs reload', 'Needs your permission'])
+  // The title, for how long, the project and what it needs.
+  expect(shown.slice(shown.indexOf('Add refunds'), shown.indexOf('Add refunds') + 5)).toEqual(['Add refunds', '2m', 'shop', '\u00a0· needs reload', 'Needs your permission'])
   // All of them run in a terminal, as this one does: nothing says so, and there is no part for other apps.
   expect(shown.filter(text => PLACE.test(text) || text.startsWith('In '))).toEqual([])
 
@@ -732,7 +733,7 @@ test('the board lists the open sessions that don\'t run Peacock for Claude too, 
   expect(closed).toContain('In VS Code · 1 ·\u00a01\u00a0needs\u00a0you ›')
   // Open, the row says what it needs and, after the project's name, where to find it.
   const opened = await texts('board-elsewhere')
-  expect(opened.slice(opened.indexOf('★'), opened.indexOf('★') + 7)).toEqual(['★', 'Add refunds', '2m', 'shop', '\u00a0· VS Code', '\u00a0· needs reload', 'Needs your permission'])
+  expect(opened.slice(opened.indexOf('Add refunds'), opened.indexOf('Add refunds') + 6)).toEqual(['Add refunds', '2m', 'shop', '\u00a0· VS Code', '\u00a0· needs reload', 'Needs your permission'])
   expect(await placed({ entrypoint: 'claude-vscode' })).toBe('VS Code')
   expect(await placed({ entrypoint: 'claude-vscode', hostSessionId: 'vscode_1' })).toBe('VS Code')
   expect(await placed({ kind: 'bg' })).toBe('Background')
@@ -2145,7 +2146,8 @@ test('a project has no color until one is set', async ($, on) => {
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await board.find({ type: 'Text', text: /^notes-web$/ })).toBeDefined()
-  expect(await board.find({ type: 'Text', text: /^·$/ })).toBeDefined()
+  expect((await board.find({ type: 'Text', text: /^notes-web$/ }))?.props.color).toBeUndefined()
+  expect(await marksOf(board)).toHaveLength(1)
   // It is grouped by its status, like any other.
   expect(await board.find({ type: 'Text', text: /^Idle · 1/ })).toBeDefined()
   await board.unmount()
@@ -2382,7 +2384,7 @@ test('in a narrow window the band stays one line inside its border: the color co
   }
 })
 
-test('in a narrow board, a long title is cut before its time, and a thin line goes from the icon to what the session needs', async ($, on) => {
+test('in a narrow board, a long title is cut before its time, and a thin line goes from the mark to what the session needs', async ($, on) => {
   const store = engine(on)
   store.set('auto', true)
   store.set('details', true)
@@ -2400,8 +2402,8 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   expect((await board.find({ type: 'Text', text: 'notes-web' }))?.props.wrap).toBe('truncate-end')
   // The words beside the name stay whole: the name is what gives way.
   expect(boxes.some(box => box.text === '\u00a0(this session)' && box.props.flexShrink === 0)).toBe(true)
-  // The line below the icon is two pictures with nothing to say: a stem cut to the row's height, and the corner.
-  const hooks = await board.findAll({ type: 'Svg' })
+  // The line below the mark is two pictures with nothing to say: a stem cut to the row's height, and the corner.
+  const hooks = (await board.findAll({ type: 'Svg' })).filter(one => !isMark(one))
   expect(hooks.map(one => [one.props.width, one.props.height, one.props.alt])).toEqual([[18, 600, ''], [18, 20, '']])
   // Space between the rows shows where each starts and ends.
   expect(boxes.some(box => !box.text.startsWith('Needs you ·') && box.text.endsWith('Waiting for your answer') && box.props.flexDirection === 'column' && box.props.gap === 'sm')).toBe(true)
@@ -2415,7 +2417,7 @@ test('in a narrow board, a long title is cut before its time, and a thin line go
   for (const surface of ['desktop', 'terminal'] as const) {
     const { board: idle, texts: words } = await readBoard($, surface)
     expect(words).not.toContain('╰─')
-    expect(surface === 'desktop' ? await idle.findAll({ type: 'Svg' }) : []).toEqual([])
+    expect(surface === 'desktop' ? (await idle.findAll({ type: 'Svg' })).filter(one => !isMark(one)) : []).toEqual([])
     await idle.unmount()
   }
 })
@@ -3126,7 +3128,7 @@ test('a nudge says what a session waits for, and never has a button that answers
     const texts = await nudgeTexts(band)
     const buttons = (await band.findAll({ type: 'Button' })).map(node => node.props.label)
     const marks = (await band.findAll({ type: 'Svg' })).filter(node => String(node.props.source).includes('#cc8500')).map(() => 'needs you')
-    const icons = [...texts.filter(text => text === '○' || text === '·'), ...marks].join('')
+    const icons = [...texts.filter(text => text === '○' || text === '·'), ...marks].join()
     await band.unmount()
 
     return { texts, buttons, icons }
@@ -3146,11 +3148,10 @@ test('a nudge says what a session waits for, and never has a button that answers
   expect(seen.buttons).toEqual(['Hide'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts.some(text => /iPhone|Possible answers/.test(text))).toBe(false)
-  // The session's icon is the board's. A project with no color and no icon has a small dot, and with icons hidden a
-  // mark in no color stands there, so the pointer line has somewhere to start.
-  expect(seen.icons).toBe('○')
+  // The board's mark for one that needs you, whatever the project's icon and color, and with icons hidden too.
+  expect(seen.icons).toBe('needs you')
   seen = await card({ text: 'Asks: Which?', question: simulator }, { isPlain: true })
-  expect(seen.icons).toBe('·')
+  expect(seen.icons).toBe('needs you')
   await $.command.run(typed('hide icon'))
   seen = await card({ text: 'Asks: Which?', question: simulator })
   expect(seen.icons).toBe('needs you')
@@ -3984,10 +3985,9 @@ test('an icon in a project with no color shows without turning on a color', asyn
   }
   await $.command.run(typed('board'))
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // On the board too, it is the app's own text color.
-  expect((await board.find({ type: 'Text', text: '🚀' }))?.props.color).toBeUndefined()
-  expect(await board.find({ type: 'Text', text: '🚀' })).toBeDefined()
-  expect(await board.find({ type: 'Text', text: '●' })).toBeUndefined()
+  // On the board its name is in the app's own text color, with no icon.
+  expect((await board.find({ type: 'Text', text: /^notes-web$/ }))?.props.color).toBeUndefined()
+  expect(await board.find({ type: 'Text', text: /●|🚀/ })).toBeUndefined()
   await board.unmount()
 
   // A color the person picks is what brings color, and the icon stays.
@@ -5670,7 +5670,8 @@ test('several waiting sessions are one line that counts those that need you, and
   expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '→', '1m', 'Asks to edit cart.ts', '\u00a0·\u00a0shop'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts).toContain('Waiting on you')
-  expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual(['◆', '○', '🧪'])
+  expect(seen.texts.filter(text => ['◆', '○', '🧪'].includes(text))).toEqual([])
+  expect(seen.svgs.filter(svg => svg.source.includes('#cc8500'))).toHaveLength(3)
   expect(seen.rooms).toBe(3)
   // The row's button fills the row, and the time is pushed to its end, so the times of all rows end at one place in a
   // window of any width. The arrow comes before it, right after the title: at the end it read as pointing at the X. Seen in the app: in a wide window each time sat right after its own title.
@@ -6085,13 +6086,13 @@ test('a session that starts later calls out for the same waits again, at any wid
   }
 })
 
-test('with icons hidden the board has the marks of Claude\'s own threads, only the working one turns, and Needs you folds like the rest', async ($, on) => {
+for (const icons of ['show', 'hide']) test(`after ${icons} icon the board has the marks of Claude's own threads, only the working one turns, and Needs you folds like the rest`, async ($, on) => {
   const store = engine(on)
   await $.session.start(start)
   store.set('session:s-2', { ...asking, doing: { text: 'Asks: Which?', question: simulator } })
   store.set('session:s-3', { ...asking, id: 's-3', name: 'busy-one', root: '/busy', status: 'busy', doing: { text: 'Running a command' } })
   await $.prompt.submit({ text: 'hello' } as never)
-  await $.command.run(typed('hide icon'))
+  await $.command.run(typed(`${icons} icon`))
   await $.command.run(typed('board'))
   await tick()
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
@@ -6707,7 +6708,7 @@ const figured = async ($: TestEngine, on: TestOn) => {
       await board.press({ key: press })
     }
     const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
-    const hooks = (await board.findAll({ type: 'Svg' })).filter(node => node.props.width === 18).map(node => node.props.height)
+    const hooks = (await board.findAll({ type: 'Svg' })).filter(node => node.props.width === 18 && !isMark(node)).map(node => node.props.height)
     await board.unmount()
     // The words of one row, from its title on.
     const row = (title: string, count: number) => texts.slice(texts.indexOf(title), texts.indexOf(title) + count)
@@ -6751,8 +6752,8 @@ test('a missing, damaged or odd model never breaks the board', async ($, on) => 
   await start()
   const { texts, row } = await draw(200)
   expect(row('Title Zero', 4)).toEqual(['Title Zero', '2m', 'zero', '\u00a0· Opus 5.6'])
-  expect(texts.slice(texts.indexOf('odd') + 1)[0]).toBe('▲')
-  expect(texts.slice(texts.indexOf('minus') + 1)[0]).toBe('▲')
+  // Nothing stands where the model would be: the next row's title follows.
+  for (const name of ['odd', 'minus']) expect(texts[texts.indexOf(name) + 1]).toMatch(/^Title |^bare$/)
   expect(texts.every(text => text.length <= 210 && !text.includes('\u001b'))).toBe(true)
   // A row with only its project's name has it below.
   expect(row('bare', 3)).toEqual(['bare', '2m', 'Haiku 5.5'])
@@ -7000,8 +7001,8 @@ test('the board lists cloud sessions in the same groups as the rest, marked as c
   // below its title. There is no part of their own, and this computer's sessions are not repeated.
   const mixed = await texts()
   expect(mixed.filter(text => /^(Needs you|Working|Idle|In the cloud|Beyond)/.test(text))).toEqual(['Working · 1 ⌄', 'Idle · 2 ⌄'])
-  expect(mixed.slice(mixed.indexOf('Working · 1 ⌄') + 1, mixed.indexOf('Idle · 2 ⌄'))).toEqual(['☁', 'copilot v claude', 'Cloud'])
-  expect(mixed.slice(mixed.indexOf('Idle · 2 ⌄') + 1).filter(text => text !== '1m' && text !== '2m')).toEqual(['★', 'notes-web', '\u00a0(this session)', '☁', 'N8N 101 course walkthrough', 'Cloud'])
+  expect(mixed.slice(mixed.indexOf('Working · 1 ⌄') + 1, mixed.indexOf('Idle · 2 ⌄'))).toEqual(['copilot v claude', 'Cloud'])
+  expect(mixed.slice(mixed.indexOf('Idle · 2 ⌄') + 1).filter(text => text !== '1m' && text !== '2m')).toEqual(['notes-web', '\u00a0(this session)', 'N8N 101 course walkthrough', 'Cloud'])
   expect(mixed.some(text => /Flock/.test(text))).toBe(false)
   // A group folds with its cloud sessions in it.
   expect((await texts('board-group-Working')).some(text => text === 'copilot v claude')).toBe(false)
@@ -7013,13 +7014,11 @@ test('the board lists cloud sessions in the same groups as the rest, marked as c
   app.answer = () => listed(awayRow('Laptop fix', 'dd00dd', 'Remote Control', 'waiting'), awayRow('copilot v claude', 'ee36fb', 'cloud', 'idle'))
   await later()
   const far = await texts()
-  expect(far.slice(far.indexOf('Needs you · 1 ⌄') + 1, far.indexOf('Needs you · 1 ⌄') + 4)).toEqual(['·', 'Laptop fix', 'Another computer'])
-  // With icons hidden, the mark is for the status, as on every other row.
-  await $.command.run(typed('hide icon'))
+  expect(far.slice(far.indexOf('Needs you · 1 ⌄') + 1, far.indexOf('Needs you · 1 ⌄') + 3)).toEqual(['Laptop fix', 'Another computer'])
+  // The mark is for the status, as on every other row.
   const plain = await texts(undefined, 'terminal')
   expect(plain[plain.indexOf('Needs you · 1 ⌄') + 1]).toBe('◐')
   expect(plain[plain.indexOf('Idle · 2 ⌄') + 1]).toBe('◌')
-  await $.command.run(typed('show icon'))
 
   // A very long name is cut to one line's worth. A great many are held to a limit, and Idle shows only the first few.
   app.answer = () => listed(...Array.from({ length: 200 }, (_, at) => awayRow(`${'wide '.repeat(100)}${at}`, `c${at}`, 'cloud', 'idle')))
@@ -7275,7 +7274,7 @@ test('the board gives a listed project no saved color, and not one another proje
   expect(await colorIn($, mine)).toBe(COLORS.cyan)
 
   const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const icons = (await board.findAll({ type: 'Text' })).filter(node => [mine, one, two].some(root => autoLook(root).glyph === node.text)).map(node => node.props.color)
+  const icons = (await board.findAll({ type: 'Text' })).filter(node => [mine, one, two].some(root => root.split('/').pop() === node.text)).map(node => node.props.color)
   await board.unmount()
   // Two sessions of one project share its color, and the three projects have three.
   expect(icons.length).toBe(4)
@@ -7284,7 +7283,7 @@ test('the board gives a listed project no saved color, and not one another proje
   // When one closes, the other keeps its color.
   delete files['1.json']
   const again = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  const kept = (await again.findAll({ type: 'Text' })).filter(node => [mine, two].some(root => autoLook(root).glyph === node.text)).map(node => node.props.color)
+  const kept = (await again.findAll({ type: 'Text' })).filter(node => [mine, two].some(root => root.split('/').pop() === node.text)).map(node => node.props.color)
   await again.unmount()
   expect(new Set(kept)).toEqual(new Set([icons.find(color => color === COLORS.cyan), ...icons.filter((color, at) => icons.indexOf(color) !== at)]))
   // A project that takes its color for good, picked or automatic, keeps it, and the listed one moves on.
