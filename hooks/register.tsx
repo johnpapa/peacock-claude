@@ -1101,9 +1101,9 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
 
 /**
  * The color to use for one a person typed. One that nearly disappears in light or dark mode is theirs to settle: the closest
- * that shows, their own all the same, or neither, which is undefined. With nobody to ask, theirs is used and the note says so.
+ * that shows, their own all the same, another they type, or none. With nobody to ask, theirs is used and the note says so.
  */
-async function settleColor($: EngineInterface, color: string): Promise<{ color: string; note?: string } | undefined> {
+async function settleColor($: EngineInterface, color: string): Promise<{ color?: string; note?: string }> {
   const mode = goneIn(color)
 
   if (mode === undefined) {
@@ -1111,7 +1111,8 @@ async function settleColor($: EngineInterface, color: string): Promise<{ color: 
   }
   const near = closest(color)
 
-  if ((await $.session.surfaces().catch(() => [])).length === 0) {
+  // In a session that just started, the window can be a moment away. A script has none to wait for.
+  if ((await $.session.surfaces()).length === 0 && ((await isScripted($)) || !(await joins($)))) {
     return { color, note: ` It is very hard to see in ${mode} mode: ${near} is the closest that shows in both.` }
   }
   const [use, keep] = [`Use ${near}`, `Keep ${color}`]
@@ -1119,7 +1120,16 @@ async function settleColor($: EngineInterface, color: string): Promise<{ color: 
     .ask(`${color} is very hard to see in ${mode} mode. Use ${near}, the closest color that shows in both?`, { options: [use, keep, 'Cancel'], header: 'Peacock' })
     .catch(() => undefined)
 
-  return answer === use ? { color: near } : answer === keep ? { color } : undefined
+  if (answer === undefined || answer === 'Cancel') {
+    return {}
+  }
+  if (answer === use || answer === keep) {
+    return { color: answer === use ? near : color }
+  }
+  // Typed in place of a choice: another color, which can need the question too.
+  const other = typedColor(answer)
+
+  return other === undefined ? { note: ` Peacock doesn't know the color "${inReply(answer.trim())}".` } : settleColor($, other)
 }
 
 // Where Claude Code keeps each plugin's saved values: a JSON file per installed copy, peacock_<where it came from>.json.
@@ -2041,6 +2051,19 @@ const notShown = (what: string, command: string, reason: string): string =>
 const WINDOW_MS = 3_000
 const WINDOW_STEP_MS = 100
 
+/** Waits for the app's window, and says whether it joined. */
+async function joins($: EngineInterface): Promise<boolean> {
+  for (let waited = 0; waited < WINDOW_MS; waited += WINDOW_STEP_MS) {
+    await $.clock.sleep(WINDOW_STEP_MS)
+
+    if ((await $.session.surfaces()).length > 0) {
+      return true
+    }
+  }
+
+  return false
+}
+
 /** Open a panel the person asked for. In a session that just started, that waits for the window. */
 async function openPanel($: EngineInterface, id: string, title: string): ReturnType<EngineInterface['ui']['open']> {
   const pane = { id, title, focus: true as const }
@@ -2051,15 +2074,7 @@ async function openPanel($: EngineInterface, id: string, title: string): ReturnT
     return first
   }
 
-  for (let waited = 0; waited < WINDOW_MS; waited += WINDOW_STEP_MS) {
-    await $.clock.sleep(WINDOW_STEP_MS)
-
-    if ((await $.session.surfaces()).length > 0) {
-      return $.ui.open(pane)
-    }
-  }
-
-  return first
+  return (await joins($)) ? $.ui.open(pane) : first
 }
 
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
@@ -2306,12 +2321,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick has those and more to click.` }
     }
     // One it already has was settled when it was picked.
-    const settled = !current.isPlain && picked === current.color ? { color: picked } : await settleColor($, picked)
+    const { color, note = '' }: { color?: string; note?: string } = !current.isPlain && picked === current.color ? { color: picked } : await settleColor($, picked)
 
-    if (settled === undefined) {
-      return { text: `Nothing changed: ${current.isPlain ? `${project} still has no color` : `${project} is still ${current.color}`}.` }
+    if (color === undefined) {
+      return { text: `Nothing changed: ${current.isPlain ? `${project} still has no color` : `${project} is still ${current.color}`}.${note}` }
     }
-    const { color, note = '' } = settled
     await editLook($, key, { color })
     await apply($)
 
@@ -3196,10 +3210,16 @@ export const register: Register = on => {
     const isBlock = (e.surface === 'desktop' || e.surface === 'terminal') && (await hasCards($))
     const shade = (color: string) => {
       const name = Object.keys(COLORS).find(one => COLORS[one] === color)
-      const props = { key: `shade-${color}`, plain: true, onPress: () => choose(name ?? color, color) } as const
+      const props = {
+        key: `shade-${color}`,
+        plain: true,
+        // Drawn nowhere a block or a dot is: it says which color this is to a screen reader.
+        label: `${name === undefined ? color : `${name}, ${color}`}${isPicked(color) ? ' ✓' : ''}`,
+        onPress: () => choose(name ?? color, color),
+      } as const
 
       return isBlock ? (
-        <Button {...props} label={`${name === undefined ? color : `${name}, ${color}`}${isPicked(color) ? ' ✓' : ''}`}>
+        <Button {...props}>
           <Box width={SHADE_WIDTH} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
             <Text bold color="#ffffff">{isPicked(color) ? '✓' : ' '}</Text>
           </Box>

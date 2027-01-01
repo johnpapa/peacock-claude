@@ -26,6 +26,8 @@ const painted: unknown[] = []
 let saysYes = true
 // Which of a question's choices a yes means: the first, unless a test says another.
 let choice = 0
+// What the person types in place of a question's choices, one for each question.
+let typedInstead: string[] = []
 const asks: string[] = []
 // What time it is for the mod.
 let clock = 1_000_000
@@ -118,6 +120,7 @@ const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
   choice = 0
+  typedInstead = []
   clock = 1_000_000
   refusedInTheme = []
   manifest = '{"name":"peacock","version":"9.8.7"}'
@@ -155,7 +158,7 @@ const engine = (on: TestOn) => {
     asks.push(asked[0]!.question)
     whileAsked()
 
-    return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[choice]!.label : 'Cancel' } } } as never
+    return { result: { questions: asked, answers: { [asked[0]!.question]: typedInstead.shift() ?? (saysYes ? asked[0]!.options[choice]!.label : 'Cancel') } } } as never
   })
   // A period ends, and the mod's timer runs, only when the test says so.
   // Every timer waits for the same period: the check-in's, and the bubble test's once it is on.
@@ -1087,6 +1090,14 @@ test('the closest color shows in both modes and keeps its hue, and one that show
 
 test('a typed color that nearly disappears is asked about: the closest, their own, or no change', async ($, on) => {
   const store = engine(on)
+  // The app's window joins at the third look.
+  let sleeps = 0
+  on('clock.sleep', () => {
+    sleeps += 1
+    surfaces = sleeps === 3 ? ['desktop'] : surfaces
+
+    return { value: undefined } as never
+  })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const color = () => (store.get('look:/work/notes-web') as { color?: string } | undefined)?.color
   asks.length = 0
@@ -1112,10 +1123,26 @@ test('a typed color that nearly disappears is asked about: the closest, their ow
   await $.command.run(typed('#ffff00'))
   expect(asks.length).toBe(3)
 
-  // Nobody to ask, as in a script: their color is used, and the reply says what is wrong with it.
+  // Another color typed in place of a choice is used, and asked about too when it needs it.
+  typedInstead = ['B5179E']
+  expect((await $.command.run(typed('ffffff'))).text).toContain('notes-web is now #b5179e.')
+  typedInstead = ['000080', 'teal']
+  expect((await $.command.run(typed('ffffff'))).text).toContain('notes-web is now #0a7c74.')
+  typedInstead = ['nicer']
+  expect((await $.command.run(typed('ffffff'))).text).toBe('Nothing changed: notes-web is still #0a7c74. Peacock doesn\'t know the color "nicer".')
+  asks.length = 0
+
+  // The window joins a moment after the session starts: the question waits for it.
+  surfaces = []
+  choice = 0
+  expect((await $.command.run(typed('ffff00'))).text).toContain('notes-web is now #d3d317.')
+  expect([sleeps, asks.length]).toEqual([3, 1])
+  asks.length = 0
+
+  // Nobody to ask: their color is used, and the reply says what is wrong with it.
   surfaces = []
   expect((await $.command.run(typed('000080'))).text).toContain('notes-web is now #000080. It is very hard to see in dark mode: #153ca1 is the closest that shows in both.')
-  expect(asks.length).toBe(3)
+  expect(asks).toEqual([])
 })
 
 test('the color list takes any color in its box, and asks there about one that nearly disappears', async ($, on) => {
@@ -1156,6 +1183,9 @@ test('the color list takes any color in its box, and asks there about one that n
 
     await pane.input({ key: 'pick-any', text: 'B5179E' })
     expect(color()).toBe('#b5179e')
+    // Each color says which it is, also where only a dot is drawn.
+    expect((await pane.find({ key: `shade-${COLORS.slate}` }))?.props.label, surface).toBe('slate, #64748b')
+    expect((await pane.find({ key: `shade-${SHADES[6]![0]}` }))?.props.label, surface).toBe(SHADES[6]![0])
     await pane.press({ key: `shade-${SHADES[6]![0]}` })
     expect(color()).toBe(SHADES[6]![0])
     await pane.unmount()
