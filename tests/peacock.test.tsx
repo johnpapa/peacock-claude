@@ -3677,6 +3677,10 @@ test('reset works with only one thing to reset, old and damaged choices, and a n
   expect(await run('reset')).toContain('The pet of notes-web is forgotten.')
   expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This forgets the pet of notes-web. Colors, icons and favorites are kept.')
   expect(store.has(key)).toBe(false)
+  // A strength an older version saved for the pet goes with it.
+  store.set(key, { pet: 'dog', petStrength: 'soft' })
+  await run('reset')
+  expect(store.has(key)).toBe(false)
 
   // A scene that is gone doesn't come back at the next start.
   for (const scene of ['aurora', 'cat']) {

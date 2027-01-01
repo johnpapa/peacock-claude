@@ -2,5 +2,5 @@
 // Usage: bun pet.ts <repo> <cat|dog|penguin|redpanda> <color>
 const [repo, pet, color] = process.argv.slice(2)
 const { petNudgeSvg, petSvg } = await import(`${repo}/hooks/backdrop.ts`)
-console.log(JSON.stringify({ small: petNudgeSvg(pet, 'bold', color, false), large: petSvg(pet, 'bold', color) }))
+console.log(JSON.stringify({ small: petNudgeSvg(pet, color, false), large: petSvg(pet, color) }))
 export {}

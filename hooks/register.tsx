@@ -2162,7 +2162,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
         if (!isSame || mine.length === 0) {
           return now
         }
-        const { scene: _scene, strength: _strength, pet: _pet, ...kept } = saved
+        // Older versions saved a strength for the pet too.
+        const { scene: _scene, strength: _strength, pet: _pet, petStrength: _petStrength, ...kept } = saved as Saved & { petStrength?: unknown }
 
         return Object.keys(kept).length === 0 ? undefined : kept
       })
