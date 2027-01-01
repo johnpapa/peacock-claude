@@ -1370,26 +1370,37 @@ test('over a backdrop or a pet, headings and tool rows keep their color on a sol
   expect(style()).toEqual(filled)
 })
 
-test('the solid fill behind headings and tool rows is the color the page has over the scene', async ($, on) => {
+test('the solid fill behind headings and tool rows is the page\'s own color, with any backdrop or pet', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('purple'))
   await $.command.run(typed('show headings tools'))
-  const inputs = (): Record<'light' | 'dark', Record<string, string>> => (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
-  const fill = (): (string | undefined)[] => [inputs().light['bg-assistant-message'], inputs().dark['bg-assistant-message']]
-  const channels = (hex: string): number[] => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
-  const isNear = (a: string, b: string): boolean => channels(a).every((value, at) => Math.abs(value - channels(b)[at]!) <= 1)
+  const fill = (): (string | undefined)[] => {
+    const { inputs } = (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors
+
+    return [inputs.light['bg-assistant-message'], inputs.dark['bg-assistant-message']]
+  }
   expect(fill()).toEqual([undefined, undefined])
 
-  // Measured in the desktop app, with purple and a bold firefly: #f9f8f8 in light mode, #151317 in dark.
-  await $.command.run(typed('backdrop firefly bold'))
-  expect(isNear(fill()[0]!, '#f9f8f8'), fill()[0]).toBe(true)
-  expect(isNear(fill()[1]!, '#151317'), fill()[1]).toBe(true)
+  for (const args of ['backdrop firefly bold', 'backdrop bubbles soft', 'pet redpanda', 'hide backdrop']) {
+    await $.command.run(typed(args))
+    expect(fill(), args).toEqual(['#fcfcfb', '#151515'])
+  }
+})
 
-  // A pet by itself leaves the page's own color.
-  await $.command.run(typed('hide backdrop'))
-  await $.command.run(typed('pet redpanda'))
-  expect(fill()).toEqual(['#fcfcfb', '#151515'])
+test('a backdrop draws only its shapes, so the page keeps the color of the app or the theme', async () => {
+  const color = COLORS.green!
+  for (const scene of Object.keys(SCENES) as Scene[]) {
+    for (const strength of Object.keys(STRENGTHS) as Strength[]) {
+      for (const isThread of [false, true]) {
+        for (const pet of [undefined, 'cat'] as const) {
+          const svg = sceneSvg({ scenery: { scene, strength }, pet, color }, isThread)
+          // No rectangle and no fill across the window, in the drawing or as its style.
+          expect(svg, `${scene}, ${strength}`).not.toMatch(/<rect|background/)
+        }
+      }
+    }
+  }
 })
 
 test('headings and tool rows stand out from the fill, in every color', { timeoutMs: 20_000 }, async ($, on) => {
@@ -1400,8 +1411,7 @@ test('headings and tool rows stand out from the fill, in every color', { timeout
   await $.command.run(typed('backdrop firefly'))
   const inputs = (): Record<'light' | 'dark', Record<string, string>> => (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
 
-  // The app wants 3:1. Bold shows the most of the scene's ground; softer ones are nearer the plain page.
-  await $.command.run(typed('backdrop firefly bold'))
+  // The app wants 3:1.
 
   for (const name of [...Object.keys(COLORS), '#ffff00', '#000000', '#ffffff']) {
     await $.command.run(typed(name))
@@ -1596,8 +1606,8 @@ test('the backdrop scene is drawn on the desktop and phone, and in light and dar
     ...(Object.keys(SCENES) as Scene[]).map(scene => sceneSvg({ scenery: { scene, strength: 'bold' }, color })),
     ...(Object.keys(PETS) as Pet[]).map(pet => sceneSvg({ pet, color })),
   ]) {
-    // One drawing for both modes: the dark one switches inside it.
-    expect(svg).toMatch(/prefers-color-scheme: dark/)
+    // One drawing for both modes: what differs in dark switches inside it. A firefly is lit the same in both.
+    expect(/prefers-color-scheme: dark/.test(svg)).toBe(!svg.includes('class="ff"'))
     expect(svg).toContain(COLORS.green!)
     // Pure vector, and well under the size the app takes.
     expect(svg).not.toMatch(/<image|data:|href="http/)

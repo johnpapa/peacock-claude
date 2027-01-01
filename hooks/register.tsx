@@ -8,7 +8,7 @@ import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, dropLeftover, openBeside, readOpened } from './open'
 import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
-import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_STRENGTH, glassOf, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_STRENGTH, glassOf, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -1669,15 +1669,14 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     if (places.includes('border')) {
       style.UserMessage = { ...style.UserMessage, borderColor: hex, borderWidth: 1 }
     }
-    // A pet by itself is a backdrop to the app too. The solid color is the page's as it looks there, so it doesn't show.
+    // A pet by itself is a backdrop to the app too. The solid color is the page's own, so it doesn't show.
     // Claude's replies get it for the tool rows alone too: the app gives them this color by its name in any case.
     if (isDrawn && (style.Heading !== undefined || style.ToolUse !== undefined)) {
       const { light, dark } = theme.inputs as { light: Record<string, string>; dark: Record<string, string> }
-      const solid = pageOver({ light: light['gray-10'] ?? HEADING_ON.light, dark: dark['gray-850'] ?? HEADING_ON.dark }, c, scenery)
       theme.inputs = {
         ...theme.inputs,
-        light: { ...theme.inputs.light, 'bg-assistant-message': solid.light },
-        dark: { ...theme.inputs.dark, 'bg-assistant-message': solid.dark },
+        light: { ...theme.inputs.light, 'bg-assistant-message': (light['gray-10'] ?? HEADING_ON.light) as `#${string}` },
+        dark: { ...theme.inputs.dark, 'bg-assistant-message': (dark['gray-850'] ?? HEADING_ON.dark) as `#${string}` },
       }
       style.AssistantMessage = SOLID
 
