@@ -559,10 +559,10 @@ test('when a session file is missing, damaged or changed, the board loses only t
 
     return found
   }
-  const top = ['Sessions', 'Needs you · 1 ⌄', 'payments-api', 'needs update', 'Needs your input', 'Idle · 1 ⌄']
+  const top = ['Sessions', 'Needs you · 1 ⌄', 'payments-api', 'update Peacock', 'Needs your input', 'Idle · 1 ⌄']
   const name = ['notes-web', '\u00a0(this session)']
   // Below the rows is one line on what to do about an older version.
-  const end = ['Needs update: update Peacock for Claude, then type /reload-plugins in that session.']
+  const end = ['Update Peacock: type /reload-plugins in that session. If it still says so, follow Update in the README, then reload again.']
   const bare = [...top, ...name, 'now', ...end]
   // A title leads its row, with the project's name below it.
   const titled = [...top, 'Fix the login page', 'now', ...name, ...end]
@@ -822,8 +822,8 @@ test('the board gives every group the same title, leads with the title, and says
   expect(texts.filter(text => text.startsWith('started '))).toHaveLength(1)
 
   // Each row of a session that is behind says so itself, and no note below lists them.
-  expect(texts.filter(text => text.endsWith('needs update')).length).toBeGreaterThan(1)
-  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['Needs update: update Peacock for Claude, then type /reload-plugins in that session.'])
+  expect(texts.filter(text => text.endsWith('update Peacock')).length).toBeGreaterThan(1)
+  expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['Update Peacock: type /reload-plugins in that session. If it still says so, follow Update in the README, then reload again.'])
   expect(texts.join()).not.toMatch(/every 15 seconds/)
   await board.unmount()
 })
@@ -2374,7 +2374,7 @@ test('the board puts the longest wait first, then working, then idle, each with 
   expect(after('a-short')).toBe('2m')
   // With no time, the next words are what it needs.
   // An older version's row says how to bring it up to date, then what it needs.
-  expect(texts.slice(texts.indexOf('c-older') + 1, texts.indexOf('c-older') + 3)).toEqual(['needs update', 'Needs your input'])
+  expect(texts.slice(texts.indexOf('c-older') + 1, texts.indexOf('c-older') + 3)).toEqual(['update Peacock', 'Needs your input'])
   expect(after('e-busy')).toBe('6m')
   expect(after('d-idle')).toBe('3h')
   await board.unmount()
@@ -4365,7 +4365,7 @@ test('turning the line on shows something on every row that is working or waitin
   await $.command.run(typed('show details'))
   ;({ board, texts } = await readBoard($))
   // The rows show that it worked, and the chat stays out of it. The one that is behind says so on its own row.
-  expect(texts[texts.indexOf('older-busy') + 1]).toMatch(/needs update$/)
+  expect(texts[texts.indexOf('older-busy') + 1]).toMatch(/update Peacock$/)
   expect(logs).toEqual([])
   // What to do about it is said once, however many rows are behind.
   expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
@@ -5543,7 +5543,7 @@ test('a row with only its project\'s name opens too, and says so in that line', 
   const { texts } = await draw()
   expect(app.calls).toHaveLength(1)
   expect(texts).toContain('Opened on the right.')
-  expect(texts).not.toContain('needs update')
+  expect(texts).not.toContain('update Peacock')
   expect(texts).toHaveLength(before.texts.length)
   // A failure is long, so it gets a line of its own and the name stays.
   app.answer = () => ({ deny: 'No.' })
@@ -6810,19 +6810,38 @@ test('a missing, damaged or odd model never breaks the board', async ($, on) => 
   const { texts, row } = await draw(200)
   expect(row('Title Zero', 4)).toEqual(['Title Zero', '2m', 'zero', '\u00a0· Opus 5.6'])
   // One that didn't say, or whose words are damaged, has what brings it. One whose model Claude Code doesn't tell has nothing.
-  expect(row('odd', 2)).toEqual(['odd', '\u00a0· needs update'])
+  expect(row('odd', 2)).toEqual(['odd', '\u00a0· update Peacock'])
   expect(texts[texts.indexOf('minus') + 1]).toMatch(/^Title |^bare$/)
-  expect(row('older', 2)).toEqual(['older', '\u00a0· needs update'])
+  expect(row('older', 2)).toEqual(['older', '\u00a0· update Peacock'])
   expect(texts.every(text => text.length <= 210 && !text.includes('\u001b'))).toBe(true)
   // A row with only its project's name has it below.
   expect(row('bare', 3)).toEqual(['bare', '2m', 'Haiku 5.5'])
   // This session's own row never asks for a reload.
-  expect(texts.filter(text => text.endsWith('needs update'))).toHaveLength(2)
+  expect(texts.filter(text => text.endsWith('update Peacock'))).toHaveLength(2)
   // The same with activity on the board, and in a narrow one, where it has a line of its own.
   store.set('details', true)
   await tick()
-  for (const columns of [200, 16]) expect((await draw(columns)).texts.filter(text => text.endsWith('needs update'))).toHaveLength(2)
+  for (const columns of [200, 16]) expect((await draw(columns)).texts.filter(text => /update Peacock$/.test(text))).toHaveLength(2)
   expect(texts).toContain('\u00a0(this session)')
+})
+
+test('a session on an older version says "update Peacock", whole in every panel', async ($, on) => {
+  const { add, draw, start } = await figured($, on)
+  add('s-2', 'trust-boundary', 'Add refunds', { model: undefined })
+  add('s-3', 'a-very-long-project-name', 'Fix links', { model: undefined, canTell: undefined })
+  add('s-4', 'bare', undefined, { model: undefined })
+  await start()
+  // With its name cut to 6 letters, "trust- · update Peacock" is 23. The mark and the edges take 6. Below that it has its own line.
+  for (const [columns, isBeside] of [[60, true], [45, true], [29, true], [28, false], [20, false]] as const) {
+    for (const surface of ['desktop', 'terminal'] as const) {
+      const { texts } = await draw(columns, surface)
+      const after = (name: string, by = 1) => texts[texts.indexOf(name) + by]
+      const label = isBeside ? '\u00a0· update Peacock' : 'update Peacock'
+      expect([columns, after('trust-boundary'), after('a-very-long-project-name'), after('bare', 2)]).toEqual([columns, label, label, 'update Peacock'])
+      // How to update is said once.
+      expect(texts.filter(text => /reload-plugins/.test(text))).toEqual(['Update Peacock: type /reload-plugins in that session. If it still says so, follow Update in the README, then reload again.'])
+    }
+  }
 })
 
 test('every row names its model, idle or not, however narrow the board', async ($, on) => {

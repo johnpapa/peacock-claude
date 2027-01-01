@@ -602,8 +602,8 @@ const EDGE = 1
 // What a row says in place of the model. One that checks in without a model still runs the code from before an update. One that
 // never checks in here has no Peacock for Claude, or runs another copy, which saves its line elsewhere: no reload changes that.
 // What each means is said once, below the rows.
-const BEHIND = 'needs update'
-const BEHIND_NOTE = 'Needs update: update Peacock for Claude, then type /reload-plugins in that session.'
+const BEHIND = 'update Peacock'
+const BEHIND_NOTE = 'Update Peacock: type /reload-plugins in that session. If it still says so, follow Update in the README, then reload again.'
 const UNTOLD = 'model unknown'
 const UNTOLD_NOTE = 'Model unknown: that session runs without Peacock for Claude, or with another copy of it.'
 

@@ -61,7 +61,7 @@ Find what you see:
 | A session isn't listed | It runs from a script, such as `claude -p`, or it's a thread of a Claude project |
 | No cloud sessions are listed | Remote Control is off in the session the board is in. Type `/remote-control` |
 | A row has no activity | It's idle, or you hid activity |
-| A row says **needs update** | Its session runs an older version. [Update](../README.md#update) Peacock for Claude, then type `/reload-plugins` in that session |
+| A row says **update Peacock** | Its session runs an older version of Peacock for Claude. Type `/reload-plugins` in that session. If it still says so, [update](../README.md#update) and type it again |
 | A row says **model unknown** | Its session runs without Peacock for Claude, or with [another copy](troubleshooting.md#your-colors-are-gone-after-a-restart) of it |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
