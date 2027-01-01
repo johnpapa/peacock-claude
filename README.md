@@ -162,7 +162,7 @@ claude plugin uninstall peacock@peacock-claude
 
 ## Privacy
 
-Peacock for Claude sends nothing anywhere, runs no programs, and reads no keys. It saves your choices, and a line about each open session, in a file on your computer. That line says what the session is doing and its model. [See exactly what it saves and runs](docs/privacy.md).
+Peacock for Claude sends nothing anywhere, runs no programs, and reads no keys. It saves your choices, and a line about each open session, in a file on your computer. That line says what the session is doing and its model, and its estimated cost if you turn that on. [See exactly what it saves and runs](docs/privacy.md).
 
 ## Feedback and what's new
 

@@ -10,6 +10,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **`/peacock reset` goes back to how Peacock for Claude starts:** only `accent`, `band`, `icon` and `border` on, in every project, and no backdrop or pet in this one. Colors, icons and favorites are kept. It asks first, and its reply gives the commands that undo it. ([#193](https://github.com/johnpapa/peacock-claude/issues/193))
 - **On a new install, each project gets a color automatically:** one of the built-in colors, so you can tell projects apart before you type a command. A line above the message box says how to choose another. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, nothing changes: a project with no color stays that way, and so does one that started in blue. `/peacock auto on` turns it on. ([#179](https://github.com/johnpapa/peacock-claude/pull/179), [#203](https://github.com/johnpapa/peacock-claude/pull/203))
 - **Each session's model, on the board:** its name follows the project's, such as `shop · Opus 5.6`. A session on an older version has **update Peacock** there. One without Peacock for Claude, or with another copy of it, has **model unknown**. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **Each session's estimated cost, on the board:** check **Show estimated cost** at the bottom of the board. It is off to begin with. Costs are Claude Code's estimates, not your bill. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 
 ### Changed
 
