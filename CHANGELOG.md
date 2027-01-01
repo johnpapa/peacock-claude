@@ -44,7 +44,6 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **"Details" is now "activity":** `/peacock show activity` and `/peacock hide activity`. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
 - With details hidden, a row no longer says "Needs your input", because its group already does. Every row with a second line has the thin line from its icon. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - The thin line on each row of the board runs from the icon to the row's last line, so it takes in the whole session. It used to stop at the first line of a question that wraps. ([#192](https://github.com/johnpapa/peacock-claude/pull/192))
-- The board's tab in the side panel says "Peacock for Claude". ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - **The board names the app your other sessions are in:** the title at the bottom says **In Terminal · 1** or **In Terminal and VS Code · 3**, so you know where to look without opening it. It said **In other apps** for all of them, and still does for three or more apps. In a narrow panel, "1 needs you" is no longer split across two lines. ([#176](https://github.com/johnpapa/peacock-claude/issues/176))
 - Three checks in the tests now fail when what they check breaks, and eight tests that others already covered are gone. Nothing changes in the mod. ([#201](https://github.com/johnpapa/peacock-claude/pull/201))
 

@@ -2054,7 +2054,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     // The sessions beyond this computer come a moment later, and the board draws again when they do.
     void lookAway($)
 
-    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock for Claude. Open the panel if it is closed.' : notShown('board', 'board', opened.reason) }
+    return { text: opened.isPlaced ? 'The board is ready in the side panel. Open the panel if it is closed.' : notShown('board', 'board', opened.reason) }
   }
 
 
@@ -2062,7 +2062,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if (verb === 'pick' || (verb === 'color' && value === '')) {
     const opened = await openPanel($, PICKER, 'Peacock colors')
 
-    return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
+    return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }
 
   if (verb === 'auto') {
