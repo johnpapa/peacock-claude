@@ -47,4 +47,4 @@ Claude Code limits what a mod can reach or draw:
 - **Draw in a session you open through Remote Control,** such as one on another computer. Commands run there, but nothing shows, not even the board. Start a Local session in the desktop app, or use a terminal ([#222](https://github.com/johnpapa/peacock-claude/issues/222)).
 - **Draw in the mobile app.** Commands run there, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)).
 - **Show the band or take a typed `/peacock` in a thread of a Claude project.** [Ask in plain words](commands.md#ask-in-plain-words) instead. A cloud thread starts with no color, because your choices are saved on your own computer ([#66](https://github.com/johnpapa/peacock-claude/issues/66)).
-- **Color messages from a voice call.** They keep the app's own look, and the `footer` hides during the call.
+- **Color messages from a voice call.** They keep the app's own look.

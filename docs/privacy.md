@@ -31,10 +31,10 @@ To report a security problem, see [SECURITY.md](../SECURITY.md).
 
 Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing, and sends nothing anywhere. It does these things, and nothing else:
 
-- **Its own command.** It adds `/peacock`, and `/preen` as a shorter name, and answers both itself.
+- **Its own command.** It adds `/peacock`, and answers it itself.
 - **A tool for Claude.** It lists a tool named `peacock` that runs the same code as the `/peacock` command, except `clear all` and `ask`. After `/peacock ask off`, the tool stays listed with a one-line description, and does nothing until you say yes to turning it back on.
 - **The app's look.** It sets the session's theme colors, draws the band above the prompt and its side panels, and colors the reply to its own command.
-- **Hints as you type.** It suggests the next word after `/peacock` and `/preen`, and leaves every other command's hints as they are.
+- **Hints as you type.** It suggests the next word after `/peacock`, and leaves every other command's hints as they are.
 - **Session events.** When a session starts, changes state, or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices another copy saved. It brings those over. It reads only files whose names start with `peacock_`, and never changes them.
 - **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question, or asks for permission. Unless you hid the board's activity, it saves one line made from that. It only watches: it never answers, changes, or blocks a call.

@@ -1,6 +1,6 @@
 # Commands
 
-Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude, with what a new install starts with marked as the default. `/preen` is a shorter name for `/peacock`.
+Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude, with what a new install starts with marked as the default.
 
 To see what starts on or off, read [what's on by default](defaults.md).
 
@@ -35,7 +35,7 @@ Each project has one color. These set it:
 
 ## Icon
 
-Each project can have its own icon. It shows in the row above the message box and in the footer:
+Each project can have its own icon. It shows in the row above the message box:
 
 | Command | What it does |
 | --- | --- |
@@ -73,11 +73,9 @@ These cover every project. See [what each place looks like](colors.md#choose-whe
 | Command | What it does |
 | --- | --- |
 | `/peacock show` | Lists the places, and which are on |
-| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
+| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `headings`, `tools`, `backdrop`, or `pet` |
 | `/peacock hide <place>` | Turns one off |
 | `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages headings`. `hide` works the same way |
-| `/peacock show all` | Turns every place on |
-| `/peacock hide all` | Turns every place off. The reply gives the command that brings back what was on |
 
 ## Pet
 
@@ -86,10 +84,8 @@ A pet sits beside the message box, in the desktop app. See [the four pets](backd
 | Command | What it does |
 | --- | --- |
 | `/peacock pet <pet>` | Picks one and shows it: `cat`, `dog`, `penguin`, or `redpanda` |
-| `/peacock pet <pet> <strength>` | Sets both, such as `/peacock pet dog soft` |
-| `/peacock pet strength <strength>` | `soft`, `medium`, or `bold`. Starts at bold |
 | `/peacock pet` | Says which pet this project has |
-| `/peacock hide pet` or `show pet` | Hides pets in every project, or brings them back. `/peacock pet off` hides them too |
+| `/peacock hide pet` or `show pet` | Hides pets in every project, or brings them back |
 
 ## Backdrop
 
@@ -98,10 +94,9 @@ A backdrop is a scene behind the conversation, in the desktop app. The project n
 | Command | What it does |
 | --- | --- |
 | `/peacock backdrop <scene>` | Picks one and shows it: `bubbles`, `firefly`, or `snowflakes` |
-| `/peacock backdrop <scene> <strength>` | Sets both, such as `/peacock backdrop bubbles bold` |
-| `/peacock backdrop strength <strength>` | `soft`, `medium`, or `bold`. Starts at soft |
+| `/peacock backdrop <scene> <strength>` | Sets both, such as `/peacock backdrop bubbles bold`. The strength is `soft` or `bold`, and starts at soft |
 | `/peacock backdrop` | Says which backdrop this project has |
-| `/peacock hide backdrop` or `show backdrop` | Hides backdrops in every project, or brings them back. `/peacock backdrop off` hides them too |
+| `/peacock hide backdrop` or `show backdrop` | Hides backdrops in every project, or brings them back |
 
 ## Status and help
 
