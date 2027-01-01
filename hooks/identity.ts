@@ -215,10 +215,10 @@ const APP_TEXT = { light: [25, 25, 25], dark: [239, 239, 239] } as const
 const made = new Map<string, Shades>()
 
 /**
- * The shades a color takes as words: the color itself in a mode where it reads, and a darker one in light mode or a lighter
- * one in dark mode where it doesn't. Words the mod draws get one color for both modes, and the mod is never told the mode.
- * So they are drawn twice in one spot: in the app's text color, which is dark in light mode and light in dark mode, and over
- * it in `over`, which lets a little of that through. These shades are what comes out, so words the theme colors match.
+ * The shades a color takes as words the mod draws: darker in light mode, lighter in dark mode. Such words get one color for
+ * both modes, and the mod is never told the mode. So they are drawn twice in one spot: in the app's text color, which is dark
+ * in light mode and light in dark mode, and over it in `over`, which lets a little of that through. These shades are what
+ * comes out. Where the color reads in a mode it stays as near as the other mode allows: a strong yellow is paler in dark mode.
  */
 export const shadesOf = (hex: string): Shades => {
   const known = made.get(hex)
@@ -256,6 +256,14 @@ export const shadesOf = (hex: string): Shades => {
   made.set(hex, best)
 
   return best
+}
+
+/** The shades for words the theme colors, which can hold any color for each mode: the color itself where it reads. */
+export const linkShades = (hex: string): { light: string; dark: string } => {
+  const { light, dark } = shadesOf(hex)
+  const reads = (page: string): boolean => contrast(hex, page) >= WORDS_BAR
+
+  return { light: reads(WORDS_ON.light) ? hex : light, dark: reads(WORDS_ON.dark) ? hex : dark }
 }
 
 // How far apart a color's strongest and weakest parts are, from 0 to 1. Below this it looks gray, and its hue means little.

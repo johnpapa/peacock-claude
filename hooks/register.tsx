@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, shadesOf, statusText, surpriseColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, linkShades, shadesOf, statusText, surpriseColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -54,6 +54,8 @@ function readableBoth(c: string, bar = DRAWN_BAR): string | undefined {
 
 // The color whose shades the app's links have now, one for each mode: this project's, while the accent place is on.
 let linked: string | undefined
+// How many times the look was sent.
+let paints = 0
 
 type Drawing = Parameters<EngineInterface['ui']['resolve']>[0]
 
@@ -1642,14 +1644,30 @@ const TINTED: Place[] = ['accent', 'messages', 'headings', 'tools']
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
   const before = linked
-  // Until the links are known to have the color, no words take it from them.
+  // Until the links are known to have the color, no words take it from them. Two of these can overlap, such as a command and
+  // the timer's. The theme sent last stands, so only the newest one says what the links have.
+  paints += 1
+  const mine = paints
   linked = undefined
+  const links = await sendLook($, current)
 
+  if (mine === paints) {
+    linked = links
+  }
+
+  // A name drawn in the links' color has to let go of it when they change to another.
+  if (linked !== before) {
+    await Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined)
+  }
+}
+
+/** Sends the theme, and gives back the color whose shades the links have in it: none where they have the app's own. */
+async function sendLook($: EngineInterface, current: Look): Promise<string | undefined> {
   try {
     if (current.isPlain) {
       await paintPlain($, current)
 
-      return
+      return undefined
     }
     const places = await readPlaces($)
     const c = current.color
@@ -1662,12 +1680,13 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
     if (!isTinted && !places.includes('border') && !isDrawn) {
       await $.theme.clear()
 
-      return
+      return undefined
     }
     // The app works its own shades out of an accent. Pin them instead: the fill (switches, buttons) to the color as chosen,
-    // and the text (links, slash commands) in each mode to the color's shade for it. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
+    // and the text (links, slash commands) in each mode to the color where it reads, else to its shade for
+    // it. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
     // Shade 450 is the fill; the text shade is 600 in light mode and 300 in dark.
-    const shades = shadesOf(c)
+    const shades = linkShades(c)
     const pins = (text: number, shade: string, isPinned: boolean): Record<number, string> => ({ 450: c, ...(isPinned && { [text]: shade }) })
     const headings = places.includes('headings')
     const build = (lightText: boolean, darkText: boolean, pinFill: boolean) =>
@@ -1758,14 +1777,12 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       .set({ ...colors, ...(styled ? { style } : {}), ...backdrop })
       .catch(() => $.theme.set({ ...colors, ...backdrop }))
       .catch(() => (isTinted ? $.theme.set(colors) : $.theme.clear()))
-    linked = links
+
+    return links
   } catch (error) {
     $.ui.log(`peacock: color not set: ${String(error)}`)
-  }
 
-  // A name drawn in the links' color has to let go of it when they change to another.
-  if (linked !== before) {
-    await Promise.resolve($.ui.invalidate('ui.render')).catch(() => undefined)
+    return undefined
   }
 }
 

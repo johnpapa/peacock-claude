@@ -66,6 +66,8 @@ const tools: { name: string; description: string }[] = []
 let refusesTools = false
 // What this build's theme does not take.
 let refusedInTheme: string[] = []
+// While set, the next look sent waits for this before the app has it.
+let slowTheme: Promise<void> | undefined
 
 // Each hook here stands for the engine beneath the mod.
 type TestEngine = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0]
@@ -167,7 +169,10 @@ const engine = (on: TestOn) => {
 
     return { value: undefined } as never
   })
-  on('theme.set', (_, e) => {
+  on('theme.set', async (_, e) => {
+    const wait = slowTheme
+    slowTheme = undefined
+    await wait
     if (Object.keys(e).length === 0 || Object.keys(e).some(key => refusedInTheme.includes(key))) {
       throw new Error('not in this build')
     }
@@ -2132,6 +2137,10 @@ for (const mode of ['light', 'dark'] as const) {
       // Words in the accent, and headings, can be read on this mode's page.
       expect(contrast(now[mode === 'light' ? 'role-accent-600' : 'role-accent-300']!, PAGE), `${name} accent words`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(now['text-user-message']!, PAGE), `${name} headings and tool rows`).toBeGreaterThanOrEqual(4.5)
+      // A color that reads in this mode is exact there.
+      if (contrast(color, PAGE) >= 4.5) {
+        expect(now[mode === 'light' ? 'role-accent-600' : 'role-accent-300'], `${name} links`).toBe(color)
+      }
       // The bubble and page tints are set for this mode.
       expect(now['bg-user-message'], `${name} bubble tint`).toMatch(/^#[0-9a-f]{6}$/)
       // Tool rows read the per-mode color; the bubble border takes the color as chosen, in either mode.
@@ -5102,7 +5111,7 @@ for (const icons of ['show', 'hide']) {
       await $.command.run(typed('board'))
       const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
       const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
-      const inks = async (ui: typeof band, name: string) => (await ui.findAll({ type: 'Text', text: name })).map(node => node.props.color)
+      const inks = async (ui: Pick<typeof band, 'findAll'>, name: string) => (await ui.findAll({ type: 'Text', text: name })).map(node => node.props.color)
       // This project's color is the links' too, and another's is laid over the app's text color.
       expect(await inks(band, 'notes-web'), color).toEqual(['suggestion'])
       expect(await drawsIn(band, color, 'notes-web'), color).toBe(true)
@@ -5119,6 +5128,25 @@ for (const icons of ['show', 'hide']) {
     }
   })
 }
+
+test('a look still being sent when the accent is turned off does not leave names in the color of the links', async ($, on) => {
+  engine(on)
+  await $.session.start(start)
+  await $.command.run(typed('hide border'))
+  let arrive: () => void = () => {}
+  slowTheme = new Promise<void>(resolve => (arrive = resolve))
+  const first = $.command.run(typed('color #c9661a'))
+
+  while (slowTheme !== undefined) {
+    await tick()
+  }
+  await $.command.run(typed('hide accent'))
+  arrive()
+  await first
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.findAll({ type: 'Text', text: 'notes-web' })).map(node => node.props.color)).toEqual(['text', shadesOf('#c9661a').over])
+  await band.unmount()
+})
 
 test('the layer under a name takes no room, and both are cut in the same place', async ($, on) => {
   const store = engine(on)

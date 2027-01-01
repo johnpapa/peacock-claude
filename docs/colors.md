@@ -73,6 +73,6 @@ Here is a session with every place on, and a [nudge](nudges.md) from another ses
 
 Few colors read well as words in both light and dark mode. Orange is easy to read on a dark page and too pale on a light one.
 
-So in the desktop app, words in your color take a shade for each mode: darker in light mode, lighter in dark mode, and very close to your color where it already reads well. They change when the app does, and the color you chose stays saved. This goes for project names, links, headings, and tool rows.
+So in the desktop app, words in your color take a shade for each mode: darker in light mode, lighter in dark mode. Built-in colors change only a little. A very strong color, such as pure yellow, changes more. They change when the app does, and the color you chose stays saved. This goes for project names, links, headings, and tool rows.
 
 The icon, lines, switches, and buttons always use your exact color. So do names in the terminal and VS Code, unless the color would nearly disappear in one of the modes.
