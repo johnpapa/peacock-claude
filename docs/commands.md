@@ -72,7 +72,6 @@ A pet sits beside the message box, in the desktop app. See [the four pets](backd
 | Command | What it does |
 | --- | --- |
 | `/peacock pet <pet>` | Picks one and shows it: `cat`, `dog`, `penguin`, or `redpanda` |
-| `/peacock pet <pet> <strength>` | Sets both, such as `/peacock pet dog soft`. The strength is `soft`, `medium`, or `bold`, and starts at bold |
 | `/peacock pet` | Says which pet this project has |
 | `/peacock hide pet` or `show pet` | Hides pets in every project, or brings them back |
 
@@ -83,7 +82,7 @@ A backdrop is a scene behind the conversation, in the desktop app. The project n
 | Command | What it does |
 | --- | --- |
 | `/peacock backdrop <scene>` | Picks one and shows it: `bubbles`, `firefly`, or `snowflakes` |
-| `/peacock backdrop <scene> <strength>` | Sets both, such as `/peacock backdrop bubbles bold`. The strength is `soft`, `medium`, or `bold`, and starts at soft |
+| `/peacock backdrop <scene> <strength>` | Sets both, such as `/peacock backdrop bubbles bold`. The strength is `soft` or `bold`, and starts at soft |
 | `/peacock backdrop` | Says which backdrop this project has |
 | `/peacock hide backdrop` or `show backdrop` | Hides backdrops in every project, or brings them back |
 

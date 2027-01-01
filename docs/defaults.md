@@ -32,7 +32,7 @@ It turns on the places that start on, turns off [nudges](nudges.md) and every ot
 | What | To turn it on |
 | --- | --- |
 | **[Nudges](nudges.md):** a line when another session needs you | `/peacock show nudges` |
-| **[Pet](backdrops-and-pets.md#pets):** an animal beside the message box. Starts at bold | `/peacock pet cat` |
+| **[Pet](backdrops-and-pets.md#pets):** an animal beside the message box. | `/peacock pet cat` |
 | **[Backdrop](backdrops-and-pets.md#backdrops):** a scene behind the chat. Starts at soft | `/peacock backdrop bubbles` |
 | **`messages`:** your color on your messages | `/peacock show messages` |
 | **`headings`:** your color on headings in Claude's replies | `/peacock show headings` |
@@ -44,7 +44,7 @@ A color, a pet, or a backdrop you pick is for one project. Everything else here 
 
 ## If you already use it
 
-A new version doesn't change what you have. Projects with no color stay that way, and `border` stays as you had it. A project that started in blue, with no color chosen, gets an automatic one. To get what a new install has, and keep your colors and icons, type:
+A new version keeps your choices, apart from features that are gone: see the [changelog](../CHANGELOG.md). Projects with no color stay that way, and `border` stays as you had it. If you had only the old `outline`, type `/peacock show border`. A project that started in blue, with no color chosen, gets an automatic one. To get what a new install has, and keep your colors and icons, type:
 
 ```text
 /peacock auto on
