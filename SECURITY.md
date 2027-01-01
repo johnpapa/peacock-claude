@@ -12,7 +12,7 @@ Only the maintainer sees the report. You'll get a reply there, and credit in the
 
 ## Which version gets fixes
 
-The latest version on the `main` branch. Update Peacock for Claude before reporting, in case the problem is already fixed.
+The [latest release](https://github.com/johnpapa/peacock-claude/releases/latest). Update Peacock for Claude before reporting, in case the problem is already fixed.
 
 ## What the board's Open button does
 
