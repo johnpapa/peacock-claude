@@ -104,12 +104,6 @@ export const savedGlyph = (text: string): string | undefined => {
   return parseGlyph(word) ?? (VISIBLE.test(word) && [...word].length === 2 ? word : undefined)
 }
 
-/**
- * Whether an icon draws in the project's color. A shape such as ★ does; an emoji such as 🚀
- * keeps its own colors, so a dot in the color goes beside it.
- */
-export const takesColor = (glyph: string): boolean => !/\p{Emoji_Presentation}|\uFE0F/u.test(glyph)
-
 export const statusText = (s: { status: string; waitingFor?: string }): string => {
   if (s.status === 'waiting') {
     const why = s.waitingFor ?? 'input needed'

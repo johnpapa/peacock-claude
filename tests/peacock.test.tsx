@@ -405,21 +405,25 @@ test('the accent is the color as chosen, and pause and resume undo and restore i
   expect(light()['role-accent-450']).toBe('#f9e64f')
 })
 
-test('an emoji icon gets a dot in the color on the band, and no icon or dot is on the board', async ($, on) => {
+test('an emoji icon stands alone on the band and in the footer, with the name in the color, and no icon or dot is on the board', async ($, on) => {
   const store = engine(on)
   store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
 
-  // A shape takes the color itself, so there is no dot.
   const plain = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await plain.find({ type: 'Text', text: '●' })).toBeUndefined()
   await plain.unmount()
 
   await $.command.run(typed('icon 🚀'))
-  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
-  await band.unmount()
+  await $.command.run(typed('show footer'))
+  for (const place of [BAND, MARKER(40)]) {
+    const ui = await $.ui.mount({ ...place, surface: 'desktop' } as never)
+    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '●' })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: 'notes-web' }))?.props.color).toBe('#2f6fd0')
+    await ui.unmount()
+  }
 
   // Icon reset brings back the automatic icon and leaves the color alone.
   const back = await $.command.run(typed('icon reset'))
@@ -4091,7 +4095,8 @@ test('an icon in a project with no color shows without turning on a color', asyn
   // A color the person picks is what brings color, and the icon stays.
   await $.command.run(typed('blue'))
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.blue)
+  expect((await band.find({ type: 'Text', text: 'notes-web' }))?.props.color).toBe(COLORS.blue)
+  expect(await band.find({ type: 'Text', text: '🚀' })).toBeDefined()
   await band.unmount()
 
   // With automatic colors on, the project has its automatic color beside the chosen icon.

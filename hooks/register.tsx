@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -3028,11 +3028,7 @@ export const register: Register = on => {
       <Box gap="sm" alignItems="center" backgroundColor="transparent" {...border}>
         <Box flexGrow={1} flexShrink={1} minWidth={0} height={1} overflow="hidden" flexWrap="wrap" alignItems="center" columnGap="sm" rowGap={1}>
           <Box flexShrink={1} minWidth={0} alignItems="center" gap="sm">
-            {icons && color !== undefined && !takesColor(current.glyph) && (
-              <Box flexShrink={0}>
-                <Text color={color}>●</Text>
-              </Box>
-            )}
+            {/* One icon, never two: an emoji keeps its own colors, and the name beside it has the project's. */}
             {icons && (
               <Box flexShrink={0}>
                 <Text color={color}>{current.glyph}</Text>
@@ -3093,11 +3089,8 @@ export const register: Register = on => {
     }
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
-    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
-    const hasDot = icons && color !== undefined && !takesColor(current.glyph)
-    const icon = [...(hasDot ? [<Text color={color}>●</Text>] : []), ...(icons ? [<Text color={color}>{current.glyph}</Text>] : [])]
     // An emoji can take two columns. The icon, a blank, then the name. With icons hidden, the name is all there is.
-    const iconColumns = icons ? (hasDot ? 2 : 0) + 2 : current.name.length
+    const iconColumns = icons ? 2 : current.name.length
     const withName = icons ? iconColumns + 1 + current.name.length : iconColumns
 
     if (e.props.maxColumns < iconColumns) {
@@ -3106,7 +3099,7 @@ export const register: Register = on => {
 
     return (
       <Box gap="sm">
-        {icon}
+        {icons && <Text color={color}>{current.glyph}</Text>}
         {e.props.maxColumns >= withName ? <Text color={color === undefined ? undefined : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
       </Box>
     )
