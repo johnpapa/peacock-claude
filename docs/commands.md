@@ -6,6 +6,18 @@ To see what starts on or off, read [what's on by default](defaults.md).
 
 After a change, the reply says what it did and shows the status. It shows right away in the session you type it in, and within 15 seconds in others.
 
+## Shortcuts
+
+Five commands have a one-letter shortcut. Each works exactly like the full command:
+
+| Shortcut | Same as |
+| --- | --- |
+| `/peacock b` | `/peacock board` |
+| `/peacock s` | `/peacock status` |
+| `/peacock c` | `/peacock pick` |
+| `/peacock h` | `/peacock help` |
+| `/peacock f` | `/peacock favorites` |
+
 ## Color
 
 Each project has one color. These set it:

@@ -15,6 +15,8 @@ const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'reset', 'clear']
+// A single letter in place of a whole command. Only these five have one.
+const LETTERS: Record<string, string> = { b: 'board', s: 'status', c: 'pick', h: 'help', f: 'favorites' }
 const BEAT_MS = 15_000
 // How often a session looks whether the board's details were turned on or off in another one. It reads one saved value.
 const PEEK_MS = 3_000
@@ -79,6 +81,7 @@ const NEXT: Record<string, string> = {
 const LEVELS = Object.keys(STRENGTHS).map(level => (level === DEFAULT_STRENGTH ? `${level} (default)` : level)).join(', ')
 
 const GROUPS: [string, [string, string][]][] = [
+  ['Shortcuts', Object.entries(LETTERS).map(([letter, word]): [string, string] => [`/peacock ${letter}`, `the same as /peacock ${word}, ${NEXT[word]!}`])],
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
@@ -135,12 +138,22 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
 ]
 
+// The command a first word stands for. A shortcut letter is its whole command, in either case: a phone writes /peacock B.
 // A command that is also a place's name works in the plural too: /peacock icons ★ is /peacock icon ★.
 function commandOf(typed: string): string {
+  const letter = typed.toLowerCase()
+
+  if (own(LETTERS, letter)) {
+    return LETTERS[letter]!
+  }
   const place = placeOf(typed)
 
   return place !== undefined && own(NEXT, place) ? place : typed
 }
+
+// The commands offered for what is typed so far, with the one its letter stands for first.
+const withLetter = (part: string, offered: string[]): string[] =>
+  own(LETTERS, part) ? [LETTERS[part]!, ...offered.filter(word => word !== LETTERS[part])] : offered
 
 // What a new install starts with, marked beside its command in the help. Each place says whether it starts on or off.
 const STARTS = ['/peacock auto on', '/peacock hide backdrop', '/peacock hide pet', '/peacock ask on', '/peacock show activity']
@@ -2610,7 +2623,7 @@ export const register: Register = on => {
         ? // Just the command so far: every next word, each written after it.
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
-          ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
+          ? [...withLetter(part, starts(Object.keys(NEXT))).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
           : words[0] === 'ask' && words.length === 2
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
           : words[0] === 'auto'
