@@ -6789,6 +6789,24 @@ test('in a narrow board the model gives way to the rest', async ($, on) => {
   expect((await draw(0)).texts).toContain('\u00a0· Opus 5.6')
 })
 
+test('the arrow on a row\'s first line takes no room from the model on its second', async ($, on) => {
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store } = opened
+  store.set('session:s-2', { ...(store.get('session:s-2') as object), model: 'Opus 5.6' })
+  await tick()
+  // "payments-api · Opus 5.6" is 23 letters. The mark and the edges take 6 cells.
+  for (const [bodyColumns, hasModel] of [[29, true], [28, false]] as const) {
+    const board = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'desktop' })
+    const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
+    await board.unmount()
+    expect(texts).toContain('→')
+    expect(texts.includes('\u00a0· Opus 5.6'), `${bodyColumns} wide`).toBe(hasModel)
+  }
+})
+
 test('every row with a second line has the thin line, and what a session needs is said only with details on', async ($, on) => {
   const { add, draw, start, store } = await figured($, on)
   add('s-2', 'shop', 'Add refunds', { status: 'waiting', waitingFor: 'permission prompt', since: 990_000 })

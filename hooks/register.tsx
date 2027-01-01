@@ -3191,9 +3191,10 @@ export const register: Register = on => {
     }
     // What tells two sessions of one project apart when neither has a title: when each started.
     const isTwin = (row: Row): boolean => titleOf(row) === undefined && list.some(other => other.id !== row.id && other.name === row.name && titleOf(other) === undefined)
-    // How many letters fit beside the mark, before the arrow. Where the app doesn't say how wide the board is, all do.
+    // How many letters fit beside the mark on a row's second line. The arrow is on the first, so it takes no room
+    // here. Where the app doesn't say how wide the board is, all do.
     const columns = e.props.bodyColumns
-    const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - ICON_ROOM - 2 - (canOpenRows ? ARROW_ROOM + 2 : 0) : Infinity
+    const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - ICON_ROOM - 2 : Infinity
     const isOlder = (row: Row): boolean => isDetailed && rank(row) < 2 && row.doing === undefined && !row.canTell
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
