@@ -2,13 +2,13 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, dollars, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, dropLeftover, openBeside, readOpened } from './open'
 import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -30,7 +30,7 @@ const SOLID = { backgroundColor: 'bg-assistant-message', padding: 0 } as const
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
 const DRAWN_BAR = 3
-// The bar for a project's name, drawn in its color while icons are hidden. A little lower, so that every built-in color
+// The bar for a project's name, drawn in its color. A little lower, so that every built-in color
 // is drawn exactly: the lowest is indigo at 2.71, on a dark page counted lighter than the app's own.
 const NAME_BAR = 2.7
 
@@ -74,13 +74,17 @@ const NEXT: Record<string, string> = {
   reset: 'only the places it starts with, and no backdrop or pet here',
   clear: "forget this project's color, icon, backdrop and pet",
 }
+
+// The strengths in words, with the one a new backdrop or pet has marked.
+const strengths = (start: Strength): string => Object.keys(STRENGTHS).map(level => (level === start ? `${level} (default)` : level)).join(', ')
+
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
-    ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left. On to begin with on a new install'],
+    ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left'],
     ['/peacock auto off', 'only the projects you set have a color'],
   ]],
   ['Icon', [
@@ -98,13 +102,13 @@ const GROUPS: [string, [string, string][]][] = [
   ['Backdrop', [
     ['/peacock backdrop', 'the scene and strength this project uses, and the choices'],
     ['/peacock backdrop <scene> [level]', `pick the scene and turn the backdrop on: ${Object.keys(SCENES).join(', ')}. Add a strength to set both, such as /peacock backdrop bubbles bold`],
-    ['/peacock backdrop strength <level>', `how strong it draws: ${Object.keys(STRENGTHS).join(', ')}. Soft to begin with`],
-    ['/peacock hide backdrop', 'turn it off; it is off to begin with'],
+    ['/peacock backdrop strength <level>', `how strong it draws: ${strengths(DEFAULT_STRENGTH)}`],
+    ['/peacock hide backdrop', 'turn it off'],
   ]],
   ['Pet', [
     ['/peacock pet', 'the pet this project has, and the choices'],
     ['/peacock pet <pet> [level]', `pick a pet and show it, on any backdrop or none: ${Object.keys(PETS).join(', ')}. Add a strength to set both, such as /peacock pet dog bold`],
-    ['/peacock pet strength <level>', 'how strong it draws, apart from the backdrop. Bold to begin with'],
+    ['/peacock pet strength <level>', `how strong it draws, apart from the backdrop: ${strengths(DEFAULT_PET_STRENGTH)}`],
     ['/peacock hide pet', 'hide it; /peacock show pet brings it back'],
   ]],
   ['Favorites', [
@@ -114,13 +118,13 @@ const GROUPS: [string, [string, string][]][] = [
     ['/peacock favorite remove <name>', 'delete a saved color'],
   ]],
   ['Ask Claude', [
-    ['/peacock ask on', 'let Claude run these for you when you name Peacock, such as "make Peacock teal with a rocket icon". On to begin with'],
+    ['/peacock ask on', 'let Claude run these for you when you name Peacock, such as "make Peacock teal with a rocket icon"'],
     ['/peacock ask off', 'Claude has to ask you to turn it back on first'],
     ['/peacock ask', 'whether it is on'],
   ]],
   ['Board and help', [
     ['/peacock board', 'open the board of every open session'],
-    ['/peacock show activity', 'on the board, say what each working session is doing and what each waiting one asks. On to begin with'],
+    ['/peacock show activity', 'on the board, say what each working session is doing and what each waiting one asks'],
     ['/peacock hide activity', 'stop that, and delete what was saved for it'],
     ['/peacock status', 'what is set right now: this project\'s color and icon, whether Peacock is paused, and which places are on'],
     ['/peacock', 'this project\'s icon and color, and this list'],
@@ -142,9 +146,14 @@ function commandOf(typed: string): string {
   return place !== undefined && own(NEXT, place) ? place : typed
 }
 
+// What a new install starts with, marked beside its command in the help. Each place says whether it starts on or off.
+const STARTS = ['/peacock auto on', '/peacock hide backdrop', '/peacock hide pet', '/peacock ask on', '/peacock show activity']
+const startOf = (command: string): string =>
+  own(PLACES, command) ? ` (${DEFAULT_PLACES.includes(command as Place) ? 'on' : 'off'} by default)` : STARTS.includes(command) ? ' (default)' : ''
+
 const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
 
-const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`: ${does}`).join('\n')}`).join('\n\n')
+const HELP = 'Type `/peacock` or the shorter `/preen`: they are the same command. Default means how a new install starts.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`${startOf(command)}: ${does}`).join('\n')}`).join('\n\n')
 
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
@@ -227,7 +236,6 @@ async function watchAsks($: EngineInterface): Promise<void> {
         ...(label === undefined ? {} : { title: label }),
         ...(hasColor ? { color: row.color } : {}),
         ...(pet === undefined ? {} : { pet, ...(petColor === undefined ? {} : { petColor }) }),
-        ...(typeof row.glyph === 'string' && !(row.isPlain === true && row.hasIcon !== true) ? { glyph: row.glyph } : {}),
         kind: question !== undefined ? 'question' : 'waiting',
         text: doing?.text ?? oneLine(capital(statusText(row))),
         ...(question === undefined ? {} : { question }),
@@ -349,7 +357,6 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const { Box, Button, Text } = table
   const Svg = e.surface === 'desktop' && 'Svg' in table ? table.Svg : undefined
   const canOpenAny = e.surface === 'desktop' && list.some(ask => ask.appId !== undefined) && (await canOpen($))
-  const icons = await isIcons($)
   // Where the app can draw a button that holds a Box, a mark is a small padded button with no frame of its own, and an
   // arrow is the board's small picture, which sits level with the words where a character sits low. Never the app's own
   // framed button around a mark: that one is as tall as two lines.
@@ -404,9 +411,6 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
       </Text>
     )
   }
-  // The session's icon as the board shows it, so the same session looks the same in both. With icons hidden, a mark in
-  // no color, so the pointer line has somewhere to start.
-  const icon = (ask: Ask) => (!icons ? <Text>{MARKS[0]}</Text> : ask.glyph === undefined ? <Text dimColor>·</Text> : <Text color={ask.color}>{ask.glyph}</Text>)
   const Hook = ({ rowsAbove }: { rowsAbove: number }) =>
     Svg !== undefined ? (
       <Svg {...hook(rowsAbove)} width={HOOK_WIDTH} alt="" />
@@ -420,23 +424,23 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   const waiting = list.length
   const count = (isShort: boolean): string => (isShort ? `${waiting} need${waiting === 1 ? 's' : ''} you` : `${waiting} session${waiting === 1 ? ' needs' : 's need'} you`)
 
-  // One session, as a row of the board: its icon, what it is about and how long it has waited, and the pointer line down
+  // One session, as a row of the board: the mark for one that needs you, what it is about and how long it has waited, and the pointer line down
   // to what it needs, with its project after that. Nothing wraps: a long title or need is cut, and the X keeps its place.
   // A press anywhere on it but the X shows that session on the right.
   const card = (ask: Ask, at: number) => {
     const waited = elapsedText(ask.since, now)
     const canOpenIt = canOpenAny && ask.appId !== undefined
     const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
-    // With icons hidden, the project's name takes its color, as on the board.
-    const named = icons || ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
+    // The project's name takes its color, as on the board.
+    const named = ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
     // Alone, the session's own pet stands in its title's line, in the room of the row's top padding.
     const lonePet = isStack ? null : petOf(ask)
     const body = (
-      <Box gap="sm" paddingX={EDGE} paddingTop={lonePet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
-        {/* Icons differ in width, so each has the same room and the titles line up. */}
+      // Keyed, so its arrow can stand out when the pointer is anywhere on the row.
+      <Box key={`peacock-nudge-row-${at}`} gap="sm" paddingX={EDGE} paddingTop={lonePet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
         <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM} paddingTop={lonePet === null ? 0 : 'xs'}>
           <Box justifyContent="center" minWidth={ICON_ROOM}>
-            {icon(ask)}
+            {statusMark($, e, 0)}
           </Box>
           <Hook rowsAbove={hasNameLine ? 1 : 0} />
         </Box>
@@ -452,7 +456,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
             {/* The arrow follows the words a press acts on. At the row's end it read as pointing at the X. */}
             {canOpenIt && isCard && (
               <Box flexShrink={0}>
-                <Text dimColor>→</Text>
+                <Text dimColor hover={{ dimColor: false, bold: true }}>→</Text>
               </Box>
             )}
             {/* The time ends every row at the same place, whatever the title's length. */}
@@ -595,10 +599,13 @@ const hasCards = async ($: EngineInterface): Promise<boolean> => {
 // this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
 const EDGE = 1
 
-// What a row says when its session still runs the code from before an update, so it has less to show: the first that fits.
-// What to do about it is said once, below the rows.
-const BEHIND = ['needs reload', 'reload']
-const BEHIND_NOTE = 'Needs reload: type /reload-plugins in that session to see more.'
+// What a row says in place of the model. One that checks in without a model still runs the code from before an update. One that
+// never checks in here has no Peacock for Claude, or runs another copy, which saves its line elsewhere: no reload changes that.
+// What each means is said once, below the rows.
+const BEHIND = 'update Peacock'
+const BEHIND_NOTE = 'Update Peacock: type /reload-plugins in that session. If it still says so, follow Update in the README, then reload again.'
+const UNTOLD = 'model unknown'
+const UNTOLD_NOTE = 'Model unknown: that session runs without Peacock for Claude, or with another copy of it.'
 
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
 const IDLE_MAX = 5
@@ -613,17 +620,34 @@ const finished = (row: Row): number => (typeof row.since === 'number' && Number.
 
 // A session whose line is on its way: it can say what it is doing, and hasn't yet. An idle one has nothing to say.
 const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
-// The room each icon on the board has, in cells.
+// The room each mark on the board has, in cells.
 const ICON_ROOM = 2
 // The arrow beside a group's title: down while it is open, right while it is folded.
 const foldArrow = (isOpen: boolean): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-// The box of the choice at the bottom of the board, checked or not.
-const checkBox = (isOn: boolean): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><g fill="none" stroke="#8a8a86"><rect x="1" y="1" width="12" height="12" rx="3" stroke-width="1.25"/>${isOn ? '<path d="M3.8 7.2l2.2 2.2 4.2-4.6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</g></svg>`
-// What stands there with icons hidden, by rank: needs you, working, idle. The group's title says the same in words.
-const MARKS = ['◉', '◐', '◌']
-// The line from a nudge's icon down to what its session needs, in pixels of the app: a text line is 20 tall, and the line
+// The mark at the left of each row on the board and of each nudge, by rank: needs you, working, idle. They are the marks of Claude's own
+// list of threads, so nobody has to learn them: an amber ring, half filled, an open ring that turns, and a ring
+// of dots. The colors show on light and dark. Where no picture can be drawn, the nearest characters.
+const MARKS = ['◐', '◡', '◌']
+const markSvg = (at: number): string => {
+  const gray = '#8f8f8a'
+  const amber = '#cc8500'
+  const drawn = [
+    `<circle cx="9.5" cy="10" r="6.5" fill="none" stroke="${amber}" stroke-width="1.5"/><path d="M9.5 6.7a3.3 3.3 0 0 1 0 6.6z" fill="${amber}"/>`,
+    // Only this one moves, and it stands still for someone who asked for less motion.
+    `<style>.peacock-turn{transform-origin:9.5px 10px;animation:peacock-turn 1.2s linear infinite}@keyframes peacock-turn{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.peacock-turn{animation:none}}</style><g class="peacock-turn"><path d="M15.41 11.04A6 6 0 1 1 4.41 6.82" fill="none" stroke="${gray}" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.5" cy="4" r="1" fill="${gray}" fill-opacity=".35"/><circle cx="13.6" cy="5.6" r="1" fill="${gray}" fill-opacity=".7"/></g>`,
+    [[15.5, 10], [13.74, 14.24], [9.5, 16], [5.26, 14.24], [3.5, 10], [5.26, 5.76], [9.5, 4], [13.74, 5.76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="${gray}"/>`).join(''),
+  ][at]
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="20" viewBox="0 0 18 20">${drawn}</svg>`
+}
+function statusMark($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], at: number) {
+  const table = $.ui.resolve(e)
+  const { Text } = table
+
+  return e.surface === 'desktop' && 'Svg' in table ? <table.Svg source={markSvg(at)} width={18} height={20} alt="" /> : <Text {...(at === 0 ? { color: 'warning' as const } : { dimColor: true })}>{MARKS[at]}</Text>
+}
+// The line from a nudge's mark down to what its session needs, in pixels of the app: a text line is 20 tall, and the line
 // ends halfway down the one it points at. The gray shows on light and dark.
 const HOOK_WIDTH = 18
 // Room for the arrow of a row that opens, wide enough for it in the app's font.
@@ -797,7 +821,7 @@ async function editPlaces($: EngineInterface, change: (places: Place[]) => Place
 }
 
 // The choices that cover every project, next to each project's own under look:<folder>.
-const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details', 'nudges', 'cost', 'start']
+const SHARED = ['places', 'favorites', 'auto', 'off', 'ask', 'details', 'nudges', 'start']
 // The automatic color each project got, under given:<folder>, so that it keeps it whatever other projects get later.
 const GIVEN = 'given:'
 const isChoice = (key: string): boolean => key.startsWith('look:') || key.startsWith(GIVEN) || SHARED.includes(key)
@@ -1456,49 +1480,16 @@ async function hasDetails($: EngineInterface): Promise<boolean> {
   return (await $.store.get('details')) !== false
 }
 
-// Whether the board shows what each session is estimated to have cost. Off unless the person checks its box. Saved under 'cost'.
-const hasCost = async ($: EngineInterface): Promise<boolean> => (await $.store.get('cost')) === true
-
-type Figures = Pick<Row, 'model' | 'cost'>
-
-// The model this session uses, and what it has cost while that is on. Claude Code does the pricing. What it can't tell is left out.
-async function figuresNow($: EngineInterface): Promise<Figures> {
+// The model a session uses, in plain words. Empty when Claude Code doesn't tell it. Nothing when the session didn't say, as
+// on a version from before the board had models, or when what it saved is damaged.
+const readModel = (saved: unknown): Pick<Row, 'model'> => {
+  return typeof saved === 'string' ? { model: oneLine(saved) } : {}
+}
+async function modelNow($: EngineInterface): Promise<Pick<Row, 'model'>> {
   const model = await $.session.model().catch(() => undefined)
-  const cost = (await hasCost($)) ? await $.session.usage().then(usage => usage.cost?.usd, () => undefined) : undefined
 
-  return readFigures({ model: typeof model === 'string' ? modelName(model) : undefined, cost }, true)
+  return readModel(typeof model === 'string' ? modelName(model) : '')
 }
-
-// The two as another session saved them, without one that is off or damaged.
-function readFigures(row: { model?: unknown; cost?: unknown }, isCost: boolean): Figures {
-  const model = typeof row.model === 'string' ? oneLine(row.model) : ''
-
-  return {
-    ...(model !== '' && { model }),
-    ...(isCost && typeof row.cost === 'number' && Number.isFinite(row.cost) && row.cost >= 0 && { cost: row.cost }),
-  }
-}
-
-// Turn the cost on or off, for every session. Off deletes what is saved at once.
-async function setCost($: EngineInterface, isOn: boolean): Promise<void> {
-  await $.store.set('cost', isOn)
-
-  if (!isOn) {
-    for (const key of await $.store.keys()) {
-      const row = key.startsWith('session:') ? await $.store.get(key) : undefined
-
-      if (isRow(row) && row.cost !== undefined) {
-        const { cost: _dropped, ...kept } = row
-        await $.store.set(key, kept)
-      }
-    }
-  }
-  await follow($)
-  await $.ui.invalidate('ui.render')
-}
-
-// What the person chose for the board, as one string: what a session compares to tell that another one changed a choice.
-const choices = async ($: EngineInterface): Promise<string> => JSON.stringify([await hasDetails($), await hasCost($)])
 
 // Save this session's line again when what it is doing changed after its status did. Nothing to do while details are off.
 async function retell($: EngineInterface): Promise<void> {
@@ -1542,8 +1533,8 @@ async function setDetails($: EngineInterface, isOn: boolean): Promise<void> {
   await $.ui.invalidate('ui.render')
 }
 
-// The choices for the board as they were when this session last saved its line.
-let wasChosen: string | undefined
+// Whether details were on when this session last saved its line.
+let wasDetailed: boolean | undefined
 // How often, and how many times at most, the board looks again for the lines of the other sessions once something is on.
 const CATCH_UP_MS = 1_000
 const CATCH_UP_TRIES = 20
@@ -1552,18 +1543,15 @@ const CATCH_UP_TRIES = 20
 // on, so the board doesn't wait for two check-ins, its own and theirs.
 async function follow($: EngineInterface, tries = CATCH_UP_TRIES): Promise<void> {
   await beat($)
-  const [isDetailed, isCost] = [await hasDetails($), await hasCost($)]
-  const isMissing = (row: Row): boolean =>
-    (isDetailed && isAwaited(row)) || (isCost && row.canPrice === true && row.cost === undefined)
 
-  if (tries > 0 && (await read($, rows)).some(isMissing)) {
+  if (tries > 0 && (await hasDetails($)) && (await read($, rows)).some(isAwaited)) {
     $.clock.after(CATCH_UP_MS, () => void follow($, tries - 1).catch(() => undefined))
   }
 }
 
 // Follows a choice made in another session.
 async function peek($: EngineInterface): Promise<void> {
-  if ((await choices($)) !== wasChosen) {
+  if ((await hasDetails($)) !== wasDetailed) {
     await follow($)
   }
 }
@@ -1787,14 +1775,14 @@ async function beat($: EngineInterface): Promise<void> {
   const now = await $.clock.now()
   const state = await read($, status)
   // Noted first: a choice changed while this runs then looks new, and the line is saved again.
-  wasChosen = await choices($)
   const isDetailed = await hasDetails($)
+  wasDetailed = isDetailed
   // The agents matter only once Claude's own turn is over and the session is still busy.
   const told = isDetailed ? activity.now(state, state.status === 'busy' ? await $.agent.list().catch(() => []) : []) : undefined
   const doing = told
   const isScript = await isScripted($)
   // Nothing is waited for from its id on: /clear can give the session another one.
-  const mine: Row = { ...current, ...state, canTell: true, canPrice: true, ...(doing === undefined ? {} : { doing }), ...(await figuresNow($)), id: sessionId, at: now }
+  const mine: Row = { ...current, ...state, canTell: true, ...(doing === undefined ? {} : { doing }), ...(await modelNow($)), id: sessionId, at: now }
 
   if (isEnded) {
     return
@@ -1814,7 +1802,6 @@ async function beat($: EngineInterface): Promise<void> {
   // Left as it was when that failed, so the next check-in tries again.
   wasScript = isScript || (wasScript && !canSave)
 
-  const isCost = await hasCost($)
   const seen: Row[] = []
   const keys = await $.store.keys()
   // This session's own line is the one just made, also when it could not be saved: the saved one can be old or missing.
@@ -1840,9 +1827,9 @@ async function beat($: EngineInterface): Promise<void> {
       continue
     }
     if (isWholeRow(row)) {
-      const { doing: saved, model, cost, ...line } = row
+      const { doing: saved, model, ...line } = row
       const theirs = isDetailed ? readDoing(saved) : undefined
-      seen.push({ ...line, ...(theirs === undefined ? {} : { doing: theirs }), ...readFigures({ model, cost }, isCost) })
+      seen.push({ ...line, ...(theirs === undefined ? {} : { doing: theirs }), ...readModel(model) })
     }
   }
   torn = undefined
@@ -1881,8 +1868,6 @@ const dock: { columns?: number } = {}
 const DOCK_FRAME = 48
 // The pet the backdrop last drew, and where, so a spot that has since changed can be drawn again.
 const shown: { pet?: Pet; spot: string } = { spot: '' }
-// The room beside the message box stops about 16 points short of the box. Measured in the app at four widths.
-const ROOM_PAD = 16
 // How far a pet sits from the message box.
 const PET_GAP = 20
 
@@ -1895,14 +1880,17 @@ function petSpot(scene: Pet): Spot {
   if (chat.now === 0) {
     return {}
   }
-  const pane = Math.round(chat.now * CHAT_COLUMN)
-  const gap = Math.round(chat.room * CHAT_COLUMN) + ROOM_PAD
+  const column = columnWidth(chat.now, chat.room)
+  const pane = Math.round(chat.now * column)
+  const gap = Math.round(chat.room * column) + ROOM_PAD
 
+  if (gap < PET_WIDTH[scene] + PET_GAP + PET_EDGE) {
+    return { isAway: true }
+  }
   // Clear of the message box and of the shadow around it, and nearer the middle of the room when there is more of it.
   const clear = Math.min(Math.max(Math.round((gap - PET_WIDTH[scene]) / 2), PET_GAP), PET_GAP * 2)
-  const panel = dock.columns === undefined ? {} : { panel: Math.round(dock.columns * CHAT_COLUMN) + DOCK_FRAME }
 
-  return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + clear, pane, ...panel } : { isAway: true }
+  return dock.columns === undefined ? { right: gap - clear, left: pane - gap + clear, pane } : { right: gap - clear + Math.round(dock.columns * column) + DOCK_FRAME }
 }
 
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, current.isStart === true, await $.store.get('start'), await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root), await readFavorites($)])
@@ -1980,7 +1968,7 @@ async function statusBlock($: EngineInterface): Promise<string> {
 
 // The first line of a reply in a project with no color, where most changes can't be seen: only an icon and a pet are
 // drawn without one. In bold and with a sign, so it isn't read past.
-const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, or \`/peacock pick\` to choose from a list. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
+const noColor = (icons: boolean): string => `**⚠️ This project has no color, so some changes won't show until you set one.** Try \`/peacock green\`, \`/peacock pick\` to choose from a list, or \`/peacock auto on\` to give every project a color. Only ${icons ? 'an icon or a pet' : 'a pet'} shows without a color.`
 
 // Whether a place draws the project's color. An icon shows without one, and nudges have none.
 const needsColor = (place: Place): boolean => place !== 'icon' && place !== 'nudges'
@@ -2013,6 +2001,40 @@ const whichColor = (words: string[]): string | undefined => {
     : `A project has one color at a time. Did you mean ${commands.slice(0, -1).join(', ')} or ${commands.at(-1)}?`
 }
 
+const drawsNothing = (reason: string): boolean => reason.startsWith('no-surface')
+
+/** Why a panel didn't open. Claude Code's own reason for a session that draws nothing, as through Remote Control, is written for developers. */
+const notShown = (what: string, command: string, reason: string): string =>
+  drawsNothing(reason)
+    ? `This session can't show the ${what} right now. If it just opened, type /peacock ${command} again. Nothing Peacock for Claude draws shows in a session you open through Remote Control, or in a script: there, start a session in a terminal, or a Local one in the desktop app.`
+    : `The ${what} could not be shown here: ${reason}.`
+
+// How long a command waits for the app's window, and how often it looks. The desktop app can run the first command a moment
+// before its window joins the session, and until then Claude Code says that nothing can draw.
+const WINDOW_MS = 3_000
+const WINDOW_STEP_MS = 100
+
+/** Open a panel the person asked for. In a session that just started, that waits for the window. */
+async function openPanel($: EngineInterface, id: string, title: string): ReturnType<EngineInterface['ui']['open']> {
+  const pane = { id, title, focus: true as const }
+  const first = await $.ui.open(pane)
+
+  // A script has no window to wait for.
+  if (first.isPlaced || !drawsNothing(first.reason) || (await isScripted($))) {
+    return first
+  }
+
+  for (let waited = 0; waited < WINDOW_MS; waited += WINDOW_STEP_MS) {
+    await $.clock.sleep(WINDOW_STEP_MS)
+
+    if ((await $.session.surfaces()).length > 0) {
+      return $.ui.open(pane)
+    }
+  }
+
+  return first
+}
+
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
@@ -2038,7 +2060,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       return { text: `Peacock is paused in every project. ${current.isPlain ? '/peacock resume brings it back.' : `/peacock resume brings back ${await iconBefore($, current)}${project}, color ${current.color}.`}\n\n${HELP}` }
     }
     if (current.isPlain) {
-      return flagged($, `To give every project a color without asking, use /peacock auto on.\n\n${HELP}`)
+      return flagged($, HELP)
     }
     return { text: `${await iconBefore($, current)}${project}: color ${current.color}${current.isStart ? ', the one every project starts with. Choose its own with /peacock pick' : saved.color === undefined ? ', its automatic one. Choose another with /peacock pick' : ''}.\n\n${HELP}` }
   }
@@ -2053,18 +2075,18 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === 'board') {
     await beat($)
-    const opened = await $.ui.open({ id: BOARD, title: 'Peacock for Claude', focus: true })
+    const opened = await openPanel($, BOARD, 'Peacock for Claude')
     // The sessions beyond this computer come a moment later, and the board draws again when they do.
     void lookAway($)
 
-    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock for Claude. Open the panel if it is closed.' : `The board could not be shown here: ${opened.reason}` }
+    return { text: opened.isPlaced ? 'The board is ready in the side panel, under Peacock for Claude. Open the panel if it is closed.' : notShown('board', 'board', opened.reason) }
   }
 
 
   if (verb === 'pick') {
-    const opened = await $.ui.open({ id: PICKER, title: 'Peacock colors', focus: true })
+    const opened = await openPanel($, PICKER, 'Peacock colors')
 
-    return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `The color list could not be shown here: ${opened.reason}. Type a name instead: ${Object.keys(COLORS).join(', ')}.` }
+    return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }
 
   if (verb === 'off' || verb === 'on') {
@@ -2276,8 +2298,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     )
   }
 
-  if ((verb === 'show' || verb === 'hide') && rest.length > 0 && rest.every(word => /^(models?|costs?)$/i.test(word))) {
-    return { text: 'The board always shows each session\'s model, and Show estimated cost is a checkbox at the bottom. Nothing changed: /peacock board opens it.' }
+  if ((verb === 'show' || verb === 'hide') && rest.length > 0 && rest.every(word => /^models?$/i.test(word))) {
+    return { text: 'The board always shows each session\'s model. Nothing changed: /peacock board opens it.' }
   }
 
   if (verb === 'show' || verb === 'hide') {
@@ -2573,7 +2595,7 @@ export const register: Register = on => {
     wasDrawn = false
     wasScript = false
     activity = new Activity()
-    wasChosen = undefined
+    wasDetailed = undefined
     resetAway()
     await dropLeftover($)
     // One command with two names: /preen is the short one, so it shares the description and the hint.
@@ -2677,15 +2699,6 @@ export const register: Register = on => {
   on('classic.PostToolBatch', (_$, e, next) => {
     if (e.agent_id === undefined) {
       activity.settled()
-    }
-
-    return next(e)
-  })
-
-  // Claude Code tells when the session's cost has grown, so the board has the new amount at its next check-in.
-  on('session.measure', ($, e, next) => {
-    if (e.changed.includes('cost')) {
-      void hasCost($).then(isOn => (isOn ? beat($) : undefined)).catch(() => undefined)
     }
 
     return next(e)
@@ -3022,9 +3035,9 @@ export const register: Register = on => {
                 <Text color={color}>{current.glyph}</Text>
               </Box>
             )}
-            {/* With icons hidden nothing stands before the name, so the name takes the color. */}
+            {/* The name takes the color, as on the board and a nudge. */}
             <Box flexShrink={NAME_FIRST} minWidth={Math.min(current.name.length, NAME_KEEPS)}>
-              <Text bold color={icons || color === undefined ? undefined : readableBoth(color, NAME_BAR)} wrap="truncate-end">
+              <Text bold color={color === undefined ? undefined : readableBoth(color, NAME_BAR)} wrap="truncate-end">
                 {current.name}
               </Text>
             </Box>
@@ -3091,7 +3104,7 @@ export const register: Register = on => {
     return (
       <Box gap="sm">
         {icon}
-        {e.props.maxColumns >= withName ? <Text color={icons || color === undefined ? color : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
+        {e.props.maxColumns >= withName ? <Text color={color === undefined ? undefined : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
       </Box>
     )
   })
@@ -3151,7 +3164,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: BOARD }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
-    // Down from a row's icon to the last line of that row, however its words wrap, so the line takes in the whole session.
+    // Down from a row's mark to the last line of that row, however its words wrap, so the line takes in the whole session.
     const Hook = () => {
       const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
 
@@ -3176,10 +3189,7 @@ export const register: Register = on => {
     const checkedIn = await read($, rows)
     const list = inOrder([...checkedIn, ...(await readOthers($, labels, checkedIn))], now)
     const isDetailed = await hasDetails($)
-    const isCost = await hasCost($)
     const paused = await isOff($)
-    const icons = await isIcons($)
-    const isBare = (row: Row): boolean => row.isPlain === true && !(row.hasIcon && icons)
     const { folded, isAllIdle, isElsewhereOpen } = await read($, view)
     // The groups hold the sessions of the app this board is in. The rest can't be opened from here, so they have a part of
     // their own, below. One that Claude Code doesn't list, or lists without
@@ -3211,23 +3221,23 @@ export const register: Register = on => {
     }
     // What tells two sessions of one project apart when neither has a title: when each started.
     const isTwin = (row: Row): boolean => titleOf(row) === undefined && list.some(other => other.id !== row.id && other.name === row.name && titleOf(other) === undefined)
-    // An emoji takes no color, so a dot in the color is at its left. One such row makes room for the dot on every row.
-    const needsDot = (row: Row): boolean => icons && !row.isPlain && !takesColor(row.glyph)
-    const room = list.some(needsDot) ? ICON_ROOM + 2 : ICON_ROOM
-    // How many letters fit beside the icon, before the arrow. Where the app doesn't say how wide the board is, all do.
+    // How many letters fit beside the mark on a row's second line. The arrow is on the first, so it takes no room
+    // here. Where the app doesn't say how wide the board is, all do.
     const columns = e.props.bodyColumns
-    const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - room - 2 - (canOpenRows ? ARROW_ROOM + 2 : 0) : Infinity
-    const isOlder = (row: Row): boolean => (isCost && !row.canPrice) || (isDetailed && rank(row) < 2 && row.doing === undefined && !row.canTell)
+    const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - ICON_ROOM - 2 : Infinity
+    // Every session that can say its model does, idle or not. This says why one didn't.
+    const lacking = (row: Row): string | undefined => (row.id === sessionId || row.model !== undefined ? undefined : row.at === 0 ? UNTOLD : BEHIND)
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
       const lasted = elapsedText(row.since, now)
       const title = titleOf(row)
-      // With icons hidden, the name takes the color. Otherwise it is quiet below a title.
-      const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
+      // The name takes the color. With no color set it is quiet below a title.
+      const named = row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
       // The part for other apps has no groups, so its rows say where to find each session and its status, unless details say it.
       const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' && isDetailed ? [] : [statusText(row)])].join(' · ') : undefined
       const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
+      const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
       const nameLine = (style: { bold?: boolean; dimColor?: boolean }) =>
         after !== undefined ? (
           // In a narrow panel the name is cut, and the words after it stay whole.
@@ -3253,20 +3263,18 @@ export const register: Register = on => {
       const said = !isDetailed || rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const under = [place, started].filter(part => part !== undefined).join(' · ')
-      const appId = canOpenRows && !isHere ? labels.get(row.id)?.appId : undefined
-      // The model follows the words of the second line, and the cost ends it, below the time. In a narrow board the model goes
-      // first. Then the cost takes a line of its own, before the name is cut to nothing.
-      const cost = isCost ? dollars(row.cost) : undefined
-      const costRoom = cost === undefined ? 0 : cost.length + 2
       const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
-      // A session on an older version has no model or cost to show, or no details. Its row says why, where the model would be.
-      const isBehind = isOlder(row)
+      // Every row names its model, after the words of its second line. In a narrow board the project's name is cut for it,
+      // and where even that isn't enough the model has a line of its own. A session that didn't say its
+      // model has the reason there.
+      const lack = lacking(row)
       // Smaller than the model's name would be, where the app has sizes: it is a hint, not something about the session's work.
-      const small = isBehind ? ({ size: 'caption' } as const) : {}
-      const fits = (text: string): boolean => words.length + (words === '' ? 0 : 3) + text.length + costRoom <= width
-      const model = isBehind ? BEHIND.find(fits) : row.model !== undefined && fits(row.model) ? row.model : undefined
-      const isCostBelow = cost !== undefined && words !== '' && Math.min(words.length, NAME_KEEPS + (title === undefined || after === undefined ? 0 : after.length + 1)) + costRoom > width
-      const hasSecond = words !== '' || model !== undefined || cost !== undefined
+      const small = lack !== undefined ? ({ size: 'caption' } as const) : {}
+      const known = lack ?? (row.model || undefined)
+      const least = words.length - (title === undefined ? 0 : Math.max(0, row.name.length - NAME_KEEPS))
+      const isBeside = known !== undefined && (words === '' || least + 3 + known.length <= width)
+      const model = isBeside ? known : undefined
+      const hasSecond = words !== '' || model !== undefined
       // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
       // Only a failure, which can be long, gets a line of its own.
       const pressed = lastOpened?.id === row.id ? lastOpened : undefined
@@ -3282,7 +3290,7 @@ export const register: Register = on => {
             {under}
           </Text>
         ) : undefined
-      const withModel =
+      const second =
         model === undefined || answer ? (
           told
         ) : told === undefined ? (
@@ -3291,48 +3299,20 @@ export const register: Register = on => {
           </Text>
         ) : (
           <Box flexShrink={1} minWidth={0}>
-            <Box flexShrink={1} minWidth={0}>
+            <Box flexShrink={NAME_FIRST} minWidth={0}>
               {told}
             </Box>
-            <Box flexShrink={NAME_FIRST} minWidth={0}>
+            <Box flexShrink={1} minWidth={0}>
               <Text dimColor wrap="truncate-end" {...small}>{`\u00a0· ${model}`}</Text>
             </Box>
           </Box>
         )
-      const amount = cost !== undefined && (
-        <Text dimColor tabular>
-          {cost}
-        </Text>
-      )
-      const second =
-        !amount || isCostBelow || answer ? (
-          withModel
-        ) : withModel === undefined ? (
-          // Nothing else is on this line, so the cost starts it, where the thin line points.
-          amount
-        ) : (
-          <Box gap="sm">
-            <Box flexGrow={1} flexShrink={1} minWidth={0}>
-              {withModel}
-            </Box>
-            <Box gap="sm" flexShrink={0}>
-              {amount}
-              {canOpenRows && <Box flexShrink={0} width={ARROW_ROOM} />}
-            </Box>
-          </Box>
-        )
-
       const body = (
         <Box key={`board-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
-          {/* A project with no color set is listed plainly: its icon in no color, or a small dot where one would be. With icons
-              hidden, a mark for the status is here, in no color, so the line below it has somewhere to start. Icons differ
-              in width, so each has the same room and the titles line up. */}
-          <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={room}>
-            <Box gap="sm">
-              {needsDot(row) && <Text color={row.color}>●</Text>}
-              <Box justifyContent="center" minWidth={ICON_ROOM}>
-                {!icons ? <Text dimColor={!isWaiting}>{MARKS[rank(row)]}</Text> : isBare(row) ? <Text dimColor>·</Text> : <Text color={row.isPlain ? undefined : row.color}>{row.glyph}</Text>}
-              </Box>
+          {/* The mark says the status and the name takes the color. The project's icon is left to the band and the footer. */}
+          <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM}>
+            <Box justifyContent="center" minWidth={ICON_ROOM}>
+              {statusMark($, e, rank(row))}
             </Box>
             {/* A thin line down from there to the last line of the row. */}
             {(said !== undefined || hasSecond || isFailed) && <Hook />}
@@ -3359,17 +3339,22 @@ export const register: Register = on => {
                     {lasted === 'just now' ? 'now' : lasted}
                   </Text>
                 )}
-                {/* Every row keeps the arrow's place, also the board's own, which has none. */}
+                {/* Every row keeps the arrow's place, also the board's own, which has none. The arrow is bright and bold with the
+                    pointer anywhere on its row. */}
                 {canOpenRows && (
                   <Box flexShrink={0} width={ARROW_ROOM} justifyContent="flex-end">
-                    {appId !== undefined && <Text dimColor>→</Text>}
+                    {appId !== undefined && <Text dimColor hover={{ dimColor: false, bold: true }}>→</Text>}
                   </Box>
                 )}
               </Box>
             </Box>
             {/* The project, below a title. Two sessions of one project with no title have the time each started. */}
             {second}
-            {isCostBelow && amount}
+            {known !== undefined && !isBeside && (
+              <Text dimColor wrap="truncate-end" {...small}>
+                {known}
+              </Text>
+            )}
             {/* What it is doing or asking. A question is shown whole, and its answers are left for the session itself. Anything
                 else stops at two lines. */}
             {said !== undefined && <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>{said}</Text>}
@@ -3386,14 +3371,14 @@ export const register: Register = on => {
         </Button>
       )
     }
-    // A session in the cloud or on another computer is in the same groups as the rest. No project is known for it, so a
-    // small cloud is where the icon would be, and where it runs is where the project's name would be. It can't be opened
+    // A session in the cloud or on another computer is in the same groups as the rest. No project is known for it, so
+    // where it runs is where the project's name would be. It can't be opened
     // from here, and Claude Code's list has no time for it.
     const awayLine = (row: Away) => (
       <Box key={`away-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom}>
-        <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={room}>
+        <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM}>
           <Box justifyContent="center" minWidth={ICON_ROOM}>
-            <Text dimColor={row.status !== 'waiting'}>{!icons ? MARKS[rank(row)] : row.where === CLOUD ? '☁' : '·'}</Text>
+            {statusMark($, e, rank(row))}
           </Box>
           {/* The same thin line as every row with a line below its title. */}
           <Hook />
@@ -3406,13 +3391,6 @@ export const register: Register = on => {
     )
     const anyLine = (row: Row | Away) => ('where' in row ? awayLine(row) : line(row))
     const farOf = (status: Away['status']) => far.rows.filter(row => row.status === status)
-    // Below the rows is only what no row can say, and it is rare: that nothing is colored while paused, and that the board
-    // has only the sessions that check in. A row can say that its session is on an older version, and how to update one is here, once.
-    const notes = [
-      ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
-      ...((isElsewhereOpen ? list : near).some(isOlder) ? [BEHIND_NOTE] : []),
-      ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
-    ]
     // Words to press, with no button's frame around them: the desktop app draws none around a card, which is a button that
     // holds a Box. An older Claude Code refuses one and would lose the whole board, so there it is an ordinary button. Where
     // only a label can be drawn, it says the same.
@@ -3447,31 +3425,6 @@ export const register: Register = on => {
         </Box>
       )
     }
-    // A choice with a box to check. Claude Code gives a mod no checkbox of its own, so this is a button. The
-    // box is gray, which shows on light and dark, and the label says on or off for a screen reader.
-    const Check = ({ id, text, isOn, onPress }: { id: string; text: string; isOn: boolean; onPress: (isOn: boolean) => Promise<void> }) => {
-      const press = async () => void (await onPress(!isOn))
-      const label = `${text}, ${isOn ? 'on' : 'off'}`
-
-      if (!isCard || e.surface !== 'desktop') {
-        return (
-          <Button key={id} plain label={label} onPress={press}>
-            <Text dimColor={!isOn}>{`[${isOn ? 'x' : ' '}] ${text}`}</Text>
-          </Button>
-        )
-      }
-      const { Svg } = $.ui.resolve(e)
-
-      return (
-        <Button key={id} plain label={label} onPress={press}>
-          <Box gap="xs" alignItems="center" paddingX={EDGE} paddingY="xs">
-            <Svg source={checkBox(isOn)} width={14} height={14} alt="" />
-            <Text dimColor={!isOn}>{text}</Text>
-          </Box>
-        </Button>
-      )
-    }
-    const isFramed = isCard && e.surface === 'desktop'
     // More space between the groups than between the rows, so it's clear where each starts and ends. A folded group still says
     // how many it holds.
     const group = (title: string, members: (Row | Away)[], shown = members) => {
@@ -3509,6 +3462,17 @@ export const register: Register = on => {
     const isCut = !isAllIdle && idle.length > IDLE_MAX + 1
     const ownAt = idle.findIndex(row => !('where' in row) && row.id === sessionId)
     const shownIdle = isCut ? firstFew(idle, ownAt, IDLE_MAX, row => 'where' in row) : idle
+    // The rows in view: not in a folded group, and not held back by "Show more".
+    const inView = [...(folded.includes('Needs you') ? [] : waiting), ...(folded.includes('Working') ? [] : near.filter(row => rank(row) === 1)), ...(folded.includes('Idle') ? [] : shownIdle), ...(isElsewhereOpen ? elsewhere : [])]
+    const isLacking = (lack: string): boolean => inView.some(row => !('where' in row) && lacking(row) === lack)
+    // Below the rows is only what no row can say, and it is rare: that nothing is colored while paused, and that the board
+    // has only the sessions that check in. Why a row in view has no model, and what to do about it, is here once.
+    const notes = [
+      ...(paused ? ['Peacock for Claude is paused, so no colors show.'] : []),
+      ...(isLacking(BEHIND) ? [BEHIND_NOTE] : []),
+      ...(isLacking(UNTOLD) ? [UNTOLD_NOTE] : []),
+      ...(labels.size === 0 ? ['Only sessions that run Peacock for Claude are listed.'] : []),
+    ]
 
     return (
       <Box flexDirection="column" gap={groupGap}>
@@ -3528,18 +3492,8 @@ export const register: Register = on => {
             <Text dimColor>No sessions are open yet.</Text>
           </Box>
         )}
-        {/* The one group to act on stands out, and doesn't fold, so a new question is never out of sight. */}
-        {waiting.length + farOf('waiting').length > 0 && (
-          <Box flexDirection="column" gap={titleGap}>
-            <Box paddingX={EDGE} paddingY="xs">
-              <Text bold>{`Needs you · ${waiting.length + farOf('waiting').length}`}</Text>
-            </Box>
-            <Box flexDirection="column" gap={rowGap}>
-              {waiting.map(line)}
-              {farOf('waiting').map(awayLine)}
-            </Box>
-          </Box>
-        )}
+        {/* Folded, its title still says how many need the person. */}
+        {group('Needs you', [...waiting, ...farOf('waiting')])}
         {group('Working', [...near.filter(row => rank(row) === 1), ...farOf('busy')])}
         {group('Idle', idle, shownIdle)}
         {elsewhere.length > 0 && (
@@ -3560,21 +3514,18 @@ export const register: Register = on => {
             )}
           </Box>
         )}
-        {/* The one choice the board has is below the sessions, which come first, with what the amounts are right under it. In the
-            app it has its own room, for the box drawn around it under the pointer. */}
-        <Box flexDirection="column" gap={0}>
-          <Box paddingX={isFramed ? 0 : EDGE}>
-            <Check id="board-cost" text="Show estimated cost" isOn={isCost} onPress={isOn => setCost($, isOn)} />
+        {notes.length > 0 && (
+          <Box flexDirection="column" gap={0}>
+            {notes.map(note => (
+              <Box paddingX={EDGE}>
+                {/* A footnote: the smallest size, dimmed, like the hint on a row. */}
+                <Text dimColor size="caption">
+                  {note}
+                </Text>
+              </Box>
+            ))}
           </Box>
-          {notes.map(note => (
-            <Box paddingX={EDGE}>
-              {/* A footnote: the smallest size, dimmed, like the hint on a row. */}
-              <Text dimColor size="caption">
-                {note}
-              </Text>
-            </Box>
-          ))}
-        </Box>
+        )}
       </Box>
     )
   })

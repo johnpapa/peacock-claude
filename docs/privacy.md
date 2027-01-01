@@ -11,9 +11,9 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
   - The automatic color each project got, with its folder path and when it got it
   - Your places and favorites
   - Whether projects get a color automatically, and whether the line about it still shows
-  - Whether the board shows activity and costs, whether nudges are on, whether Peacock for Claude is paused, and whether Claude can run it
+  - Whether the board shows activity, whether nudges are on, whether Peacock for Claude is paused, and whether Claude can run it
   - A list of choices already copied from another copy's file, only while that file can't be read. It can include the folder path of a project you cleared
-- **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show details and costs. It names the session's model.
+- **The board:** one line for each open session, removed when the session ends. It holds the project name, folder path, and status. It also holds what the session waits for, when that started, and whether its version can show activity. It names the session's model.
 - **Runs from a script,** such as `claude -p`: only the run's id and when it last checked in, so the board can leave it out. Removed when the run ends.
 - **What each session is doing:** unless you turn it off with `/peacock hide activity`. The same line also holds one of these:
   - Claude's question and its possible answers
@@ -21,7 +21,6 @@ The files are under `~/.claude/plugins/store`, one file for each installed copy:
   - Claude's short description of a command or an agent
 
   It never holds the command itself, a file's folder or contents, or your messages. A password in Claude's words is saved as `•••` where Peacock for Claude can recognize it, such as `password=…` or a login in a web address. It can't recognize every one. It is removed when the session ends or you turn activity off.
-- **Each session's estimated cost:** only while **Show estimated cost** is checked on the board. The same line then also holds the amount in dollars. It is removed when the session ends or you uncheck the box.
 - **Nudges** save only whether they're on. They read the lines above.
 
 `/peacock clear all` deletes all of this except whether Claude can run it. It clears only the copy in use.
@@ -39,7 +38,7 @@ Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/registe
 - **Session events.** When a session starts, changes state, or ends, it updates that session's line on the board.
 - **Its own saved files.** The first time a copy starts, it looks in `~/.claude/plugins/store` for choices another copy saved. It brings those over. It reads only files whose names start with `peacock_`, and never changes them.
 - **What a session is doing.** Each session notes in memory when Claude starts and ends a turn or a tool call, asks a question, or asks for permission. Unless you hid the board's activity, it saves one line made from that. It only watches: it never answers, changes, or blocks a call.
-- **The model and the cost.** It asks Claude Code for this session's model and, only with **Show estimated cost** checked, its cost so far. Claude Code works out the cost.
+- **The model.** It asks Claude Code for this session's model.
 - **Session titles for nudges.** While a nudge shows, it reads the same small files as the board, for the asking session's title.
 - **Open sessions.** While the board is open, it reads the small files Claude Code keeps in `~/.claude/sessions`, one for each open session: its folder, title, start time, status, what it waits for, and where it runs. That is how the board lists sessions that don't run Peacock for Claude. To find a session's project, it checks which folder above it has a `.git`. It never changes those files and saves none of what it reads.
 - **Sessions in the cloud.** While the board is open, it asks Claude Code for its own list of your sessions, the one `/list-agents` shows, at most once a minute. With Remote Control on, Claude Code gets your cloud sessions for that list from Anthropic, with your sign-in. Peacock for Claude makes no request itself. It shows each one's title and status, and saves none of it.

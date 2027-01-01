@@ -1,6 +1,6 @@
 # Commands
 
-Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude. `/preen` is a shorter name for `/peacock`.
+Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude, with what a new install starts with marked as the default. `/preen` is a shorter name for `/peacock`.
 
 To see what starts on or off, read [what's on by default](defaults.md).
 
@@ -23,7 +23,7 @@ Each project has one color. These set it:
 
 ## Icon
 
-Each project can have its own icon:
+Each project can have its own icon. It shows in the row above the message box and in the footer:
 
 | Command | What it does |
 | --- | --- |

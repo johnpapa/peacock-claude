@@ -229,7 +229,7 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
-  icon: 'the project\'s icon, wherever it shows: the band, the board and the footer; when off, the project\'s name takes the color instead',
+  icon: 'the project\'s icon, in the band and the footer',
   messages: 'your own message bubbles in the chat',
   border: 'a line in the project\'s color around the band and around your own message bubbles',
   page: 'the page behind the chat, lightly tinted',
@@ -310,13 +310,4 @@ export function modelName(id: string): string {
   const [family, major, minor] = found !== null ? [found[1]!, found[2]!, found[3]] : older !== null ? [older[3]!, older[1]!, older[2]] : []
 
   return family === undefined ? id : `${family.charAt(0).toUpperCase()}${family.slice(1).toLowerCase()} ${major}${minor === undefined ? '' : `.${minor}`}`
-}
-
-/** An amount in US dollars: "$2.10", "$1,204.00". Under half a cent is "<$0.01", and nothing at all is undefined. */
-export function dollars(amount: number | undefined): string | undefined {
-  if (amount === undefined || !Number.isFinite(amount) || amount <= 0) {
-    return undefined
-  }
-
-  return amount < 0.005 ? '<$0.01' : `$${amount.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`
 }

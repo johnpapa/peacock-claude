@@ -61,6 +61,7 @@ The desktop app shows everything. Other places show less:
 | Desktop app | Everything |
 | Terminal | Every command, the band and its border, a bar beside your messages, the icon and name in the footer, the board, and nudges |
 | VS Code extension | Every command, the band and its border, the board, and nudges |
+| A session you open through Remote Control | Nothing. Commands run, but nothing shows. Use a Local session or a terminal ([#222](https://github.com/johnpapa/peacock-claude/issues/222)) |
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 | Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
@@ -161,7 +162,7 @@ claude plugin uninstall peacock@peacock-claude
 
 ## Privacy
 
-Peacock for Claude sends nothing anywhere, runs no programs, and reads no keys. It saves your choices, and a line about each open session, in a file on your computer. That line says what the session is doing and its model, and its estimated cost if you turn that on. [See exactly what it saves and runs](docs/privacy.md).
+Peacock for Claude sends nothing anywhere, runs no programs, and reads no keys. It saves your choices, and a line about each open session, in a file on your computer. That line says what the session is doing and its model. [See exactly what it saves and runs](docs/privacy.md).
 
 ## Feedback and what's new
 

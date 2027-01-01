@@ -77,13 +77,14 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 
 ## Where the pet goes
 
-This broke twice. Read it before changing `hooks/backdrop.ts` or `petSpot` in `hooks/register.tsx`.
+This broke three times. Read it before changing `hooks/backdrop.ts` or `petSpot` in `hooks/register.tsx`.
 
 - **One pet in its own place, always in view.** Large beside the message box when it fits, small in the band when it doesn't. Never both, never neither, and never behind a panel.
 - **A nudge adds a second, small pet.** It never moves or hides the first, so with a nudge there are two.
-- **The window's width alone says nothing.** The backdrop is as wide as the window, and the list of sessions at the left and a side panel at the right both make the window wider than the chat. Place the pet from what the app says about the chat, and from a side panel only when one is known to be open.
+- **The window's width alone says nothing.** The backdrop is as wide as the window, and the list of sessions at the left and a side panel at the right both make the window wider than the chat. Place the pet from the window's right edge, by what the app says about the chat, and allow for a side panel only when one is known to be open.
+- **A column has no fixed width.** The app gives widths in columns of its own text size, which changes with zoom and fonts. Work it out from the message box each time (`columnWidth`), and never write one down.
 - **The large pet can only be drawn in the backdrop.** The spot beside the message box takes boxes and text, no pictures.
-- **Check every layout** before and after: the list of sessions open and closed, a side panel open and closed, both open, a narrow window, a nudge showing and not, and all four pets. The tests named for the pet's place and for two pets with a nudge cover them; add a case there for any new layout.
+- **Check every layout** before and after: the list of sessions open and closed, a side panel open and closed, both open, a narrow window, more than one text size, a nudge showing and not, and all four pets. The tests named for the pet's place and for two pets with a nudge cover them; add a case there for any new layout.
 
 ## Docs and art
 

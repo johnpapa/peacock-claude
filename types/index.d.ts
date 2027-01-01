@@ -39,10 +39,10 @@ export type Doing = {
 
 /**
  * One session's line on the board, kept in the store so other sessions read it. `canTell` is set by every version that can
- * save `doing`, on or off, so a session still running an older one can be told apart. `canPrice` says
- * the same of `model` and of `cost`, which is saved only while the person has it on.
+ * save `doing`, on or off, so a session still running an older one can be told apart.
+ * `model` is empty when Claude Code doesn't tell it, and missing only from a version that can't save it.
  */
-export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing; canPrice?: true; model?: string; cost?: number }
+export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing; model?: string }
 
 /** Another session that waits on the person, as the card above the message box shows it. Kept in this session only, never saved. */
 export type Ask = {
@@ -61,8 +61,6 @@ export type Ask = {
   pet?: string
   /** That project's color, for the pet. Missing when it has none. */
   petColor?: string
-  /** Its project's icon, where it has one to show. */
-  glyph?: string
   /** A question of Claude's with its answers, anything else it waits for, or a reply that is finished. */
   kind: 'question' | 'waiting'
   /** The session's own line, such as "Asks to run a command". */
