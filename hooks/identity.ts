@@ -232,7 +232,6 @@ export const PLACES = {
   icon: 'the project\'s icon, in the band and the footer',
   messages: 'your own message bubbles in the chat',
   border: 'a line in the project\'s color around the band and around your own message bubbles',
-  page: 'the page behind the chat, lightly tinted',
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
@@ -245,6 +244,9 @@ export type Place = keyof typeof PLACES
 
 /** Places that are gone, each with the place that took over. A list saved with the old one has the new one on. */
 export const FORMER = { outline: 'border', beside: 'footer' } as const satisfies Record<string, Place>
+
+/** Whether a typed word names the page behind the chat. It took a light tint once, and nothing took over from it. A list saved with it on has it ignored. */
+export const isPage = (typed: string): boolean => /^pages?$/i.test(typed)
 
 /** The former place a typed word names, in the singular or the plural and in any capitals. */
 export function formerOf(typed: string): keyof typeof FORMER | undefined {

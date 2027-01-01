@@ -61,9 +61,9 @@ These cover every project. See [what each place looks like](colors.md#choose-whe
 | Command | What it does |
 | --- | --- |
 | `/peacock show` | Lists the places, and which are on |
-| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `page`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
+| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
 | `/peacock hide <place>` | Turns one off |
-| `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages page`. `hide` works the same way |
+| `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages headings`. `hide` works the same way |
 | `/peacock show all` | Turns every place on |
 | `/peacock hide all` | Turns every place off. The reply gives the command that brings back what was on |
 

@@ -493,7 +493,7 @@ export function sceneSvg(what: Scene | Pet, strength: Strength, color: string, i
   const rest = isPet(what) ? { pet: what, strength } : guest
   const pet = rest === undefined ? { css: '', body: '' } : PET[rest.pet](color, GAIN[rest.strength], isThread, spot, isPet(what))
   const scenery = isPet(what) ? { css: '', body: '' } : SCENERY[what](color, GAIN[strength], isThread, rest !== undefined)
-  // A pet by itself has no ground: the app's own page shows behind it, untinted unless `page` is on.
+  // A pet by itself has no ground: the app's own page shows behind it.
   const css = `<style>${isPet(what) ? '' : ground}${scenery.css}${pet.css}</style>`
   // A scene fills the window and crops to it. A pet keeps its own size and places itself from the bottom right, so on a
   // scene the two are drawn side by side in one SVG: the scene in a box of its own, and the pet over it.

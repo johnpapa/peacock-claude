@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isPage, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -1612,7 +1612,7 @@ async function paintPlain($: EngineInterface, current: Look): Promise<void> {
 }
 
 // The places that take their color from the theme's colors.
-const TINTED: Place[] = ['accent', 'messages', 'page', 'headings', 'tools']
+const TINTED: Place[] = ['accent', 'messages', 'headings', 'tools']
 
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
@@ -1634,11 +1634,6 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
 
       return
     }
-    const page = places.includes('page')
-    const gray = {
-      light: { gray: { anchors: { 'surface-0': tone(c, 0.3, 0.94), 'surface-1': tone(c, 0.3, 0.96), 'surface-2': tone(c, 0.3, 0.98), 'text-primary': tone(c, 0.3, 0.12), 'text-secondary': tone(c, 0.2, 0.25), 'text-muted': tone(c, 0.15, 0.33) } } },
-      dark: { gray: { anchors: { 'surface-0': tone(c, 0.25, 0.1), 'surface-1': tone(c, 0.25, 0.13), 'surface-2': tone(c, 0.25, 0.16), 'text-primary': tone(c, 0.2, 0.93) } } },
-    }
     // The app works its own shades out of an accent. Pin them to the color as chosen instead: the fill
     // (switches, buttons) always, and the text (links, slash commands) in each mode where it can still be
     // read. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
@@ -1649,8 +1644,8 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       makeColors({
         label: `Peacock: ${current.name}`,
         ...(places.includes('accent') ? { roles: { accent: c } } : {}),
-        light: { ...(page ? gray.light : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}) } },
-        dark: { ...(page ? gray.dark : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}) } },
+        light: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}) } },
+        dark: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}) } },
       })
     const paints = (made: { problems: string[] }): boolean => !made.problems.some(line => line.startsWith("Desktop won't paint"))
     const tries: [boolean, boolean, boolean][] = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [false, false, false]]
@@ -1686,13 +1681,11 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
       const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
-      const { light, dark } = theme.inputs as { light: Record<string, string>; dark: Record<string, string> }
-      // With the page tinted, the words sit on the tint, which can be darker in light mode than the plain page.
-      const reads = (plain: string, tinted?: string): boolean => [plain, ...(page && tinted !== undefined ? [tinted] : [])].every(on => contrast(c, on) >= HEADING_BAR)
+      const reads = (on: string): boolean => contrast(c, on) >= HEADING_BAR
       theme.inputs = {
         ...theme.inputs,
-        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light, light['gray-10']) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
-        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark, dark['gray-850']) ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
+        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
+        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark) ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
       }
       style.UserMessage = { color: 'text-primary' }
     }
@@ -2315,17 +2308,22 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
 
     if (rest.length === 0) {
-      return flagged($, `${paused ? `${UNTIL_RESUMED} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
+      return flagged($, `${paused ? `${UNTIL_RESUMED} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages headings.`)
     }
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
-    if (unknown.length > 0 && unknown.every(word => formerOf(word) !== undefined)) {
+    if (unknown.length > 0 && unknown.every(word => formerOf(word) !== undefined || isPage(word))) {
       const gone = [...new Set(unknown.map(formerOf))]
-      const why = [...(gone.includes('outline') ? ['The line around the band is part of border now, with the one around your messages.'] : []), ...(gone.includes('beside') ? ['The icon and name next to the message box are called footer now.'] : [])]
+      const why = [
+        ...(unknown.some(isPage) ? ['Peacock for Claude no longer tints the page behind the chat, so nothing changed. For your color there, pick a backdrop, such as /peacock backdrop bubbles.'] : []),
+        ...(gone.includes('outline') ? ['The line around the band is part of border now, with the one around your messages.'] : []),
+        ...(gone.includes('beside') ? ['The icon and name next to the message box are called footer now.'] : []),
+      ]
+      const others = [...new Set(rest.filter(word => !isPage(word)).map(currentPlace))]
 
-      return { text: `${why.join(' ')} Type /peacock ${verb} ${[...new Set(rest.map(currentPlace))].join(' ')}.` }
+      return { text: [...why, ...(others.length === 0 ? [] : [`${unknown.some(isPage) ? 'For the rest, type' : 'Type'} /peacock ${verb} ${others.join(' ')}.`])].join(' ') }
     }
 
     if (unknown.length > 0) {
