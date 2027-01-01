@@ -6,6 +6,18 @@ To see what starts on or off, read [what's on by default](defaults.md).
 
 After a change, the reply says what it did and shows the status. It shows right away in the session you type it in, and within 15 seconds in others.
 
+## Shortcuts
+
+Five commands have a one-letter shortcut. Each works exactly like the full command:
+
+| Shortcut | Same as |
+| --- | --- |
+| `/peacock b` | `/peacock board` |
+| `/peacock s` | `/peacock status` |
+| `/peacock c` | `/peacock pick` |
+| `/peacock h` | `/peacock help` |
+| `/peacock f` | `/peacock favorites` |
+
 ## Color
 
 Each project has one color. These set it:
@@ -61,9 +73,9 @@ These cover every project. See [what each place looks like](colors.md#choose-whe
 | Command | What it does |
 | --- | --- |
 | `/peacock show` | Lists the places, and which are on |
-| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `page`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
+| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
 | `/peacock hide <place>` | Turns one off |
-| `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages page`. `hide` works the same way |
+| `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages headings`. `hide` works the same way |
 | `/peacock show all` | Turns every place on |
 | `/peacock hide all` | Turns every place off. The reply gives the command that brings back what was on |
 

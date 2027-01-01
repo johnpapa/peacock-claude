@@ -57,7 +57,6 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | `nudges` | No color: a line above the message box [when another session needs you](nudges.md) |
 | `messages` | Your message bubbles. In the terminal, a bar beside them |
 | `border` | A line around the band and around your message bubbles |
-| `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop |
 | `headings` | Headings in Claude's replies, and the title of each `/peacock` status |
 | `tools` | The rows for tool calls, such as reading a file |
 | `footer` | The icon and project name at the bottom right, next to the message box |
@@ -65,9 +64,9 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 
 The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `messages`, `border` around the band only, and `footer`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `border` around the band only.
 
-To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
+To change several, name them together, such as `/peacock show messages headings`. To change every one, use `all`.
 
-Here is a session with every place on except `page`, with a [nudge](nudges.md) from another session:
+Here is a session with every place on, and a [nudge](nudges.md) from another session:
 
 | Dark | Light |
 | --- | --- |

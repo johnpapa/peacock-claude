@@ -321,8 +321,8 @@ test('show and hide choose where the color goes', async ($, on) => {
   // To begin with: the accent and the band, and the chat left alone.
   expect(inputs().light['bg-user-message']).toBeUndefined()
 
-  await $.command.run(typed('show messages page'))
-  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'messages', 'page', 'no-nudges'])
+  await $.command.run(typed('show messages headings'))
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'messages', 'headings', 'no-nudges'])
   expect(inputs().light['bg-user-message']).toMatch(/^#[0-9a-f]{6}$/)
 
   // The border draws a line around the band too, off until asked for.
@@ -341,7 +341,7 @@ test('show and hide choose where the color goes', async ($, on) => {
   await ui.unmount()
 
   // With every place in the app off, the app's own look comes back.
-  await $.command.run(typed('hide accent messages page'))
+  await $.command.run(typed('hide accent messages headings'))
   expect(painted.at(-1)).toBeNull()
 
   const bad = await $.command.run(typed('show sidebar'))
@@ -355,7 +355,7 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
   const help = await $.command.run(typed('help'))
 
-  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'peacock reset', 'clear all', 'brown', 'A place is', 'lightly tinted']) {
+  for (const word of ['help', 'color', 'surprise', 'icon', 'show', 'hide', 'hide all', 'show all', 'favorite save', 'favorite remove', 'favorites', 'board', 'pick', 'peacock reset', 'clear all', 'brown', 'A place is', 'your own message bubbles']) {
     expect(help.text).toContain(word)
   }
 
@@ -405,21 +405,25 @@ test('the accent is the color as chosen, and pause and resume undo and restore i
   expect(light()['role-accent-450']).toBe('#f9e64f')
 })
 
-test('an emoji icon gets a dot in the color on the band, and no icon or dot is on the board', async ($, on) => {
+test('an emoji icon stands alone on the band and in the footer, with the name in the color, and no icon or dot is on the board', async ($, on) => {
   const store = engine(on)
   store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
 
-  // A shape takes the color itself, so there is no dot.
   const plain = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await plain.find({ type: 'Text', text: '●' })).toBeUndefined()
   await plain.unmount()
 
   await $.command.run(typed('icon 🚀'))
-  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
-  await band.unmount()
+  await $.command.run(typed('show footer'))
+  for (const place of [BAND, MARKER(40)]) {
+    const ui = await $.ui.mount({ ...place, surface: 'desktop' } as never)
+    expect(await ui.find({ type: 'Text', text: '🚀' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '●' })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: 'notes-web' }))?.props.color).toBe('#2f6fd0')
+    await ui.unmount()
+  }
 
   // Icon reset brings back the automatic icon and leaves the color alone.
   const back = await $.command.run(typed('icon reset'))
@@ -1145,7 +1149,7 @@ test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   expect(await said('color gren')).toMatch(/Did you mean \/peacock color green\?/)
   expect(await said('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   // Nothing close: the whole list, as before.
-  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\. Default means how a new install starts\.\n\n\*\*Color\*\*/)
+  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\. Default means how a new install starts\.\n\n\*\*Shortcuts\*\*/)
 })
 
 test('a change made in another session is picked up at the next 15-second check', async ($, on) => {
@@ -1223,7 +1227,8 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   await $.command.run(typed('hide headings'))
   expect((await status.find({ type: 'Text', text: '★' }))?.props.color).toBe(COLORS.green)
   expect(await status.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()
-  expect(await status.find({ type: 'Text', text: /^Places on: accent, band, icon$/ })).toBeDefined()
+  expect(await status.find({ type: 'Text', text: 'On' })).toBeDefined()
+  expect(await status.find({ type: 'Text', text: 'accent, band, icon' })).toBeDefined()
   await status.unmount()
 
   // Help and a mistyped color name colors only as examples, so they get no dot.
@@ -1381,13 +1386,10 @@ test('the solid fill behind headings and tool rows is the color the page has ove
   expect(isNear(fill()[0]!, '#f9f8f8'), fill()[0]).toBe(true)
   expect(isNear(fill()[1]!, '#151317'), fill()[1]).toBe(true)
 
-  // A pet by itself leaves the page's own color, tinted or not.
+  // A pet by itself leaves the page's own color.
   await $.command.run(typed('hide backdrop'))
   await $.command.run(typed('pet redpanda'))
   expect(fill()).toEqual(['#fcfcfb', '#151515'])
-  await $.command.run(typed('show page'))
-  expect(fill()).toEqual([inputs().light['gray-10'], inputs().dark['gray-850']])
-  expect(fill()).not.toEqual(['#fcfcfb', '#151515'])
 })
 
 test('headings and tool rows stand out from the fill, in every color', { timeoutMs: 20_000 }, async ($, on) => {
@@ -1401,13 +1403,10 @@ test('headings and tool rows stand out from the fill, in every color', { timeout
   // The app wants 3:1. Bold shows the most of the scene's ground; softer ones are nearer the plain page.
   await $.command.run(typed('backdrop strength bold'))
 
-  for (const place of ['show page', 'hide page']) {
-    await $.command.run(typed(place))
-    for (const name of [...Object.keys(COLORS), '#ffff00', '#000000', '#ffffff']) {
-      await $.command.run(typed(name))
-      for (const mode of ['light', 'dark'] as const) {
-        expect(contrast(inputs()[mode]['text-user-message']!, inputs()[mode]['bg-assistant-message']!), `${name}, ${mode}, ${place}`).toBeGreaterThanOrEqual(3)
-      }
+  for (const name of [...Object.keys(COLORS), '#ffff00', '#000000', '#ffffff']) {
+    await $.command.run(typed(name))
+    for (const mode of ['light', 'dark'] as const) {
+      expect(contrast(inputs()[mode]['text-user-message']!, inputs()[mode]['bg-assistant-message']!), `${name}, ${mode}`).toBeGreaterThanOrEqual(3)
     }
   }
 })
@@ -1428,24 +1427,47 @@ test('headings and tool rows are the color as chosen where it can be read, and a
   expect(shade('light')).not.toBe(COLORS.orange)
 })
 
-test('with the page tinted, a heading that is too faint on the tint takes a shade, and is the color as chosen again without it', { timeoutMs: 20_000 }, async ($, on) => {
-  engine(on)
+test('page is no longer a place: a list saved with it is drawn without it, and the next change drops it', async ($, on) => {
+  const store = engine(on)
+  store.set('look:/work/notes-web', { color: COLORS.green })
+  store.set('places', ['accent', 'band', 'icon', 'page', 'no-nudges'])
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  await $.command.run(typed('show headings'))
-  const inputs = (): Record<'light' | 'dark', Record<string, string>> => (painted.at(-1) as { colors: { inputs: Record<'light' | 'dark', Record<string, string>> } }).colors.inputs
+  const theme = JSON.stringify(painted.at(-1))
+  // The page's own gray in each mode, with no green in it.
+  const inputs = (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs
+  expect([inputs.light!['gray-10'], inputs.dark!['gray-850']]).toEqual(['#fcfcfb', '#151515'])
+  expect((await $.command.run(typed('status'))).text).toContain('- Places on: accent, band, icon\n')
+  store.set('places', ['accent', 'band', 'icon', 'no-nudges'])
+  await $.command.run(typed('status'))
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect(JSON.stringify(painted.at(-1))).toBe(theme)
 
-  for (const [name, color] of Object.entries(COLORS)) {
-    await $.command.run(typed(name))
-    await $.command.run(typed('hide page'))
-    const faint = ['blue', 'brown', 'purple'].includes(name)
-    const plain = inputs().light['text-user-message']
-    await $.command.run(typed('show page'))
-    const tinted = inputs()
-    expect(contrast(tinted.light['text-user-message']!, tinted.light['gray-10']!), `${name}, light`).toBeGreaterThanOrEqual(4.6)
-    expect(contrast(tinted.dark['text-user-message']!, tinted.dark['gray-850']!), `${name}, dark`).toBeGreaterThanOrEqual(4.6)
-    // Only the three that are too faint on the tint change.
-    expect(tinted.light['text-user-message'] === plain, name).toBe(!faint)
-    if (faint) expect(plain).toBe(color)
+  store.set('places', ['accent', 'band', 'icon', 'page', 'no-nudges'])
+  await $.command.run(typed('show footer'))
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'footer', 'no-nudges'])
+
+  // With nothing else on, the app keeps its own look.
+  store.set('places', ['page', 'no-icon', 'no-nudges'])
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  expect(painted.at(-1)).toBeNull()
+  expect((await $.command.run(typed('status'))).text).toContain('Places on: none')
+})
+
+test('page is answered like any word that was never a place', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('show footer'))
+  const before = store.get('places')
+  const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
+
+  expect(await run('show page')).toMatch(/^Peacock can't color "page"\. The places are: accent, .*\. Or \/peacock show all for every place\.$/)
+  for (const args of ['show page', 'hide page', 'show PAGE', 'hide pages', 'show page page', 'show messages page', 'hide page outline', 'show page mesages', 'page', 'page on', 'help page']) {
+    expect(await run(args)).toBe((await run(args.replace(/page/gi, 'flag'))).replace(/flag/g, /page/i.exec(args)![0]))
+  }
+  expect(store.get('places')).toEqual(before)
+  // It isn't listed or offered anywhere.
+  for (const args of ['show', 'help', 'status', 'show nonsense']) {
+    expect(await run(args)).not.toMatch(/`page`|\bpage,|, page\b|\/peacock (show|hide) (\w+ )*page\b/)
   }
 })
 
@@ -1494,8 +1516,8 @@ for (const had of [['outline'], ['border'], ['outline', 'border']]) {
     expect(await lines($)).toEqual({ band: COLORS.green, messages: COLORS.green })
     expect((await $.command.run(typed('status'))).text).toContain('- Places on: accent, band, icon, border\n')
     // Another change keeps it on, and saves it under its new name only.
-    await $.command.run(typed('show page'))
-    expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'page', 'no-nudges'])
+    await $.command.run(typed('show headings'))
+    expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'headings', 'no-nudges'])
 
     await $.command.run(typed('reset'))
     expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'no-nudges'])
@@ -1514,7 +1536,7 @@ for (const had of [['outline'], ['border'], ['outline', 'border']]) {
 test('outline is no longer a place: typing it changes nothing and gives the command to type', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  await $.command.run(typed('show page'))
+  await $.command.run(typed('show headings'))
   const before = store.get('places')
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
 
@@ -1826,7 +1848,7 @@ test('only a place that needs the theme\'s colors replaces the app theme the per
   await run('pet cat')
   expect(lastTheme()).toEqual(['backdrop'])
 
-  for (const place of ['accent', 'messages', 'page', 'headings', 'tools']) {
+  for (const place of ['accent', 'messages', 'headings', 'tools']) {
     await run('hide all')
     await run(`show ${place}`)
     expect([place, lastTheme()?.includes('colors')]).toEqual([place, true])
@@ -1877,8 +1899,8 @@ test('a list saved with beside has footer on, and hiding it, hide all or a reset
   }
   expect(await isDrawn()).toBe(true)
   expect((await $.command.run(typed('status'))).text).toContain('- Places on: accent, band, icon, footer\n')
-  await $.command.run(typed('show page'))
-  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'page', 'footer', 'no-nudges'])
+  await $.command.run(typed('show headings'))
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'headings', 'footer', 'no-nudges'])
 
   for (const off of ['hide footer', 'hide all', 'reset']) {
     store.set('places', saved)
@@ -1892,7 +1914,7 @@ test('a list saved with beside has footer on, and hiding it, hide all or a reset
 test('beside is no longer a place: typing it changes nothing and gives the command to type', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  await $.command.run(typed('show page'))
+  await $.command.run(typed('show headings'))
   const before = store.get('places')
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
 
@@ -2000,15 +2022,15 @@ test('/peacock status says what is set right now', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('teal'))
-  await $.command.run(typed('show page'))
+  await $.command.run(typed('show headings'))
   const text = (await $.command.run(typed('status'))).text ?? ''
   // The color and the icon share a line.
   expect(text).toMatch(/^- Color: teal \(#0a7c74\) · Icon: \S+$/m)
   expect(text).not.toContain('- Icon:')
   expect(text).not.toContain('Peacock:')
   expect(text).not.toContain('Project:')
-  expect(text).toContain('- Places on: accent, band, icon, page')
-  expect(text).toContain('- Places off: messages, border, headings, tools')
+  expect(text).toContain('- Places on: accent, band, icon, headings')
+  expect(text).toContain('- Places off: messages, border, tools')
 
   await $.command.run(typed('pause'))
   expect((await $.command.run(typed('status'))).text).toContain('- Peacock: paused')
@@ -2027,7 +2049,7 @@ test('the status shows the running version beside its title, without a line of i
   const shown = await reply('status')
   expect(shown.split('\n')[0]).toBe('**Peacock status** · 9.8.7')
   // A reply that says what changed carries it too.
-  expect(await reply('show page')).toContain('\n\n**Peacock status** · 9.8.7\n\n- Color: ')
+  expect(await reply('show headings')).toContain('\n\n**Peacock status** · 9.8.7\n\n- Color: ')
   for (const surface of ['terminal', 'desktop']) {
     const ui = await draw(shown, surface)
     expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
@@ -2047,11 +2069,37 @@ test('the status shows the running version beside its title, without a line of i
     await $.session.start(start)
     const bare = await reply('status')
     expect(bare.split('\n')[0]).toBe('**Peacock status**')
-    expect(bare.split('\n').length).toBe((await reply('show page')).split('\n').length - 2)
+    expect(bare.split('\n').length).toBe((await reply('show headings')).split('\n').length - 2)
     const ui = await draw(bare, 'desktop')
-    expect(await ui.find({ type: 'Text', text: /^· (?!Icon)/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /^· / })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
     await ui.unmount()
+  }
+})
+
+test('the status is drawn as a small table, with thin lines in the apps and none in the terminal', async ($, on) => {
+  engine(on)
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  for (const args of ['teal', 'icon ★', 'backdrop bubbles soft', 'pet penguin', 'hide activity']) await $.command.run(typed(args))
+  const { text = '' } = await $.command.run(typed('status'))
+  // A reply from an older version, in a conversation that is still open, is drawn the same way.
+  const old = '**Peacock status** · 0.7.0\n\n- Color: blue (#2f6fd0) · Icon: ○\n- Places on: accent, page\n- Places off: none\n- Pet: dog, bold'
+
+  for (const surface of ['desktop', 'vscode', 'terminal'] as const) {
+    const draw = async (said: string) => {
+      const ui = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text: said, isErrored: false }, surface } as never)
+      const texts = await ui.findAll({ type: 'Text' })
+      const lines = (await ui.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor === 'promptBorder')
+      await ui.unmount()
+
+      return { said: texts.map(one => one.text), sizes: new Set(texts.slice(2).map(one => one.props.size)), lines: lines.length }
+    }
+    const now = await draw(text)
+    expect(now.said).toEqual(['Peacock status', '· 9.8.7', 'Color', '●', `teal (${COLORS.teal})`, 'Icon', '★', 'Activity', 'off; /peacock show activity turns it on', 'On', 'accent, band, icon, backdrop, pet', 'Off', 'messages, border, headings, tools, footer, nudges', 'Backdrop', 'bubbles, soft', 'Pet', 'penguin, bold'])
+    expect([...now.sizes]).toEqual(['footnote'])
+    expect(now.lines).toBe(surface === 'terminal' ? 0 : 6)
+    expect((await draw(old)).said).toEqual(['Peacock status', '· 0.7.0', 'Color', '●', 'blue (#2f6fd0)', 'Icon', '○', 'On', 'accent, page', 'Off', 'none', 'Pet', 'dog, bold'])
   }
 })
 
@@ -2060,11 +2108,11 @@ test('a command that changes something says what it did, then shows the status',
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const status = async (): Promise<string> => (await $.command.run(typed('status'))).text ?? ''
 
-  const shown = (await $.command.run(typed('show page'))).text ?? ''
+  const shown = (await $.command.run(typed('show headings'))).text ?? ''
   // The line about having no color stays first, above what the command did.
   const [noColor, ...block] = (await status()).split('\n\n')
-  expect(shown).toBe([noColor, 'Turned on page.', ...block].join('\n\n'))
-  expect(shown).toContain('- Places on: accent, band, icon, page')
+  expect(shown).toBe([noColor, 'Turned on headings.', ...block].join('\n\n'))
+  expect(shown).toContain('- Places on: accent, band, icon, headings')
 
   const colored = (await $.command.run(typed('teal'))).text ?? ''
   expect(colored).toMatch(/^notes-web is now teal \(#0a7c74\)\./)
@@ -2080,6 +2128,32 @@ test('the places list is a list, one place per line', async ($, on) => {
   const text = (await $.command.run(typed('show'))).text ?? ''
   expect(text).toContain('\n\n- **on** `accent`:')
   expect(text).toContain('\n- **off** `tools`:')
+})
+
+test('each shortcut letter does exactly what its whole command does', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+  await $.command.run(typed('favorite save leaf'))
+  const say = async (words: string) => (await $.command.run(typed(words))).text ?? ''
+
+  for (const [letter, word] of [['b', 'board'], ['s', 'status'], ['c', 'pick'], ['h', 'help'], ['f', 'favorites'], ['f leaf', 'favorites leaf']] as const) {
+    const whole = await say(word)
+    expect(whole, word).not.toContain("doesn't know")
+    expect(await say(letter), letter).toBe(whole)
+    // A phone starts a word with a capital.
+    expect(await say(letter.charAt(0).toUpperCase() + letter.slice(1)), `${letter} as a capital`).toBe(whole)
+  }
+
+  // No other letter is a command, and a letter is one only as the first word.
+  for (const letter of 'adegijklmnopqrtuvwxyz') {
+    expect(await say(letter), letter).toContain(`doesn't know "${letter}"`)
+  }
+  expect(await say('icon b')).toContain('now shows b')
+  expect(await say('show s')).toBe((await say('show z')).replaceAll('"z"', '"s"'))
+  // The help lists all five.
+  const help = await say('help')
+  expect(help.match(/^- `\/peacock [a-z]`/gm)).toEqual(['b', 's', 'c', 'h', 'f'].map(letter => `- \`/peacock ${letter}\``))
 })
 
 test('the prompt box offers the next word under either name', async ($, on) => {
@@ -2103,6 +2177,11 @@ test('the prompt box offers the next word under either name', async ($, on) => {
 
   // A word begun: the commands and colors that start that way.
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'slate'])
+  // A shortcut letter: the command it stands for comes first.
+  expect((await offer('/peacock b'))[0]!.text).toBe('board')
+  expect((await offer('/peacock c'))[0]!.text).toBe('pick')
+  expect((await offer('/peacock f'))[0]!.text).toBe('favorites')
+  expect((await offer('/peacock c')).map(row => row.text)).toEqual(['pick', 'color', 'clear', 'cyan'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop'])
   // All is offered as the first word after show or hide, and not after a place.
@@ -2120,7 +2199,7 @@ for (const mode of ['light', 'dark'] as const) {
   test(`in ${mode} mode, every built-in color is drawn as chosen and its words can be read`, async ($, on) => {
     engine(on)
     await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-    await $.command.run(typed('show messages border page headings tools'))
+    await $.command.run(typed('show messages border headings tools'))
     const set = (): Record<string, string> => (painted.at(-1) as { colors: { inputs: Record<string, Record<string, string>> } }).colors.inputs[mode]!
 
     for (const [name, color] of Object.entries(COLORS)) {
@@ -3557,8 +3636,8 @@ test('two changes at the same moment are both kept', async ($, on) => {
   expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.green, glyph: '★', pet: 'dog', petStrength: 'bold', scene: 'bubbles', strength: 'soft' })
   expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'backdrop', 'pet', 'no-nudges'])
 
-  await Promise.all([$.command.run(typed('show page')), claudeRuns($, 'show messages'), $.command.run(typed('hide band'))])
-  expect(store.get('places')).toEqual(['accent', 'icon', 'messages', 'page', 'backdrop', 'pet', 'no-nudges'])
+  await Promise.all([$.command.run(typed('show headings')), claudeRuns($, 'show messages'), $.command.run(typed('hide band'))])
+  expect(store.get('places')).toEqual(['accent', 'icon', 'messages', 'headings', 'backdrop', 'pet', 'no-nudges'])
 })
 
 test('a damaged file from one copy holds back no other copy, and what was cleared stays cleared', async ($, on) => {
@@ -3624,7 +3703,7 @@ test('a damaged favorite is passed over, and the others still work', async ($, o
 test('a gray, black or white project gets gray tints, not red ones', async ($, on) => {
   engine(on)
   await $.session.start(start)
-  await $.command.run(typed('show messages page'))
+  await $.command.run(typed('show messages'))
   // How far a color is from gray: 0 is gray, 255 is as strong as it gets.
   const tinge = (hex: string): number => {
     const parts = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
@@ -3767,9 +3846,9 @@ test('reset works with only one thing to reset, old and damaged choices, and a n
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
 
   // Only places, then only this project's own.
-  await run('show page')
+  await run('show headings')
   await run('reset')
-  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off page and turns on border, in every project. Colors, icons and favorites are kept.')
+  expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns off headings and turns on border, in every project. Colors, icons and favorites are kept.')
   store.set(key, { pet: 'cat' })
   expect(await run('reset')).toContain('The pet of notes-web is forgotten.')
   expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This forgets the pet of notes-web. Colors, icons and favorites are kept.')
@@ -3828,7 +3907,7 @@ test('reset changes nothing with a word after it, while paused, or when a choice
     whileAsked = () => void store.set(key, { color: COLORS.blue, pet: 'dog' })
     expect(await run('reset')).toMatch(/Nothing was reset: .*changed while the question was open/)
     expect(store.get('places')).toEqual(places)
-    whileAsked = () => void store.set('places', ['accent', 'page'])
+    whileAsked = () => void store.set('places', ['accent', 'headings'])
     expect(await run('reset')).toMatch(/Nothing was reset/)
     expect(store.get(key)).toEqual({ color: COLORS.blue, pet: 'dog' })
   } finally {
@@ -3910,7 +3989,7 @@ test('while a project has no color, each reply about what shows opens with a lin
   await $.session.start(start)
   const warns = /^\*\*⚠️ This project has no color, so some changes won't show until you set one\.\*\*/
   const say = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
-  const commands = ['', 'status', 'show', 'show messages page', 'hide page', 'backdrop bubbles', 'backdrop', 'backdrop strength bold', 'show backdrop', 'pet cat', 'icon ★', 'icon reset', 'auto off', 'resume']
+  const commands = ['', 'status', 'show', 'show messages headings', 'hide headings', 'backdrop bubbles', 'backdrop', 'backdrop strength bold', 'show backdrop', 'pet cat', 'icon ★', 'icon reset', 'auto off', 'resume']
 
   for (const args of commands) {
     const text = await say(args)
@@ -4047,7 +4126,8 @@ test('an icon in a project with no color shows without turning on a color', asyn
   // A color the person picks is what brings color, and the icon stays.
   await $.command.run(typed('blue'))
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.blue)
+  expect((await band.find({ type: 'Text', text: 'notes-web' }))?.props.color).toBe(COLORS.blue)
+  expect(await band.find({ type: 'Text', text: '🚀' })).toBeDefined()
   await band.unmount()
 
   // With automatic colors on, the project has its automatic color beside the chosen icon.
@@ -4134,13 +4214,13 @@ test('hide all turns every place off and show all turns every place on, in every
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
-  const every = ['accent', 'band', 'icon', 'messages', 'border', 'page', 'headings', 'tools', 'backdrop', 'pet', 'footer', 'nudges']
+  const every = ['accent', 'band', 'icon', 'messages', 'border', 'headings', 'tools', 'backdrop', 'pet', 'footer', 'nudges']
   await run('blue')
-  await run('show messages page')
+  await run('show messages headings')
 
   // Every place goes off and nothing is drawn. The color stays, and the reply gives the way back to what was on.
   const hid = await run('hide all')
-  expect(hid).toMatch(/Turned off every place, in every project, so nothing from Peacock for Claude shows now\. Your colors and other choices are kept\. \/peacock show accent band icon messages page turns on what was on\./)
+  expect(hid).toMatch(/Turned off every place, in every project, so nothing from Peacock for Claude shows now\. Your colors and other choices are kept\. \/peacock show accent band icon messages headings turns on what was on\./)
   expect(hid).toContain('Places on: none')
   expect(store.get('places')).toEqual(['no-icon', 'no-nudges'])
   expect(store.get('look:/work/notes-web')).toEqual({ color: COLORS.blue })
@@ -4150,8 +4230,8 @@ test('hide all turns every place off and show all turns every place on, in every
   await band.unmount()
 
   // The line the reply gives puts them back.
-  await run('show accent band icon messages page')
-  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'messages', 'page', 'no-nudges'])
+  await run('show accent band icon messages headings')
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'messages', 'headings', 'no-nudges'])
 
   // A second hide all has nothing to put back, so it names the places Peacock for Claude starts with.
   await run('hide all')
@@ -6295,9 +6375,9 @@ test('someone who never changed the places gets no border from an update, and a 
     expect(store.has('places')).toBe(false)
     expect(await lines($)).toEqual({ band: undefined, messages: undefined })
     // Another choice leaves it off too.
-    await $.command.run(typed('show page'))
+    await $.command.run(typed('show headings'))
     expect(await lines($)).toEqual({ band: undefined, messages: undefined })
-    await $.command.run(typed('hide page'))
+    await $.command.run(typed('hide headings'))
 
     const reply = (await $.command.run(typed('reset'))).text
     expect(asks.at(-1)).toBe('Go back to how Peacock for Claude starts? This turns on border, in every project. Colors, icons and favorites are kept.')
@@ -6393,12 +6473,12 @@ test('a status or a command that comes while a new install is starting, or befor
   const store = engine(on)
   const seen = slowDisk(on, store)
   // Before the start, during it, and a command too.
-  await Promise.all([$.session.state({ status: 'busy' }), $.session.start(start), $.session.state({ status: 'idle' }), $.command.run(typed('show page'))])
+  await Promise.all([$.session.state({ status: 'busy' }), $.session.start(start), $.session.state({ status: 'idle' }), $.command.run(typed('show headings'))])
   expect(seen.early).toEqual([])
 
   expect([store.get('auto'), store.get('start')]).toEqual([true, true])
   // The command's change is kept, on top of the places a new install has.
-  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'page', 'no-nudges'])
+  expect(store.get('places')).toEqual(['accent', 'band', 'icon', 'border', 'headings', 'no-nudges'])
   expect((await $.command.run(typed('status'))).text).toContain(autoLook('/work/notes-web').color)
   expect(await hinted($)).toBe(true)
   expect([...store.keys()].filter(key => key.startsWith('session:'))).toEqual(['session:s-1'])

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -15,6 +15,8 @@ const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'reset', 'clear']
+// A single letter in place of a whole command. Only these five have one.
+const LETTERS: Record<string, string> = { b: 'board', s: 'status', c: 'pick', h: 'help', f: 'favorites' }
 const BEAT_MS = 15_000
 // How often a session looks whether the board's details were turned on or off in another one. It reads one saved value.
 const PEEK_MS = 3_000
@@ -79,6 +81,7 @@ const NEXT: Record<string, string> = {
 const strengths = (start: Strength): string => Object.keys(STRENGTHS).map(level => (level === start ? `${level} (default)` : level)).join(', ')
 
 const GROUPS: [string, [string, string][]][] = [
+  ['Shortcuts', Object.entries(LETTERS).map(([letter, word]): [string, string] => [`/peacock ${letter}`, `the same as /peacock ${word}, ${NEXT[word]!}`])],
   ['Color', [
     ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
@@ -139,12 +142,22 @@ const GROUPS: [string, [string, string][]][] = [
   ]],
 ]
 
+// The command a first word stands for. A shortcut letter is its whole command, in either case: a phone writes /peacock B.
 // A command that is also a place's name works in the plural too: /peacock icons ★ is /peacock icon ★.
 function commandOf(typed: string): string {
+  const letter = typed.toLowerCase()
+
+  if (own(LETTERS, letter)) {
+    return LETTERS[letter]!
+  }
   const place = placeOf(typed)
 
   return place !== undefined && own(NEXT, place) ? place : typed
 }
+
+// The commands offered for what is typed so far, with the one its letter stands for first.
+const withLetter = (part: string, offered: string[]): string[] =>
+  own(LETTERS, part) ? [LETTERS[part]!, ...offered.filter(word => word !== LETTERS[part])] : offered
 
 // What a new install starts with, marked beside its command in the help. Each place says whether it starts on or off.
 const STARTS = ['/peacock auto on', '/peacock hide backdrop', '/peacock hide pet', '/peacock ask on', '/peacock show activity']
@@ -1612,7 +1625,7 @@ async function paintPlain($: EngineInterface, current: Look): Promise<void> {
 }
 
 // The places that take their color from the theme's colors.
-const TINTED: Place[] = ['accent', 'messages', 'page', 'headings', 'tools']
+const TINTED: Place[] = ['accent', 'messages', 'headings', 'tools']
 
 // Paint the project's color in the places chosen; everything else stays the app's own.
 async function paint($: EngineInterface, current: Look): Promise<void> {
@@ -1634,11 +1647,6 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
 
       return
     }
-    const page = places.includes('page')
-    const gray = {
-      light: { gray: { anchors: { 'surface-0': tone(c, 0.3, 0.94), 'surface-1': tone(c, 0.3, 0.96), 'surface-2': tone(c, 0.3, 0.98), 'text-primary': tone(c, 0.3, 0.12), 'text-secondary': tone(c, 0.2, 0.25), 'text-muted': tone(c, 0.15, 0.33) } } },
-      dark: { gray: { anchors: { 'surface-0': tone(c, 0.25, 0.1), 'surface-1': tone(c, 0.25, 0.13), 'surface-2': tone(c, 0.25, 0.16), 'text-primary': tone(c, 0.2, 0.93) } } },
-    }
     // The app works its own shades out of an accent. Pin them to the color as chosen instead: the fill
     // (switches, buttons) always, and the text (links, slash commands) in each mode where it can still be
     // read. The app drops a whole theme whose text is under 3:1, so try the most exact first and step down.
@@ -1649,8 +1657,8 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       makeColors({
         label: `Peacock: ${current.name}`,
         ...(places.includes('accent') ? { roles: { accent: c } } : {}),
-        light: { ...(page ? gray.light : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}) } },
-        dark: { ...(page ? gray.dark : {}), roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}) } },
+        light: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(lightText ? 600 : undefined) } } : {}) } },
+        dark: { roles: { ...(places.includes('accent') && pinFill ? { accent: { seed: c, stops: pins(darkText ? 300 : undefined) } } : {}) } },
       })
     const paints = (made: { problems: string[] }): boolean => !made.problems.some(line => line.startsWith("Desktop won't paint"))
     const tries: [boolean, boolean, boolean][] = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [false, false, false]]
@@ -1686,13 +1694,11 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
       const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
-      const { light, dark } = theme.inputs as { light: Record<string, string>; dark: Record<string, string> }
-      // With the page tinted, the words sit on the tint, which can be darker in light mode than the plain page.
-      const reads = (plain: string, tinted?: string): boolean => [plain, ...(page && tinted !== undefined ? [tinted] : [])].every(on => contrast(c, on) >= HEADING_BAR)
+      const reads = (on: string): boolean => contrast(c, on) >= HEADING_BAR
       theme.inputs = {
         ...theme.inputs,
-        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light, light['gray-10']) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
-        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark, dark['gray-850']) ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
+        light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
+        dark: { ...theme.inputs.dark, 'text-user-message': (reads(HEADING_ON.dark) ? c : (shades.dark?.['role-pro-300'] ?? c)) as `#${string}` },
       }
       style.UserMessage = { color: 'text-primary' }
     }
@@ -1937,6 +1943,9 @@ async function sync($: EngineInterface): Promise<void> {
 const STATUS_TITLE = '**Peacock status**'
 // The icon shares the color's line, after this.
 const ICON_LABEL = ' · Icon: '
+// Where the status is drawn as a table, its first column is narrow, so the long labels are shorter there.
+const STATUS_LABELS: Record<string, string | undefined> = { 'Places on': 'On', 'Places off': 'Off', 'Automatic colors': 'Auto colors', 'Board activity': 'Activity' }
+const STATUS_LABEL_WIDTH = 11
 
 // What is set right now, as one block: /peacock status shows it, and so does every command that changes something.
 async function statusBlock($: EngineInterface): Promise<string> {
@@ -2315,7 +2324,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const list = (shown: Place[]): string => (Object.keys(PLACES) as Place[]).map(place => `- **${shown.includes(place) ? 'on' : 'off'}** \`${place}\`: ${PLACES[place]}`).join('\n')
 
     if (rest.length === 0) {
-      return flagged($, `${paused ? `${UNTIL_RESUMED} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages page.`)
+      return flagged($, `${paused ? `${UNTIL_RESUMED} Then this is where` : 'Where'} this project's color shows:\n\n${list(places)}\n\nChange it with /peacock show <place> or /peacock hide <place>. Several at once works: /peacock show messages headings.`)
     }
     // All is every place. With other words beside it, it is not known which was meant, so nothing changes.
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
@@ -2740,7 +2749,7 @@ export const register: Register = on => {
         ? // Just the command so far: every next word, each written after it.
           Object.keys(NEXT).map(word => ({ text: `${typed} ${word}`, label: word, description: NEXT[word]! }))
         : words.length === 1
-          ? [...starts(Object.keys(NEXT)).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
+          ? [...withLetter(part, starts(Object.keys(NEXT))).map(word => ({ text: word, description: NEXT[word]! })), ...starts(Object.keys(COLORS)).map(name => ({ text: name, description: COLORS[name as keyof typeof COLORS] }))]
           : words[0] === 'ask' && words.length === 2
             ? starts(['on', 'off']).map(word => ({ text: word, description: word === 'on' ? 'Claude runs the commands when you ask' : 'only you run the commands' }))
           : words[0] === 'auto'
@@ -2854,13 +2863,15 @@ export const register: Register = on => {
         next(e)
       )
     }
-    // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
-    const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
+    // The status is drawn here as a small table, not as markdown, so its rows sit close and the color's can carry a dot in that color.
+    // In the text the icon shares the color's line, and the pet the backdrop's. Each has a row of its own here.
+    const rows = block.split('\n').filter(line => line.startsWith('- ')).flatMap(line => line.slice(2).split(/ · (?=(?:Icon|Pet): )/))
     const did = said.trim()
     // What follows the title on its own line: the version, as "· 1.2.3".
     const release = (block.split('\n')[0] ?? '').trim()
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it, or its words with icons hidden.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
+    const hasIcon = rows.some(row => row.startsWith('Icon: '))
 
     // The title is a heading, so it follows the project's color and the headings place as they are now, like the headings in Claude's
     // replies. The rows below it say what was set when they were printed, and keep that. Reading the look draws this again when it changes.
@@ -2877,20 +2888,25 @@ export const register: Register = on => {
             <Text bold color={title === undefined ? undefined : readableBoth(title)}>Peacock status</Text>
             {release !== '' && <Text dimColor>{release}</Text>}
           </Box>
-          {rows.map(row => {
+          {rows.map((row, index) => {
             const [label = '', ...rest] = row.split(': ')
-            const [value, icon] = rest.join(': ').split(ICON_LABEL)
+            const value = rest.join(': ')
 
             return (
-              <Box key={`status-${label}`} flexDirection="row" gap={1}>
-                <Text>•</Text>
-                {label === 'Color' && <Text>Color:</Text>}
-                {/* The line has no icon while icons are hidden. Then there is no dot either, and the color's own words show it. */}
-                {label === 'Color' && shade !== undefined && icon !== undefined && <Text color={shade}>●</Text>}
-                {label === 'Color' && <Text color={icon === undefined && shade !== undefined ? readableBoth(shade, NAME_BAR) : undefined}>{value}</Text>}
-                {label === 'Color' && icon !== undefined && <Text>· Icon:</Text>}
-                {label === 'Color' && icon !== undefined && <Text color={shade}>{icon}</Text>}
-                {label !== 'Color' && <Text>{row}</Text>}
+              <Box key={`status-${label}`} flexDirection="column">
+                {/* A line costs a whole row in the terminal, so only the apps draw it. */}
+                {index > 0 && e.surface !== 'terminal' && <Box height={0.05} backgroundColor="promptBorder" />}
+                <Box flexDirection="row" gap={1}>
+                  <Box width={STATUS_LABEL_WIDTH} flexShrink={0}>
+                    <Text dimColor size="footnote">{STATUS_LABELS[label] ?? label}</Text>
+                  </Box>
+                  {/* The value keeps to its own column, so a long list wraps under itself. */}
+                  <Box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
+                    {/* There is no icon row while icons are hidden. Then there is no dot either, and the color's own words show it. */}
+                    {label === 'Color' && shade !== undefined && hasIcon && <Text color={shade} size="footnote">●</Text>}
+                    <Text color={shade === undefined ? undefined : label === 'Icon' ? shade : label === 'Color' && !hasIcon ? readableBoth(shade, NAME_BAR) : undefined} size="footnote">{value}</Text>
+                  </Box>
+                </Box>
               </Box>
             )
           })}
@@ -3025,11 +3041,7 @@ export const register: Register = on => {
       <Box gap="sm" alignItems="center" backgroundColor="transparent" {...border}>
         <Box flexGrow={1} flexShrink={1} minWidth={0} height={1} overflow="hidden" flexWrap="wrap" alignItems="center" columnGap="sm" rowGap={1}>
           <Box flexShrink={1} minWidth={0} alignItems="center" gap="sm">
-            {icons && color !== undefined && !takesColor(current.glyph) && (
-              <Box flexShrink={0}>
-                <Text color={color}>●</Text>
-              </Box>
-            )}
+            {/* One icon, never two: an emoji keeps its own colors, and the name beside it has the project's. */}
             {icons && (
               <Box flexShrink={0}>
                 <Text color={color}>{current.glyph}</Text>
@@ -3090,11 +3102,8 @@ export const register: Register = on => {
     }
     const color = current.isPlain ? undefined : current.color
     const { Box, Text } = $.ui.resolve(e)
-    // An emoji keeps its own colors, so a dot in the color goes beside it, as on the band.
-    const hasDot = icons && color !== undefined && !takesColor(current.glyph)
-    const icon = [...(hasDot ? [<Text color={color}>●</Text>] : []), ...(icons ? [<Text color={color}>{current.glyph}</Text>] : [])]
     // An emoji can take two columns. The icon, a blank, then the name. With icons hidden, the name is all there is.
-    const iconColumns = icons ? (hasDot ? 2 : 0) + 2 : current.name.length
+    const iconColumns = icons ? 2 : current.name.length
     const withName = icons ? iconColumns + 1 + current.name.length : iconColumns
 
     if (e.props.maxColumns < iconColumns) {
@@ -3103,7 +3112,7 @@ export const register: Register = on => {
 
     return (
       <Box gap="sm">
-        {icon}
+        {icons && <Text color={color}>{current.glyph}</Text>}
         {e.props.maxColumns >= withName ? <Text color={color === undefined ? undefined : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
       </Box>
     )

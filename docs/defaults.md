@@ -35,7 +35,6 @@ It turns on the places that start on, turns off [nudges](nudges.md) and every ot
 | **[Pet](backdrops-and-pets.md#pets):** an animal beside the message box. Starts at bold | `/peacock pet cat` |
 | **[Backdrop](backdrops-and-pets.md#backdrops):** a scene behind the chat. Starts at soft | `/peacock backdrop bubbles` |
 | **`messages`:** your color on your messages | `/peacock show messages` |
-| **`page`:** a light tint behind the conversation | `/peacock show page` |
 | **`headings`:** your color on headings in Claude's replies | `/peacock show headings` |
 | **`tools`:** your color on the rows for tool calls | `/peacock show tools` |
 | **`footer`:** the icon and project name at the bottom right, next to the message box | `/peacock show footer` |

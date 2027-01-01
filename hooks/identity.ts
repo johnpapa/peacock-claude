@@ -104,12 +104,6 @@ export const savedGlyph = (text: string): string | undefined => {
   return parseGlyph(word) ?? (VISIBLE.test(word) && [...word].length === 2 ? word : undefined)
 }
 
-/**
- * Whether an icon draws in the project's color. A shape such as ★ does; an emoji such as 🚀
- * keeps its own colors, so a dot in the color goes beside it.
- */
-export const takesColor = (glyph: string): boolean => !/\p{Emoji_Presentation}|\uFE0F/u.test(glyph)
-
 export const statusText = (s: { status: string; waitingFor?: string }): string => {
   if (s.status === 'waiting') {
     const why = s.waitingFor ?? 'input needed'
@@ -232,7 +226,6 @@ export const PLACES = {
   icon: 'the project\'s icon, in the band and the footer',
   messages: 'your own message bubbles in the chat',
   border: 'a line in the project\'s color around the band and around your own message bubbles',
-  page: 'the page behind the chat, lightly tinted',
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',

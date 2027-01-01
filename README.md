@@ -65,7 +65,7 @@ The desktop app shows everything. Other places show less:
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 | Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
-These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, message borders, and the page.
+These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, and message borders.
 
 ![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, the band with its green border, and the project's icon and name in the footer](docs/screenshots/terminal.png)
 
@@ -129,6 +129,16 @@ Each project gets a color automatically. To choose one yourself, open a session 
 Or type `/peacock pick` to click a color.
 
 Most of the rest is off until you turn it on: see [what's on by default](docs/defaults.md).
+
+Five commands have a one-letter shortcut:
+
+| Type | To |
+| --- | --- |
+| `/peacock b` | Open the board |
+| `/peacock s` | See your status |
+| `/peacock c` | Pick a color from a list |
+| `/peacock h` | List every command |
+| `/peacock f` | List your favorite colors |
 
 For the rest, see [the list of every command](docs/commands.md), or type `/peacock help`.
 
