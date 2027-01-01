@@ -18,7 +18,7 @@ You need Claude Code 2.1.333 or later: [check your version](#requirements). In t
 
 **See which session needs you.** [The board](docs/board.md) lists every open session, with the ones that need you first. Type `/peacock board` to open it:
 
-<img src="docs/screenshots/board.png" alt="The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal" width="560">
+<img src="docs/screenshots/board.png" alt="Drawing of the board in dark and light mode, with each session's model beside its project. Needs you holds one session that asks which snack you want. Working holds one on step 2 of 4, Idle holds four, and In Terminal is open and holds one" width="560">
 
 **Add a [pet](docs/backdrops-and-pets.md).** Pick a cat, a dog, a penguin chick, or a red panda, and it keeps you company beside the message box in the desktop app, in your project's color:
 
@@ -67,7 +67,7 @@ The desktop app shows everything. Other places show less:
 
 These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, and message borders.
 
-![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, and the band with its green border](docs/screenshots/terminal.png)
+![Claude Code in the terminal with a green Peacock for Claude color: a green bar beside your message, a nudge from another session, and the band with its green border](docs/screenshots/terminal.png)
 
 See also [what it can't do](docs/troubleshooting.md#what-it-cant-do).
 

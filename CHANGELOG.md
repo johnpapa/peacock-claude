@@ -4,6 +4,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+## v0.8.0, 2027-01-01
+
 ### Added
 
 - **One-letter shortcuts:** `/peacock b` opens the board, `s` shows the status, `c` sets a color, as in `/peacock c blue`, or opens the list of colors, `h` shows the help and `f` lists your favorites. ([#239](https://github.com/johnpapa/peacock-claude/issues/239), [#241](https://github.com/johnpapa/peacock-claude/issues/241))
@@ -11,6 +13,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **`/peacock reset` goes back to how Peacock for Claude starts:** only `accent`, `band`, `icon` and `border` on, in every project, and no backdrop or pet in this one. Colors, icons and favorites are kept. It asks first, and its reply gives the commands that undo it. ([#193](https://github.com/johnpapa/peacock-claude/issues/193))
 - **On a new install, each project gets a color automatically:** one of the built-in colors, so you can tell projects apart before you type a command. A line above the message box says how to choose another. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, a project with no color stays that way. `/peacock auto on` turns it on. ([#179](https://github.com/johnpapa/peacock-claude/pull/179), [#203](https://github.com/johnpapa/peacock-claude/pull/203))
 - **Each session's model, on the board:** its name follows the project's, such as `shop · Opus 5.6`. A session on an older version has **update Peacock** there. One without Peacock for Claude, or with another copy of it, has **model unknown**. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
+- **Cloud sessions, on the board:** with Remote Control on in the session the board is in, the board lists your cloud sessions, and your sessions on other computers, under **Working** and **Idle** with the rest. Each has a ☁ and the word **Cloud** below its title. The names come from Claude Code's own list of sessions, and none are saved. That list doesn't say when a cloud session needs you. Threads of a Claude project aren't listed yet: Claude Code doesn't list them to a mod. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
 
 ### Changed
 
@@ -41,7 +44,6 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - **"Details" is now "activity":** `/peacock show activity` and `/peacock hide activity`. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
 - With details hidden, a row no longer says "Needs your input", because its group already does. Every row with a second line has the thin line from its icon. ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - The thin line on each row of the board runs from the icon to the row's last line, so it takes in the whole session. It used to stop at the first line of a question that wraps. ([#192](https://github.com/johnpapa/peacock-claude/pull/192))
-- The board's tab in the side panel says "Peacock for Claude". ([#182](https://github.com/johnpapa/peacock-claude/issues/182))
 - **The board names the app your other sessions are in:** the title at the bottom says **In Terminal · 1** or **In Terminal and VS Code · 3**, so you know where to look without opening it. It said **In other apps** for all of them, and still does for three or more apps. In a narrow panel, "1 needs you" is no longer split across two lines. ([#176](https://github.com/johnpapa/peacock-claude/issues/176))
 - Three checks in the tests now fail when what they check breaks, and eight tests that others already covered are gone. Nothing changes in the mod. ([#201](https://github.com/johnpapa/peacock-claude/pull/201))
 
@@ -70,10 +72,9 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 - One of the tests for nudges no longer fails now and then on a busy computer. It changes nothing in the mod. ([#187](https://github.com/johnpapa/peacock-claude/pull/187))
 - **Bubbles, fireflies and pets stay still when your computer is set to reduce motion.** Only snowflakes and nudges did before. ([#215](https://github.com/johnpapa/peacock-claude/pull/215))
 
-- **Cloud sessions, on the board:** with Remote Control on in the session the board is in, the board lists your cloud sessions, and your sessions on other computers, under **Working** and **Idle** with the rest. Each has a ☁ and the word **Cloud** below its title. The names come from Claude Code's own list of sessions, and none are saved. That list doesn't say when a cloud session needs you. Threads of a Claude project aren't listed yet: Claude Code doesn't list them to a mod. ([#180](https://github.com/johnpapa/peacock-claude/issues/180))
-
 ### Docs
 
+- New pictures of the board, the color list and the terminal show what this version looks like. [`SECURITY.md`](SECURITY.md) uses the full name, and [`AGENTS.md`](AGENTS.md) says to squash and merge every pull request.
 - The agent guide no longer has a release step for the closed tracking issue, and says the maintainer tries visual changes on the desktop before they merge. ([#208](https://github.com/johnpapa/peacock-claude/pull/208))
 - [`AGENTS.md`](AGENTS.md) says that nothing on GitHub links to a Claude project, thread or session, and to keep updates short. ([#206](https://github.com/johnpapa/peacock-claude/pull/206))
 - [Troubleshooting](docs/troubleshooting.md#a-project-shows-another-projects-color) says how to remove a color that shows in a Claude project where you didn't set one. ([#189](https://github.com/johnpapa/peacock-claude/issues/189))

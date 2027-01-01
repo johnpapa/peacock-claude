@@ -39,9 +39,9 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 | ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-![The Peacock for Claude color list in the side panel, in dark and light mode: eleven of the built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
+![Drawing of the Peacock for Claude color list in dark and light mode: the twelve built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
 
-*The list `/peacock pick` opens, with your favorites below the built-in colors. Slate is newer than this picture.*
+*The list `/peacock pick` opens, with your favorites below the built-in colors.*
 
 ## Choose where it shows
 
