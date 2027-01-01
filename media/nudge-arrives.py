@@ -1,7 +1,7 @@
 """Draws the nudge arriving, as the app does: quiet, then the pet hops and "psst!" pops out of it.
 
 The window, the words and "psst!" are from the real screenshot, which has a red panda and fireflies. The cat in its place is the mod's
-own drawing, at the app's size. The movement is copied from petNudgeSvg and psstSvg in hooks/backdrop.ts, and where the
+own drawing, at the app's size. The movement is copied from petNudgeSvg and psstSvg in plugin/hooks/backdrop.ts, and where the
 words stand before "psst!" is measured from light-node-hello.png, which shows the quiet nudge.
 Usage: python3 media/nudge-arrives.py [cat|penguin]      needs bun, Pillow and NumPy, writes nudge-arrives.svg beside this file
 """

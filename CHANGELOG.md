@@ -7,6 +7,11 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Changed
 
 - The code that opens a session and lists cloud sessions moved, so Claude's plugin directory can read every call the mod makes. The small drawings moved to a file of their own. Nothing works differently. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
+- The plugin is in its own folder, `plugin/`, so an install no longer brings the docs, pictures and tests with it. Installing and updating work as before. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
+
+### Docs
+
+- The plugin has a README of its own, for its page in Claude's plugin directory. It names the tools Peacock for Claude uses itself, and what it watches. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
 
 ## v0.8.0, 2027-01-01
 

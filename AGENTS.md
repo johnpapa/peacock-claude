@@ -6,11 +6,13 @@ Rules for anyone changing Peacock for Claude, person or agent. The code shows ho
 
 Peacock for Claude is a Claude Code mod (plugin name `peacock`). It gives each project a color, an icon and a status.
 
-- `hooks/register.tsx`: the hooks, commands and drawing. Anything that takes `$` stays in this file, and no variable in it is named `next` or `e`: the plugin directory refuses a mod it can't read that way.
-- `hooks/identity.ts`: colors, icons and places.
-- `hooks/make-colors.js`: Anthropic's kit. Don't edit it.
-- `types/index.d.ts`: the `$.state` contract.
-- `tests/peacock.test.tsx`: the tests.
+- `plugin/`: the plugin itself, and all that an install gets. Nothing else belongs in it: the plugin directory reads every file there.
+- `plugin/README.md`: the text on the plugin's directory page. It must name every tool the mod calls and every event it watches.
+- `plugin/hooks/register.tsx`: the hooks, commands and drawing. Anything that takes `$` stays in this file, and no variable in it is named `next` or `e`: the plugin directory refuses a mod it can't read that way.
+- `plugin/hooks/identity.ts`: colors, icons and places.
+- `plugin/hooks/make-colors.js`: Anthropic's kit. Don't edit it.
+- `plugin/types/index.d.ts`: the `$.state` contract.
+- `tests/peacock.test.tsx`: the tests. They run from a copy in `plugin/tests`, which git ignores.
 - `docs/`: the guides, one page for each feature.
 - `media/`: what it takes to remake the videos. The videos themselves go on the release, never in the repository.
 
@@ -27,11 +29,11 @@ Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peaco
    Never link to a Claude project, thread or session anywhere on GitHub, even if your tool adds the link by default: not in commits, pull requests, issues, comments, reviews or release notes.
 
    Keep updates short, on GitHub and when you report back.
-2. Before pushing, run both:
+2. Before pushing, run both lines:
 
    ```bash
-   claude plugin validate . --strict
-   claude plugin test .
+   claude plugin validate ./plugin --strict
+   cp -R tests plugin/ && claude plugin test ./plugin
    ```
 
 3. Add a line to `CHANGELOG.md` under **Unreleased** in the same pull request: Added, Changed, Fixed or Docs, with a link to its issue.
@@ -61,7 +63,7 @@ Places to start:
 
 Raise the version only when the maintainer says to, each time. Then do all of it:
 
-1. Raise `version` in `.claude-plugin/plugin.json`, on a branch.
+1. Raise `version` in `plugin/.claude-plugin/plugin.json`, on a branch.
 2. Move the **Unreleased** lines in `CHANGELOG.md` under the new version.
 3. Validate, test and scan for secrets; merge through a pull request once CI passes.
 4. `gh release create vX.Y.Z --target main`, with notes taken from the changelog.
@@ -77,7 +79,7 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 
 ## Where the pet goes
 
-This broke three times. Read it before changing `hooks/backdrop.ts` or `petSpot` in `hooks/register.tsx`.
+This broke three times. Read it before changing `plugin/hooks/backdrop.ts` or `petSpot` in `plugin/hooks/register.tsx`.
 
 - **One pet in its own place, always in view.** Large beside the message box when it fits, small in the band when it doesn't. Never both, never neither, and never behind a panel.
 - **A nudge adds a second, small pet.** It never moves or hides the first, so with a nudge there are two.
