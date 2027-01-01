@@ -14,7 +14,7 @@ Five commands have a one-letter shortcut. Each works exactly like the full comma
 | --- | --- |
 | `/peacock b` | `/peacock board` |
 | `/peacock s` | `/peacock status` |
-| `/peacock c` | `/peacock pick` |
+| `/peacock c` | `/peacock color`, such as `/peacock c blue` |
 | `/peacock h` | `/peacock help` |
 | `/peacock f` | `/peacock favorites` |
 
@@ -27,7 +27,7 @@ Each project has one color. These set it:
 | `/peacock <name>` | Sets this project's color: `red`, `orange`, `brown`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `olive`, or `slate`. See [the colors](colors.md#choose-a-color) |
 | `/peacock <#hex>` | Sets any six-digit color, such as `/peacock #b5179e` |
 | `/peacock color <name or #hex>` | The same as the two above |
-| `/peacock pick` | Opens a list of every color and your favorites, to click |
+| `/peacock pick` or `/peacock color` | Opens a list of every color and your favorites, to click |
 | `/peacock surprise` | Picks a random color. Type it again for another |
 | `/peacock auto on` | Gives every project a color and icon. No two projects get the same color while there are any left. The ones you set keep yours. On from the start on a new install |
 | `/peacock auto off` | Only the projects you set have a color |

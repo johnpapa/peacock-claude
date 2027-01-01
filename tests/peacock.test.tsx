@@ -1149,7 +1149,7 @@ test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   expect(await said('color gren')).toMatch(/Did you mean \/peacock color green\?/)
   expect(await said('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   // Nothing close: the whole list, as before.
-  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nDefault means how a new install starts\.\n\n\*\*Shortcuts\*\*/)
+  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nDefault means how a new install starts\. A single letter is a shortcut: `\/peacock b` is `\/peacock board`\.\n\n\*\*Color\*\*/)
 })
 
 test('a change made in another session is picked up at the next 15-second check', async ($, on) => {
@@ -2020,13 +2020,34 @@ test('each shortcut letter does exactly what its whole command does', async ($, 
   await $.command.run(typed('favorite save leaf'))
   const say = async (words: string) => (await $.command.run(typed(words))).text ?? ''
 
-  for (const [letter, word] of [['b', 'board'], ['s', 'status'], ['c', 'pick'], ['h', 'help'], ['f', 'favorites'], ['f leaf', 'favorites leaf']] as const) {
+  for (const [letter, word] of [['b', 'board'], ['s', 'status'], ['c', 'color'], ['color', 'pick'], ['h', 'help'], ['f', 'favorites'], ['f leaf', 'favorites leaf']] as const) {
     const whole = await say(word)
     expect(whole, word).not.toContain("doesn't know")
     expect(await say(letter), letter).toBe(whole)
     // A phone starts a word with a capital.
-    expect(await say(letter.charAt(0).toUpperCase() + letter.slice(1)), `${letter} as a capital`).toBe(whole)
+    if (letter !== 'color') expect(await say(letter.charAt(0).toUpperCase() + letter.slice(1)), `${letter} as a capital`).toBe(whole)
   }
+
+  // c with a color after it sets that color, as /peacock color does, and says the same when it can't.
+  for (const color of ['blue', '#b5179e', 'Green', 'bleu', 'nonsense', 'blue now', '#12']) {
+    await $.command.run(typed('red'))
+    const whole = await say(`color ${color}`)
+    await $.command.run(typed('red'))
+    expect(await say(`c ${color}`), color).toBe(whole)
+    expect(await say(`C ${color}`), color).toBe(whole)
+  }
+  await $.command.run(typed('c blue'))
+  expect(await say('status')).toContain('blue (#2f6fd0)')
+
+  // Words after the other letters do what they do after the whole command.
+  for (const [letter, word] of [['b', 'board'], ['s', 'status'], ['h', 'help']] as const) {
+    expect(await say(`${letter} blue`), letter).toBe(await say(`${word} blue`))
+  }
+  expect(await say('status')).toContain('blue (#2f6fd0)')
+  expect(await say('f save sea')).toContain('sea')
+  expect(await say('f')).toContain('`sea`: #2f6fd0')
+  await $.command.run(typed('red'))
+  expect(await say('f sea')).toContain('#2f6fd0')
 
   // No other letter is a command, and a letter is one only as the first word.
   for (const letter of 'adegijklmnopqrtuvwxyz') {
@@ -2034,9 +2055,10 @@ test('each shortcut letter does exactly what its whole command does', async ($, 
   }
   expect(await say('icon b')).toContain('now shows b')
   expect(await say('show s')).toBe((await say('show z')).replaceAll('"z"', '"s"'))
-  // The help lists all five.
+  // The help has each letter in the row of its own command, and no rows of their own.
   const help = await say('help')
-  expect(help.match(/^- `\/peacock [a-z]`/gm)).toEqual(['b', 's', 'c', 'h', 'f'].map(letter => `- \`/peacock ${letter}\``))
+  expect(help.match(/^- `[^`]+` or `[a-z]`/gm)).toEqual(['color <name or #hex>` or `c', 'favorites` or `f', 'board` or `b', 'status` or `s', 'help` or `h'].map(row => `- \`/peacock ${row}\``))
+  expect(help).not.toContain('Shortcuts')
 })
 
 test('the prompt box offers the next word of the command', async ($, on) => {
@@ -2062,9 +2084,9 @@ test('the prompt box offers the next word of the command', async ($, on) => {
   expect((await offer('/peacock s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'slate'])
   // A shortcut letter: the command it stands for comes first.
   expect((await offer('/peacock b'))[0]!.text).toBe('board')
-  expect((await offer('/peacock c'))[0]!.text).toBe('pick')
+  expect((await offer('/peacock c'))[0]!.text).toBe('color')
   expect((await offer('/peacock f'))[0]!.text).toBe('favorites')
-  expect((await offer('/peacock c')).map(row => row.text)).toEqual(['pick', 'color', 'clear', 'cyan'])
+  expect((await offer('/peacock c')).map(row => row.text)).toEqual(['color', 'clear', 'cyan'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop'])
   expect((await offer('/peacock hide a')).map(row => row.text)).toEqual(['accent', 'activity'])
