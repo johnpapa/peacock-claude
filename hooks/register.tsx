@@ -16,7 +16,7 @@ const PICKER = 'peacock-colors'
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'reset', 'clear']
 // A single letter in place of a whole command. Only these five have one.
-const LETTERS: Record<string, string> = { b: 'board', s: 'status', c: 'pick', h: 'help', f: 'favorites' }
+const LETTERS: Record<string, string> = { b: 'board', s: 'status', c: 'color', h: 'help', f: 'favorites' }
 const BEAT_MS = 15_000
 // How often a session looks whether the board's details were turned on or off in another one. It reads one saved value.
 const PEEK_MS = 3_000
@@ -58,7 +58,7 @@ function readableBoth(c: string, bar = DRAWN_BAR): string | undefined {
 const NEXT: Record<string, string> = {
   help: 'list every command',
   status: 'what is set right now',
-  color: 'set the color by name or hex',
+  color: 'set the color, such as /peacock color blue, or choose from a list',
   pick: 'choose a color from a list',
   surprise: 'a random color',
   icon: 'set the icon',
@@ -81,9 +81,8 @@ const NEXT: Record<string, string> = {
 const LEVELS = Object.keys(STRENGTHS).map(level => (level === DEFAULT_STRENGTH ? `${level} (default)` : level)).join(', ')
 
 const GROUPS: [string, [string, string][]][] = [
-  ['Shortcuts', Object.entries(LETTERS).map(([letter, word]): [string, string] => [`/peacock ${letter}`, `the same as /peacock ${word}, ${NEXT[word]!}`])],
   ['Color', [
-    ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e`],
+    ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e. By itself, it opens a list`],
     ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
     ['/peacock pick', 'open a list of every color and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
@@ -160,9 +159,16 @@ const STARTS = ['/peacock auto on', '/peacock hide backdrop', '/peacock hide pet
 const startOf = (command: string): string =>
   own(PLACES, command) ? ` (${DEFAULT_PLACES.includes(command as Place) ? 'on' : 'off'} by default)` : STARTS.includes(command) ? ' (default)' : ''
 
+// The shortcut letter of a command, in the command's own row of the help.
+const letterOf = (command: string): string => {
+  const letter = Object.keys(LETTERS).find(key => command === `/peacock ${LETTERS[key]}` || command.startsWith(`/peacock ${LETTERS[key]} <`))
+
+  return letter === undefined ? '' : ` or \`${letter}\``
+}
+
 const NOTES: Record<string, string> = { Places: 'A place is a part of the app that can take the project\'s color.' }
 
-const HELP = 'Default means how a new install starts.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`${startOf(command)}: ${does}`).join('\n')}`).join('\n\n')
+const HELP = 'Default means how a new install starts. A single letter is a shortcut: `/peacock b` is `/peacock board`.\n\n' + GROUPS.map(([title, rows]) => `**${title}**\n\n${NOTES[title] === undefined ? '' : `${NOTES[title]}\n\n`}${rows.map(([command, does]) => `- \`${command}\`${letterOf(command)}${startOf(command)}: ${does}`).join('\n')}`).join('\n\n')
 
 const look = atom({ plugin: 'peacock', key: 'look' } as const, null, { shape: 'look-1' })
 const status = atom({ plugin: 'peacock', key: 'status' } as const, { status: 'idle' }, { shape: 'status-1' })
@@ -2044,7 +2050,8 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
 
-  if (verb === 'pick') {
+  // With no color after it, /peacock color opens the list too.
+  if (verb === 'pick' || (verb === 'color' && value === '')) {
     const opened = await openPanel($, PICKER, 'Peacock colors')
 
     return { text: opened.isPlaced ? 'The color list is ready in the side panel, under Peacock colors. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }

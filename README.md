@@ -136,7 +136,7 @@ Five commands have a one-letter shortcut:
 | --- | --- |
 | `/peacock b` | Open the board |
 | `/peacock s` | See your status |
-| `/peacock c` | Pick a color from a list |
+| `/peacock c blue` | Set a color, or type `/peacock c` to pick one from a list |
 | `/peacock h` | List every command |
 | `/peacock f` | List your favorite colors |
 

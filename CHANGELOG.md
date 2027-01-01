@@ -6,7 +6,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
-- **One-letter shortcuts:** `/peacock b` opens the board, `s` shows the status, `c` opens the list of colors, `h` shows the help and `f` lists your favorites. ([#239](https://github.com/johnpapa/peacock-claude/issues/239))
+- **One-letter shortcuts:** `/peacock b` opens the board, `s` shows the status, `c` sets a color, as in `/peacock c blue`, or opens the list of colors, `h` shows the help and `f` lists your favorites. ([#239](https://github.com/johnpapa/peacock-claude/issues/239), [#241](https://github.com/johnpapa/peacock-claude/issues/241))
 - **Slate, a twelfth color:** a blue-gray, `#64748b`. Type `/peacock slate`, or click it in `/peacock pick`. ([#204](https://github.com/johnpapa/peacock-claude/pull/204))
 - **`/peacock reset` goes back to how Peacock for Claude starts:** only `accent`, `band`, `icon` and `border` on, in every project, and no backdrop or pet in this one. Colors, icons and favorites are kept. It asks first, and its reply gives the commands that undo it. ([#193](https://github.com/johnpapa/peacock-claude/issues/193))
 - **On a new install, each project gets a color automatically:** one of the built-in colors, so you can tell projects apart before you type a command. A line above the message box says how to choose another. It goes away for good when you choose a color or press **✕**. If you already use Peacock for Claude, a project with no color stays that way. `/peacock auto on` turns it on. ([#179](https://github.com/johnpapa/peacock-claude/pull/179), [#203](https://github.com/johnpapa/peacock-claude/pull/203))
