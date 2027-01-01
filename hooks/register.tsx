@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -2729,12 +2729,14 @@ export const register: Register = on => {
       )
     }
     // The status is drawn here as a small table, not as markdown, so its rows sit close and the color's can carry a dot in that color.
-    const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
+    // In the text the icon shares the color's line, and the pet the backdrop's. Each has a row of its own here.
+    const rows = block.split('\n').filter(line => line.startsWith('- ')).flatMap(line => line.slice(2).split(/ · (?=(?:Icon|Pet): )/))
     const did = said.trim()
     // What follows the title on its own line: the version, as "· 1.2.3".
     const release = (block.split('\n')[0] ?? '').trim()
     // The project's color, read from the status's own color line: the dot and the icon are drawn in it, or its words with icons hidden.
     const shade = /#[0-9a-f]{6}\b/i.exec(rows.find(row => row.startsWith('Color: ')) ?? '')?.[0]
+    const hasIcon = rows.some(row => row.startsWith('Icon: '))
 
     // The title is a heading, so it follows the project's color and the headings place as they are now, like the headings in Claude's
     // replies. The rows below it say what was set when they were printed, and keep that. Reading the look draws this again when it changes.
@@ -2753,8 +2755,7 @@ export const register: Register = on => {
           </Box>
           {rows.map((row, index) => {
             const [label = '', ...rest] = row.split(': ')
-            const [value = '', icon] = rest.join(': ').split(ICON_LABEL)
-            const isColor = label === 'Color'
+            const value = rest.join(': ')
 
             return (
               <Box key={`status-${label}`} flexDirection="column">
@@ -2765,12 +2766,10 @@ export const register: Register = on => {
                     <Text dimColor size="footnote">{STATUS_LABELS[label] ?? label}</Text>
                   </Box>
                   {/* The value keeps to its own column, so a long list wraps under itself. */}
-                  <Box flexDirection="row" flexWrap={isColor ? 'wrap' : 'nowrap'} columnGap={1} flexGrow={1} flexShrink={1} minWidth={0}>
-                    {/* The line has no icon while icons are hidden. Then there is no dot either, and the color's own words show it. */}
-                    {isColor && shade !== undefined && icon !== undefined && <Text color={shade} size="footnote">●</Text>}
-                    <Text color={isColor && icon === undefined && shade !== undefined ? readableBoth(shade, NAME_BAR) : undefined} size="footnote">{value}</Text>
-                    {icon !== undefined && <Text dimColor size="footnote">· Icon</Text>}
-                    {icon !== undefined && <Text color={shade} size="footnote">{icon}</Text>}
+                  <Box flexDirection="row" gap={1} flexGrow={1} flexShrink={1} minWidth={0}>
+                    {/* There is no icon row while icons are hidden. Then there is no dot either, and the color's own words show it. */}
+                    {label === 'Color' && shade !== undefined && hasIcon && <Text color={shade} size="footnote">●</Text>}
+                    <Text color={shade === undefined ? undefined : label === 'Icon' ? shade : label === 'Color' && !hasIcon ? readableBoth(shade, NAME_BAR) : undefined} size="footnote">{value}</Text>
                   </Box>
                 </Box>
               </Box>
@@ -2907,11 +2906,7 @@ export const register: Register = on => {
       <Box gap="sm" alignItems="center" backgroundColor="transparent" {...border}>
         <Box flexGrow={1} flexShrink={1} minWidth={0} height={1} overflow="hidden" flexWrap="wrap" alignItems="center" columnGap="sm" rowGap={1}>
           <Box flexShrink={1} minWidth={0} alignItems="center" gap="sm">
-            {icons && color !== undefined && !takesColor(current.glyph) && (
-              <Box flexShrink={0}>
-                <Text color={color}>●</Text>
-              </Box>
-            )}
+            {/* One icon, never two: an emoji keeps its own colors, and the name beside it has the project's. */}
             {icons && (
               <Box flexShrink={0}>
                 <Text color={color}>{current.glyph}</Text>

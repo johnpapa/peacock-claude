@@ -409,21 +409,22 @@ test('the accent is the color as chosen, and pause and resume undo and restore i
   expect(light()['role-accent-450']).toBe('#f9e64f')
 })
 
-test('an emoji icon gets a dot in the color on the band, and no icon or dot is on the board', async ($, on) => {
+test('an emoji icon stands alone on the band, with the name in the color, and no icon or dot is on the board', async ($, on) => {
   const store = engine(on)
   store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '🐙', status: 'idle', at: 999_000 })
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('blue'))
 
-  // A shape takes the color itself, so there is no dot.
   const plain = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await plain.find({ type: 'Text', text: '●' })).toBeUndefined()
   await plain.unmount()
 
   await $.command.run(typed('icon 🚀'))
-  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe('#2f6fd0')
-  await band.unmount()
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: '🚀' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '●' })).toBeUndefined()
+  expect((await ui.find({ type: 'Text', text: 'notes-web' }))?.props.color).toBe('#2f6fd0')
+  await ui.unmount()
 
   // Icon reset brings back the automatic icon and leaves the color alone.
   const back = await $.command.run(typed('icon reset'))
@@ -1940,7 +1941,7 @@ test('the status shows the running version beside its title, without a line of i
     expect(bare.split('\n')[0]).toBe('**Peacock status**')
     expect(bare.split('\n').length).toBe((await reply('show headings')).split('\n').length - 2)
     const ui = await draw(bare, 'desktop')
-    expect(await ui.find({ type: 'Text', text: /^· (?!Icon$)/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /^· / })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
     await ui.unmount()
   }
@@ -1965,10 +1966,10 @@ test('the status is drawn as a small table, with thin lines in the apps and none
       return { said: texts.map(one => one.text), sizes: new Set(texts.slice(2).map(one => one.props.size)), lines: lines.length }
     }
     const now = await draw(text)
-    expect(now.said).toEqual(['Peacock status', '· 9.8.7', 'Color', '●', `teal (${COLORS.teal})`, '· Icon', '★', 'Activity', 'off; /peacock show activity turns it on', 'On', 'accent, band, icon, backdrop, pet', 'Off', 'messages, border, headings, tools, nudges', 'Backdrop', 'bubbles, soft · Pet: penguin, bold'])
+    expect(now.said).toEqual(['Peacock status', '· 9.8.7', 'Color', '●', `teal (${COLORS.teal})`, 'Icon', '★', 'Activity', 'off; /peacock show activity turns it on', 'On', 'accent, band, icon, backdrop, pet', 'Off', 'messages, border, headings, tools, nudges', 'Backdrop', 'bubbles, soft', 'Pet', 'penguin, bold'])
     expect([...now.sizes]).toEqual(['footnote'])
-    expect(now.lines).toBe(surface === 'terminal' ? 0 : 4)
-    expect((await draw(old)).said).toEqual(['Peacock status', '· 0.7.0', 'Color', '●', 'blue (#2f6fd0)', '· Icon', '○', 'On', 'accent, page', 'Off', 'none', 'Pet', 'dog, bold'])
+    expect(now.lines).toBe(surface === 'terminal' ? 0 : 6)
+    expect((await draw(old)).said).toEqual(['Peacock status', '· 0.7.0', 'Color', '●', 'blue (#2f6fd0)', 'Icon', '○', 'On', 'accent, page', 'Off', 'none', 'Pet', 'dog, bold'])
   }
 })
 
@@ -3901,7 +3902,8 @@ test('an icon in a project with no color shows without turning on a color', asyn
   // A color the person picks is what brings color, and the icon stays.
   await $.command.run(typed('blue'))
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await band.find({ type: 'Text', text: '●' }))?.props.color).toBe(COLORS.blue)
+  expect((await band.find({ type: 'Text', text: 'notes-web' }))?.props.color).toBe(COLORS.blue)
+  expect(await band.find({ type: 'Text', text: '🚀' })).toBeDefined()
   await band.unmount()
 
   // With automatic colors on, the project has its automatic color beside the chosen icon.
