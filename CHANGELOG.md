@@ -4,6 +4,10 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Changed
+
+- The code that opens a session and lists cloud sessions moved, so Claude's plugin directory can read every call the mod makes. Nothing works differently. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
+
 ## v0.8.0, 2027-01-01
 
 ### Added
