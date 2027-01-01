@@ -1149,7 +1149,7 @@ test('a mistyped word gets a did-you-mean hint', async ($, on) => {
   expect(await said('color gren')).toMatch(/Did you mean \/peacock color green\?/)
   expect(await said('show mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   // Nothing close: the whole list, as before.
-  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\. Default means how a new install starts\.\n\n\*\*Color\*\*/)
+  expect(await said('zzzz')).toMatch(/doesn't know "zzzz"\.\n\nType `\/peacock` or the shorter `\/preen`: they are the same command\. Default means how a new install starts\.\n\n\*\*Shortcuts\*\*/)
 })
 
 test('a change made in another session is picked up at the next 15-second check', async ($, on) => {
@@ -2130,6 +2130,32 @@ test('the places list is a list, one place per line', async ($, on) => {
   expect(text).toContain('\n- **off** `tools`:')
 })
 
+test('each shortcut letter does exactly what its whole command does', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+  await $.command.run(typed('favorite save leaf'))
+  const say = async (words: string) => (await $.command.run(typed(words))).text ?? ''
+
+  for (const [letter, word] of [['b', 'board'], ['s', 'status'], ['c', 'pick'], ['h', 'help'], ['f', 'favorites'], ['f leaf', 'favorites leaf']] as const) {
+    const whole = await say(word)
+    expect(whole, word).not.toContain("doesn't know")
+    expect(await say(letter), letter).toBe(whole)
+    // A phone starts a word with a capital.
+    expect(await say(letter.charAt(0).toUpperCase() + letter.slice(1)), `${letter} as a capital`).toBe(whole)
+  }
+
+  // No other letter is a command, and a letter is one only as the first word.
+  for (const letter of 'adegijklmnopqrtuvwxyz') {
+    expect(await say(letter), letter).toContain(`doesn't know "${letter}"`)
+  }
+  expect(await say('icon b')).toContain('now shows b')
+  expect(await say('show s')).toBe((await say('show z')).replaceAll('"z"', '"s"'))
+  // The help lists all five.
+  const help = await say('help')
+  expect(help.match(/^- `\/peacock [a-z]`/gm)).toEqual(['b', 's', 'c', 'h', 'f'].map(letter => `- \`/peacock ${letter}\``))
+})
+
 test('the prompt box offers the next word under either name', async ($, on) => {
   engine(on)
   on('prompt.autocomplete', () => ({ suggestions: [] }))
@@ -2151,6 +2177,11 @@ test('the prompt box offers the next word under either name', async ($, on) => {
 
   // A word begun: the commands and colors that start that way.
   expect((await offer('/preen s')).map(row => row.text)).toEqual(['status', 'surprise', 'show', 'slate'])
+  // A shortcut letter: the command it stands for comes first.
+  expect((await offer('/peacock b'))[0]!.text).toBe('board')
+  expect((await offer('/peacock c'))[0]!.text).toBe('pick')
+  expect((await offer('/peacock f'))[0]!.text).toBe('favorites')
+  expect((await offer('/peacock c')).map(row => row.text)).toEqual(['pick', 'color', 'clear', 'cyan'])
   // After show or hide: the places.
   expect((await offer('/peacock hide b')).map(row => row.text)).toEqual(['band', 'border', 'backdrop'])
   // All is offered as the first word after show or hide, and not after a place.

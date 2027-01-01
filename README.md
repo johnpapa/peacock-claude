@@ -130,6 +130,16 @@ Or type `/peacock pick` to click a color.
 
 Most of the rest is off until you turn it on: see [what's on by default](docs/defaults.md).
 
+Five commands have a one-letter shortcut:
+
+| Type | To |
+| --- | --- |
+| `/peacock b` | Open the board |
+| `/peacock s` | See your status |
+| `/peacock c` | Pick a color from a list |
+| `/peacock h` | List every command |
+| `/peacock f` | List your favorite colors |
+
 For the rest, see [the list of every command](docs/commands.md), or type `/peacock help`.
 
 **Next: [Get started](docs/getting-started.md)** sets up two projects, the board, and nudges in four steps.
