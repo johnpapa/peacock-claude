@@ -137,6 +137,10 @@ export const elapsedText = (since: number | undefined, now: number): string | un
   return ms < HOUR_MS ? `${Math.floor(ms / MINUTE_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`
 }
 
+/** The same time said in full, for a screen reader: "5m" is "5 minutes". */
+export const elapsedWords = (short: string): string =>
+  short.replace(/^(\d+)([mhd])$/, (_, count: string, unit: 'm' | 'h' | 'd') => `${count} ${{ m: 'minute', h: 'hour', d: 'day' }[unit]}${count === '1' ? '' : 's'}`)
+
 const toHsl = (hex: string): [number, number, number] => {
   const n = parseInt(hex.slice(1), 16)
   const r = ((n >> 16) & 255) / 255
