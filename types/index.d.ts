@@ -40,6 +40,7 @@ export type Doing = {
 /**
  * One session's line on the board, kept in the store so other sessions read it. `canTell` is set by every version that can
  * save `doing`, on or off, so a session still running an older one can be told apart.
+ * `model` is empty when Claude Code doesn't tell it, and missing only from a version that can't save it.
  */
 export type Row = Look & Status & { id: string; at: number; canTell?: true; doing?: Doing; model?: string }
 

@@ -599,9 +599,9 @@ const hasCards = async ($: EngineInterface): Promise<boolean> => {
 // this keeps that box off the words while the titles stay in line with the rows. A terminal keeps a column there itself.
 const EDGE = 1
 
-// What a row says when its session still runs the code from before an update, so it has less to show: the first that fits.
+// What a row says in place of the model when its session still runs the code from before an update, so it has less to show.
 // What to do about it is said once, below the rows.
-const BEHIND = ['needs reload', 'reload']
+const BEHIND = 'needs reload'
 const BEHIND_NOTE = 'Needs reload: type /reload-plugins in that session to see more.'
 
 // How many idle rows show before "Show more". One row over is shown too, since the words would take its place.
@@ -1477,16 +1477,15 @@ async function hasDetails($: EngineInterface): Promise<boolean> {
   return (await $.store.get('details')) !== false
 }
 
-// The model a session uses, in plain words. Nothing when it can't be told, or when what another session saved is damaged.
+// The model a session uses, in plain words. Empty when Claude Code doesn't tell it. Nothing when the session didn't say, as
+// on a version from before the board had models, or when what it saved is damaged.
 const readModel = (saved: unknown): Pick<Row, 'model'> => {
-  const model = typeof saved === 'string' ? oneLine(saved) : ''
-
-  return model === '' ? {} : { model }
+  return typeof saved === 'string' ? { model: oneLine(saved) } : {}
 }
 async function modelNow($: EngineInterface): Promise<Pick<Row, 'model'>> {
   const model = await $.session.model().catch(() => undefined)
 
-  return readModel(typeof model === 'string' ? modelName(model) : undefined)
+  return readModel(typeof model === 'string' ? modelName(model) : '')
 }
 
 // Save this session's line again when what it is doing changed after its status did. Nothing to do while details are off.
@@ -3195,7 +3194,8 @@ export const register: Register = on => {
     // here. Where the app doesn't say how wide the board is, all do.
     const columns = e.props.bodyColumns
     const width = typeof columns === 'number' && columns > 0 ? columns - EDGE * 2 - ICON_ROOM - 2 : Infinity
-    const isOlder = (row: Row): boolean => isDetailed && rank(row) < 2 && row.doing === undefined && !row.canTell
+    // Every session that can say its model does, idle or not, so one that didn't runs an older version or hasn't loaded this.
+    const isOlder = (row: Row): boolean => row.id !== sessionId && row.model === undefined
     const line = (row: Row) => {
       // The session the board is open in has its title in bold, and says so in words beside its project's name.
       const isHere = row.id === sessionId
@@ -3232,14 +3232,17 @@ export const register: Register = on => {
       const said = !isDetailed || rank(row) === 2 ? undefined : row.doing?.text ?? (isWaiting ? capital(statusText(row)) : isAwaited(row) ? 'Checking…' : undefined)
       const started = isTwin(row) ? labels.get(row.id)?.started : undefined
       const under = [place, started].filter(part => part !== undefined).join(' · ')
-      // The model follows the words of the second line. In a narrow board it goes first.
       const words = title === undefined ? under : after === undefined ? row.name : `${row.name} ${after}`
-      // A session on an older version has no details to show. Its row says why, where the model would be.
+      // Every row names its model, after the words of its second line. In a narrow board the project's name is cut for it,
+      // and where even that isn't enough the model has a line of its own. A session on an older version has no model to
+      // show, and its row says why there.
       const isBehind = isOlder(row)
       // Smaller than the model's name would be, where the app has sizes: it is a hint, not something about the session's work.
       const small = isBehind ? ({ size: 'caption' } as const) : {}
-      const fits = (text: string): boolean => words.length + (words === '' ? 0 : 3) + text.length <= width
-      const model = isBehind ? BEHIND.find(fits) : row.model !== undefined && fits(row.model) ? row.model : undefined
+      const known = isBehind ? BEHIND : row.model || undefined
+      const least = words.length - (title === undefined ? 0 : Math.max(0, row.name.length - NAME_KEEPS))
+      const isBeside = known !== undefined && (words === '' || least + 3 + known.length <= width)
+      const model = isBeside ? known : undefined
       const hasSecond = words !== '' || model !== undefined
       // What came of a press stands in for the last of these lines for a few seconds, so the row stays as tall as it was.
       // Only a failure, which can be long, gets a line of its own.
@@ -3265,10 +3268,10 @@ export const register: Register = on => {
           </Text>
         ) : (
           <Box flexShrink={1} minWidth={0}>
-            <Box flexShrink={1} minWidth={0}>
+            <Box flexShrink={NAME_FIRST} minWidth={0}>
               {told}
             </Box>
-            <Box flexShrink={NAME_FIRST} minWidth={0}>
+            <Box flexShrink={1} minWidth={0}>
               <Text dimColor wrap="truncate-end" {...small}>{`\u00a0· ${model}`}</Text>
             </Box>
           </Box>
@@ -3316,6 +3319,11 @@ export const register: Register = on => {
             </Box>
             {/* The project, below a title. Two sessions of one project with no title have the time each started. */}
             {second}
+            {known !== undefined && !isBeside && (
+              <Text dimColor wrap="truncate-end" {...small}>
+                {known}
+              </Text>
+            )}
             {/* What it is doing or asking. A question is shown whole, and its answers are left for the session itself. Anything
                 else stops at two lines. */}
             {said !== undefined && <Text {...(isWaiting ? {} : { dimColor: true, maxLines: 2 })}>{said}</Text>}

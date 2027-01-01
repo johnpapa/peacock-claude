@@ -4305,7 +4305,7 @@ test('turning the line on shows something on every row that is working or waitin
   expect(store.get('session:s-1')).not.toHaveProperty('doing')
 
   let { board, texts } = await readBoard($)
-  expect(texts.filter(text => /reload-plugins|Checking|Ready/.test(text))).toEqual([])
+  expect(texts.filter(text => /Checking|Ready/.test(text))).toEqual([])
   logs.length = 0
   await board.unmount()
   await $.command.run(typed('show details'))
@@ -4313,7 +4313,7 @@ test('turning the line on shows something on every row that is working or waitin
   // The rows show that it worked, and the chat stays out of it. The one that is behind says so on its own row.
   expect(texts[texts.indexOf('older-busy') + 1]).toMatch(/needs reload$/)
   expect(logs).toEqual([])
-  // Only on that row: an idle one that is behind has nothing to show for a reload.
+  // What to do about it is said once, however many rows are behind.
   expect(texts.filter(text => /reload-plugins/.test(text))).toHaveLength(1)
   // One that waits says what for until its line is there.
   expect(texts.filter(text => text === 'Checking…')).toHaveLength(1)
@@ -4324,7 +4324,10 @@ test('turning the line on shows something on every row that is working or waitin
   // None is behind any more, so the note goes.
   await board.unmount()
   for (const id of ['older', 'older-plain', 'older-busy']) {
-    other(id, { canTell: true, doing: { text: 'Thinking' } })
+    other(id, { canTell: true, doing: { text: 'Thinking' }, model: 'Opus 5.6' })
+  }
+  for (const [id, more] of [['newer', { status: 'busy' }], ['odd', { status: 'waiting', doing: 7 }], ['idle', {}], ['idle-newer', {}]] as const) {
+    other(id, { canTell: true, model: '', ...more })
   }
   await tick()
   ;({ board, texts } = await readBoard($))
@@ -5389,8 +5392,8 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   expect(texts).toContain('Opened on the right.')
   expect(texts.join()).not.toContain('local_')
   expect(JSON.stringify([...store.entries()])).not.toMatch(/local_|Opened/)
-  // It stands in for the project's name, below the title, and adds no line.
-  expect(texts).toHaveLength(before.texts.length)
+  // It stands in for the project's name and what follows it, below the title, and adds no line.
+  expect(texts).toHaveLength(before.texts.length - 1)
   expect(texts).toContain('Title s-2')
   expect(texts).not.toContain('payments-api')
   // Its time is up, and the name comes back with no other change to draw the board again.
@@ -6752,41 +6755,44 @@ test('a missing, damaged or odd model never breaks the board', async ($, on) => 
   await start()
   const { texts, row } = await draw(200)
   expect(row('Title Zero', 4)).toEqual(['Title Zero', '2m', 'zero', '\u00a0· Opus 5.6'])
-  // Nothing stands where the model would be: the next row's title follows.
-  for (const name of ['odd', 'minus']) expect(texts[texts.indexOf(name) + 1]).toMatch(/^Title |^bare$/)
+  // One that didn't say, or whose words are damaged, has what brings it. One whose model Claude Code doesn't tell has nothing.
+  expect(row('odd', 2)).toEqual(['odd', '\u00a0· needs reload'])
+  expect(texts[texts.indexOf('minus') + 1]).toMatch(/^Title |^bare$/)
+  expect(row('older', 2)).toEqual(['older', '\u00a0· needs reload'])
   expect(texts.every(text => text.length <= 210 && !text.includes('\u001b'))).toBe(true)
   // A row with only its project's name has it below.
   expect(row('bare', 3)).toEqual(['bare', '2m', 'Haiku 5.5'])
-  // An older version can't say what it is doing, and with activity on the board says what brings that.
+  // This session's own row never asks for a reload.
+  expect(texts.filter(text => text.endsWith('needs reload'))).toHaveLength(2)
+  // The same with activity on the board, and in a narrow one, where it has a line of its own.
   store.set('details', true)
   await tick()
-  expect((await draw(200)).texts.filter(text => text.endsWith('needs reload'))).toHaveLength(1)
-  // In a narrow board it says less.
-  const hints = async (columns: number) => (await draw(columns)).texts.filter(text => /(needs )?reload$/.test(text)).map(text => text.replace(/^\u00a0· /, ''))
-  expect((await hints(200)).includes('needs reload')).toBe(true)
-  const narrow: string[] = []
-  for (const columns of [16, 18, 20, 22, 24]) {
-    narrow.push(...(await hints(columns)))
-  }
-  expect(narrow).toContain('reload')
-  expect((await hints(16)).includes('needs reload')).toBe(false)
+  for (const columns of [200, 16]) expect((await draw(columns)).texts.filter(text => text.endsWith('needs reload'))).toHaveLength(2)
   expect(texts).toContain('\u00a0(this session)')
 })
 
-test('in a narrow board the model gives way to the rest', async ($, on) => {
-  const { add, draw, start } = await figured($, on)
+test('every row names its model, idle or not, however narrow the board', async ($, on) => {
+  const { add, draw, start, store } = await figured($, on)
   add('s-2', 'shop', 'Add refunds', { model: 'Sonnet 5.6' })
+  add('s-3', 'docs', undefined, { model: 'Haiku 5.5' })
+  add('s-4', 'a-very-long-project-name', 'Fix links', { status: 'busy', model: 'Opus 5.6' })
   await start()
+  for (const isDetailed of [true, false]) {
+    store.set('details', isDetailed)
+    await tick()
+    for (const surface of ['desktop', 'terminal'] as const) {
+      for (const columns of [200, 60, 45, 34, 28, 24, 20, 16, 0]) {
+        const { texts } = await draw(columns, surface)
+        const models = texts.map(text => text.replace(/^\u00a0· /, '')).filter(text => /^(Opus|Sonnet|Haiku) /.test(text)).sort()
+        expect([surface, columns, ...models]).toEqual([surface, columns, 'Haiku 5.5', 'Opus 5.6', 'Opus 5.6', 'Sonnet 5.6'])
+        // "(this session)" is never cut.
+        expect(texts).toContain('\u00a0(this session)')
+      }
+    }
+  }
+  // Beside the project's name while there is room, and on a line of its own where there isn't.
   expect((await draw(60)).texts).toContain('\u00a0· Opus 5.6')
-  const medium = await draw(34)
-  expect(medium.texts).toContain('\u00a0· Sonnet 5.6')
-  expect(medium.texts).not.toContain('\u00a0· Opus 5.6')
-  // "(this session)" is never cut.
-  const narrow = await draw(16)
-  expect(narrow.texts).not.toContain('\u00a0· Sonnet 5.6')
-  expect(narrow.row('notes-web', 2)).toEqual(['notes-web', '\u00a0(this session)'])
-  // A width the app doesn't say hides nothing.
-  expect((await draw(0)).texts).toContain('\u00a0· Opus 5.6')
+  expect((await draw(16)).row('notes-web', 3)).toEqual(['notes-web', '\u00a0(this session)', 'Opus 5.6'])
 })
 
 test('the arrow on a row\'s first line takes no room from the model on its second', async ($, on) => {
@@ -6797,13 +6803,14 @@ test('the arrow on a row\'s first line takes no room from the model on its secon
   const { store } = opened
   store.set('session:s-2', { ...(store.get('session:s-2') as object), model: 'Opus 5.6' })
   await tick()
-  // "payments-api · Opus 5.6" is 23 letters. The mark and the edges take 6 cells.
-  for (const [bodyColumns, hasModel] of [[29, true], [28, false]] as const) {
+  // With its name cut to 6 letters, "paymen · Opus 5.6" is 17. The mark and the edges take 6 cells.
+  for (const [bodyColumns, isBeside] of [[23, true], [22, false]] as const) {
     const board = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'desktop' })
     const texts = (await board.findAll({ type: 'Text' })).map(node => node.text)
     await board.unmount()
     expect(texts).toContain('→')
-    expect(texts.includes('\u00a0· Opus 5.6'), `${bodyColumns} wide`).toBe(hasModel)
+    expect(texts.includes('\u00a0· Opus 5.6'), `${bodyColumns} wide`).toBe(isBeside)
+    expect(texts.includes('Opus 5.6'), `${bodyColumns} wide`).toBe(!isBeside)
   }
 })
 
@@ -6811,7 +6818,7 @@ test('every row with a second line has the thin line, and what a session needs i
   const { add, draw, start, store } = await figured($, on)
   add('s-2', 'shop', 'Add refunds', { status: 'waiting', waitingFor: 'permission prompt', since: 990_000 })
   add('s-3', 'docs', 'Fix links', { status: 'busy', doing: { text: 'Editing guide.md' } })
-  add('s-4', 'bare', undefined, {})
+  add('s-4', 'bare', undefined, { model: '' })
   store.set('details', false)
   await start()
   // Hidden: a line to the project's name on each row that has one. The row with only a name has nothing to point at.

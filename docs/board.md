@@ -21,7 +21,7 @@ Sessions are in groups:
 
 Each row starts with a mark for its status, the same ones as Claude's own list of threads: an amber ring for needs you, a turning ring for working, and a ring of dots for idle. Then come the session's title and how long since its status changed. Its project is below, in the project's color. To set a title, type `/rename` in that session.
 
-Each row also names the session's model, such as Opus 5.6. In a narrow panel the model gives way to the rest.
+Each row also names the session's model, such as Opus 5.6. Cloud sessions have none: Claude Code doesn't say which model they use.
 
 ## Open a session
 
@@ -60,8 +60,8 @@ Find what you see:
 | --- | --- |
 | A session isn't listed | It runs from a script, such as `claude -p`, or it's a thread of a Claude project |
 | No cloud sessions are listed | Remote Control is off in the session the board is in. Type `/remote-control` |
-| A row has no activity | It's idle, you hid activity, or its row says **needs reload**: type `/reload-plugins` in that session to update it |
-| A row has no model | It runs without Peacock for Claude, it runs in the cloud, or it still runs an older version: type `/reload-plugins` in that session to update it |
+| A row has no activity | It's idle, or you hid activity |
+| A row says **needs reload** | It runs without Peacock for Claude or on an older version, so its model isn't known. Type `/reload-plugins` in that session |
 | No row has an **→** | You're in a terminal or VS Code, or on an older Claude Code |
 | A status is out of date | The board updates every 15 seconds |
 | A closed session is still there | It crashed. It goes away when you next start Claude Code |
