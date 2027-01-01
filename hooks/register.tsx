@@ -8,6 +8,7 @@ import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, plainWords } from './open'
 import { AWAY_MS, awayIn, CLOUD, firstFew } from './cloud'
+import { foldArrow, hook, HOOK_CORNER, HOOK_STEM, HOOK_WIDTH, markSvg, STEM_LINES } from './marks'
 import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_STRENGTH, glassOf, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
@@ -759,50 +760,19 @@ const finished = (row: Row): number => (typeof row.since === 'number' && Number.
 const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
 // The room each mark on the board has, in cells.
 const ICON_ROOM = 2
-// The arrow beside a group's title: down while it is open, right while it is folded.
-const foldArrow = (isOpen: boolean): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 // The mark at the left of each row on the board and of each nudge, by rank: needs you, working, idle. They are the marks of Claude's own
 // list of threads, so nobody has to learn them: an amber ring, half filled, an open ring that turns, and a ring
 // of dots. The colors show on light and dark. Where no picture can be drawn, the nearest characters.
 const MARKS = ['◐', '◡', '◌']
-const markSvg = (at: number): string => {
-  const gray = '#8f8f8a'
-  const amber = '#cc8500'
-  const drawn = [
-    `<circle cx="9.5" cy="10" r="6.5" fill="none" stroke="${amber}" stroke-width="1.5"/><path d="M9.5 6.7a3.3 3.3 0 0 1 0 6.6z" fill="${amber}"/>`,
-    // Only this one moves, and it stands still for someone who asked for less motion.
-    `<style>.peacock-turn{transform-origin:9.5px 10px;animation:peacock-turn 1.2s linear infinite}@keyframes peacock-turn{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.peacock-turn{animation:none}}</style><g class="peacock-turn"><path d="M15.41 11.04A6 6 0 1 1 4.41 6.82" fill="none" stroke="${gray}" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.5" cy="4" r="1" fill="${gray}" fill-opacity=".35"/><circle cx="13.6" cy="5.6" r="1" fill="${gray}" fill-opacity=".7"/></g>`,
-    [[15.5, 10], [13.74, 14.24], [9.5, 16], [5.26, 14.24], [3.5, 10], [5.26, 5.76], [9.5, 4], [13.74, 5.76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="${gray}"/>`).join(''),
-  ][at]
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="20" viewBox="0 0 18 20">${drawn}</svg>`
-}
 function statusMark($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], at: number) {
   const table = $.ui.resolve(e)
   const { Text } = table
 
   return e.surface === 'desktop' && 'Svg' in table ? <table.Svg source={markSvg(at)} width={18} height={20} alt="" /> : <Text {...(at === 0 ? { color: 'warning' as const } : { dimColor: true })}>{MARKS[at]}</Text>
 }
-// The line from a nudge's mark down to what its session needs, in pixels of the app: a text line is 20 tall, and the line
-// ends halfway down the one it points at. The gray shows on light and dark.
-const HOOK_WIDTH = 18
 // Room for the arrow of a row that opens, wide enough for it in the app's font.
 const ARROW_ROOM = 2
-const hook = (rowsAbove: number): { source: string; height: number } => {
-  const end = rowsAbove * 20 + 10
-
-  return {
-    height: end + 1,
-    source: `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${end + 1}" viewBox="0 0 ${HOOK_WIDTH} ${end + 1}"><path d="M9.5 1V${end - 6}q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`,
-  }
-}
-
-// The same line on the board, where words wrap and only the app knows how tall a row is. So it is in two parts: a stem that is
-// longer than any row and cut to the room the row has, and a corner as tall as a text line, at the row's bottom.
-const STEM_LINES = 30
-const HOOK_STEM = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${STEM_LINES * 20}" viewBox="0 0 ${HOOK_WIDTH} ${STEM_LINES * 20}" preserveAspectRatio="none"><path d="M9.5 0V${STEM_LINES * 20}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
-const HOOK_CORNER = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="20" viewBox="0 0 ${HOOK_WIDTH} 20"><path d="M9.5 0V4q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
 
 // How the band's name gives way in a narrow window: so much sooner than the status that the status isn't cut at all until
 // the name is down to this many columns. 10,000 is the most Claude Code takes.
