@@ -4,7 +4,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
-## v0.8.0, 2027-01-05
+## v0.8.0, 2027-01-01
 
 ### Added
 
