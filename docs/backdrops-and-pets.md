@@ -34,9 +34,9 @@ Pets and backdrops have separate strengths:
 
 | To | Type |
 | --- | --- |
-| Change a pet's strength | `/peacock pet strength soft` |
-| Change a backdrop's strength | `/peacock backdrop strength bold` |
+| Change a pet's strength | `/peacock pet dog soft` |
+| Change a backdrop's strength | `/peacock backdrop bubbles bold` |
 | Hide the pet in every project | `/peacock hide pet` |
 | Hide the backdrop in every project | `/peacock hide backdrop` |
 
-Strengths are `soft`, `medium`, and `bold`. Pets start at bold and backdrops at soft.
+Name the pet or backdrop, then the strength: `soft`, `medium`, or `bold`. Pets start at bold and backdrops at soft.

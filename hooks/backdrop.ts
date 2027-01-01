@@ -33,8 +33,6 @@ export const STRENGTHS = {
 
 export type Strength = keyof typeof STRENGTHS
 
-// Scenes there once were. A project that has one saved shows no backdrop until the person picks another.
-export const GONE_SCENES: readonly string[] = ['waves', 'aurora']
 export const DEFAULT_STRENGTH: Strength = 'soft'
 // A pet sits beside the text, not behind it, so it starts strong. At soft it looks faded.
 export const DEFAULT_PET_STRENGTH: Strength = 'bold'

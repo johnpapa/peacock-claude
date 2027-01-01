@@ -37,7 +37,6 @@ It turns on the places that start on, turns off [nudges](nudges.md) and every ot
 | **`messages`:** your color on your messages | `/peacock show messages` |
 | **`headings`:** your color on headings in Claude's replies | `/peacock show headings` |
 | **`tools`:** your color on the rows for tool calls | `/peacock show tools` |
-| **`footer`:** the icon and project name at the bottom right, next to the message box | `/peacock show footer` |
 
 A color, a pet, or a backdrop you pick is for one project. Everything else here covers every project.
 
@@ -45,7 +44,7 @@ A color, a pet, or a backdrop you pick is for one project. Everything else here 
 
 ## If you already use it
 
-A new version doesn't change what you have. Projects with no color stay that way, projects that started in blue stay blue, and `border` stays as you had it. To get what a new install has, and keep your colors and icons, type:
+A new version doesn't change what you have. Projects with no color stay that way, and `border` stays as you had it. A project that started in blue, with no color chosen, gets an automatic one. To get what a new install has, and keep your colors and icons, type:
 
 ```text
 /peacock auto on

@@ -15,8 +15,6 @@ export type Look = {
   isPlain?: true
   /** Set on a plain project whose icon the person chose: the icon shows, in the app's own text color. */
   hasIcon?: true
-  /** Set for someone who started when every project began in blue, while they have chosen nothing for the project: it stays blue. */
-  isStart?: true
 }
 
 /** What a session is doing now, saved only while the person has the board's details on. */

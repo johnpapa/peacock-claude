@@ -16,9 +16,6 @@ export const COLORS: Record<string, string> = {
   slate: '#64748b',
 }
 
-// A name that was replaced and still works when typed. Amber looked brown, so it is called brown now.
-const RENAMED: Record<string, string> = { amber: 'brown' }
-
 // The colors automatic looks pick from, by position, each once. Slate has the place of scarlet, which is gone. Another
 // order or length would give almost every automatic project a different color.
 const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'slate', 'olive']
@@ -65,12 +62,8 @@ export const autoLook = (root: string): { color: string; glyph: string } => {
   }
 }
 
-/** A typed color as the list spells it: lowercase, with a replaced name turned into its new one. */
-export const colorWord = (text: string): string => {
-  const word = text.trim().toLowerCase()
-
-  return own(RENAMED, word) ? RENAMED[word]! : word
-}
+/** A typed color as the list spells it: in lowercase. */
+export const colorWord = (text: string): string => text.trim().toLowerCase()
 
 /** A color name from the list or a six-digit hex; undefined for anything else. */
 export const parseColor = (text: string): string | undefined => {
@@ -229,26 +222,17 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
-  icon: 'the project\'s icon, in the band and the footer',
+  icon: 'the project\'s icon, in the band',
   messages: 'your own message bubbles in the chat',
   border: 'a line in the project\'s color around the band and around your own message bubbles',
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   pet: 'a pet beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
-  footer: 'the project\'s icon in its color, and its name where there is room, at the bottom right, next to the message box',
   nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card',
 } as const
 
 export type Place = keyof typeof PLACES
-
-/** Places that are gone, each with the place that took over. A list saved with the old one has the new one on. */
-export const FORMER = { outline: 'border', beside: 'footer' } as const satisfies Record<string, Place>
-
-/** The former place a typed word names, in the singular or the plural and in any capitals. */
-export function formerOf(typed: string): keyof typeof FORMER | undefined {
-  return (Object.keys(FORMER) as (keyof typeof FORMER)[]).find(word => word === typed.toLowerCase().replace(/s$/, ''))
-}
 
 /** The places a new install starts with. They are saved the first time it runs. */
 export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon', 'border']
