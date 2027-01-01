@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -363,6 +363,10 @@ const MAX_NUDGES = 5
 export const nudgeSays = (ask: Pick<Ask, 'kind' | 'text'>): string =>
   ask.kind === 'question' ? 'asks' : ask.kind === 'waiting' && ask.text.startsWith('Asks to ') ? 'needs your permission' : 'is waiting on you'
 
+// What a screen reader says for a row that opens. A button's label takes the place of everything drawn in it, so the label
+// has to say it all.
+const openSays = (parts: (string | undefined)[]): string => `Open ${parts.filter(part => part !== undefined && part !== '').join(', ')}`
+
 // The nudges, in the app's own font. They tell, and never answer: a session can be opened or hidden, nothing more. At
 // rest they are one line, however many sessions wait: one session is its own two lines, and several are a line that
 // says how many and opens into two lines for each, laid out as a row of the board with the board's pointer line down to
@@ -444,6 +448,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
   // A press anywhere on it but the X shows that session on the right.
   const card = (ask: Ask, at: number) => {
     const waited = elapsedText(ask.since, now)
+    const openLabel = openSays([ask.title, ask.name, needs(ask), waited === undefined || waited === 'just now' ? undefined : `waiting ${elapsedWords(waited)}`])
     const canOpenIt = canOpenAny && ask.appId !== undefined
     const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
     // The project's name takes its color, as on the board.
@@ -512,7 +517,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
             rows end at different places: seen in the app in a wide window. */}
         <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
           {canOpenIt && isCard ? (
-            <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.title === undefined ? '' : `${ask.title}, `}${ask.name}`} onPress={() => pressNudge($, ask.key, 'open')}>
+            <Button key={`peacock-nudge-open-${at}`} plain label={openLabel} onPress={() => pressNudge($, ask.key, 'open')}>
               {body}
             </Button>
           ) : (
@@ -521,8 +526,8 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
         </Box>
         <Box gap="xs" flexShrink={0} alignItems="center" paddingY="xs" paddingLeft="xs">
           {/* Where the app can't draw a button that holds a Box, a small arrow opens it. */}
-          {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} plain label={`Open ${ask.name}`} dimColor onPress={() => pressNudge($, ask.key, 'open')}>→</Button>}
-          {(HAS_OWN_HIDE || !isStack) && mark(`peacock-nudge-hide-${at}`, 'Hide', '✕', () => pressNudge($, ask.key, 'hide'))}
+          {canOpenIt && !isCard && <Button key={`peacock-nudge-open-${at}`} plain label={openLabel} dimColor onPress={() => pressNudge($, ask.key, 'open')}>→</Button>}
+          {(HAS_OWN_HIDE || !isStack) && mark(`peacock-nudge-hide-${at}`, `Hide ${ask.title ?? ask.name}`, '✕', () => pressNudge($, ask.key, 'hide'))}
         </Box>
       </Box>
     )
@@ -556,6 +561,9 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     ),
   ]
 
+  // The same words as the titles on the board have, whatever the width.
+  const stackLabel = `${count(false)}, ${isStackOpen ? 'open' : 'folded'}`
+
   return (
     <Box flexDirection="column" gap={0}>
       {/* The line that stands for them all: only how many, so long names can't crowd it, and one line at every width. For
@@ -565,7 +573,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
           {/* The whole line but its X is one button, so a press on the words opens the list too. In a column, so it is
               as wide as the line, with its padding inside for the app's hover box. */}
           <Box flexDirection="column" gap={0} flexGrow={1} flexShrink={1} minWidth={0}>
-            <Button key="peacock-nudge-stack" plain label={isStackOpen ? 'Less' : 'More'} onPress={() => pressNudge($, '', 'stack')}>
+            <Button key="peacock-nudge-stack" plain label={stackLabel} onPress={() => pressNudge($, '', 'stack')}>
               <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
                 <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
                   {Svg !== undefined ? <Svg source={foldArrow(isStackOpen)} width={12} height={12} alt="" /> : <Text dimColor>{isStackOpen ? '▼' : '▶\uFE0E'}</Text>}
@@ -581,7 +589,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
       ) : (
         <Box gap="xs" alignItems="flex-end" paddingTop={stackPet === null ? 'xs' : 0} paddingBottom="xs">
           <Box minWidth={NUDGE_ARROW_ROOM} flexShrink={0} justifyContent="center" alignItems="center" height={1}>
-            {mark('peacock-nudge-stack', isStackOpen ? 'Less' : 'More', isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
+            {mark('peacock-nudge-stack', stackLabel, isStackOpen ? '▼' : '▶\uFE0E', () => pressNudge($, '', 'stack'), isStackOpen)}
           </Box>
           {words}
           <Box flexGrow={1} />
@@ -3173,6 +3181,16 @@ export const register: Register = on => {
             </Box>
           </Box>
         )
+      const openLabel = openSays([
+        title,
+        row.name,
+        isElsewhere(row) ? labels.get(row.id)?.where : undefined,
+        `${statusText(row)}${lasted === undefined || lasted === 'just now' ? '' : ` for ${elapsedWords(lasted)}`}`,
+        said,
+        started,
+        known,
+        pressed?.text,
+      ])
       const body = (
         <Box key={`board-${row.id}`} alignItems="stretch" gap="sm" paddingX={EDGE} paddingY={rowRoom} {...(appId !== undefined && { width: '100%' })}>
           {/* The mark says the status and the name takes the color. The project's icon is left to the band. */}
@@ -3232,7 +3250,7 @@ export const register: Register = on => {
       return appId === undefined ? (
         body
       ) : (
-        <Button key={`open-${row.id}`} plain label={`Open ${title === undefined ? '' : `${title}, `}${row.name}`} onPress={() => openBeside($, row.id, appId, row.name)}>
+        <Button key={`open-${row.id}`} plain label={openLabel} onPress={() => openBeside($, row.id, appId, row.name)}>
           {body}
         </Button>
       )

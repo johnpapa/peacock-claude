@@ -47,6 +47,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
+- **Screen readers say what a session needs,** on nudges and on the board: its status, what it asks or does, and for how long. They used to say only its title and project. The line for several nudges says how many need you, and each ✕ says which session it hides. ([#243](https://github.com/johnpapa/peacock-claude/issues/243))
 - **The large pet no longer ends up behind the chat.** Where it goes now follows your text size and zoom, and no longer depends on the list of sessions. ([#229](https://github.com/johnpapa/peacock-claude/issues/229))
 - **`/peacock help` marks every default the same way,** beside its command, place or strength. Only some lines said it. ([#225](https://github.com/johnpapa/peacock-claude/issues/225))
 - **The warning in a project with no color names `/peacock auto on`,** which gives every project a color. ([#224](https://github.com/johnpapa/peacock-claude/issues/224))

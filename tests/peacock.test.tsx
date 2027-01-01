@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
+import { autoLook, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, elapsedWords, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, statusText } from '../hooks/identity'
 import type { Place } from '../hooks/identity'
 import { Activity, hideLogins, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
@@ -853,6 +853,10 @@ test('every built-in color stands out in light mode and in dark mode', () => {
     expect(contrast(color, LIGHT), `${name} on a light page`).toBeGreaterThanOrEqual(3)
     expect(contrast(color, DARK), `${name} on a dark page`).toBeGreaterThanOrEqual(3)
   }
+})
+
+test('a time is said in full for a screen reader', () => {
+  expect(['just now', '1m', '5m', '1h', '23h', '1d', '12d'].map(elapsedWords)).toEqual(['just now', '1 minute', '5 minutes', '1 hour', '23 hours', '1 day', '12 days'])
 })
 
 test('a changed or removed color name leaves saved colors alone', async ($, on) => {
@@ -3013,7 +3017,7 @@ test('nudges are off to begin with, and turned on they draw another session\'s q
     expect(texts).toContain('1m')
     expect(texts).toContain('Asks: Which simulator should I use?')
     expect(texts.some(text => text.includes('iPhone 16'))).toBe(false)
-    expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Hide'])
+    expect((await band.findAll({ type: 'Button' })).map(node => node.props.label)).toEqual(['Hide web'])
     // The band's own row is still there, under the nudge.
     expect(texts).toContain('notes-web')
     await band.unmount()
@@ -3173,7 +3177,7 @@ test('a nudge says what a session waits for, and never has a button that answers
   // Permission is asked for there, never given from here: nothing but Hide.
   let seen = await card({ text: 'Asks to run a command: install the test packages' })
   expect(seen.texts).toContain('Asks to run a command: install the test packages')
-  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.buttons).toEqual(['Hide web'])
   seen = await card({ text: 'Waiting for your answer' })
   expect(seen.texts).toContain('Waiting on you')
   // A session that has only finished its reply doesn't need you: no nudge, however fresh.
@@ -3182,7 +3186,7 @@ test('a nudge says what a session waits for, and never has a button that answers
   expect(seen.texts.join(' ')).not.toMatch(/Ready for your reply|Finished/)
   // A question shows as the board says it, never with its answers, also when an older version marked it answerable.
   seen = await card({ text: 'Asks: Which simulator should I use?', question: { ...simulator, canAnswer: true, multi: true, more: 2 } })
-  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.buttons).toEqual(['Hide web'])
   expect(seen.texts).toContain('Asks: Which simulator should I use?')
   expect(seen.texts.some(text => /iPhone|Possible answers/.test(text))).toBe(false)
   // The board's mark for one that needs you, whatever the project's icon and color, and with icons hidden too.
@@ -3195,7 +3199,7 @@ test('a nudge says what a session waits for, and never has a button that answers
   // Very long, with control characters: cut and cleaned by the time it is drawn.
   seen = await card({ text: `Asks: Deploy${' now'.repeat(400)}\u001b[31m`, question: { id: 'q', text: 'x', options: ['Ok'] } })
   expect(seen.texts.every(text => text.length <= 200 && !text.includes('\u001b'))).toBe(true)
-  expect(seen.buttons).toEqual(['Hide'])
+  expect(seen.buttons).toEqual(['Hide web'])
 })
 // ---- End of the nudges' tests. ----
 
@@ -5354,7 +5358,7 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   expect((await board.findAll({ type: 'Text' })).map(node => node.text)).toEqual(before.texts)
   // The whole row is the button: its title, name and time are all inside it, with an arrow and words for who can't see it.
   const card = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')
-  expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api' })
+  expect(card?.props).toMatchObject({ plain: true, label: 'Open Title s-2, payments-api, idle, update Peacock' })
   for (const part of ['Title s-2', 'payments-api', '→']) expect(JSON.stringify(card)).toContain(part)
   // With the pointer on the row the arrow stands out, and nothing else changes. Only a row that opens has one.
   const drawn = JSON.stringify(await board.drawn())
@@ -5374,6 +5378,33 @@ test('a press anywhere on a board row opens that session beside this one, and sa
   // The row of this session isn't one, and has no arrow.
   expect(before.texts.filter(text => text === '→')).toHaveLength(1)
   await board.unmount()
+})
+
+test('the label of a board row says all the row shows, since a screen reader reads it in place of the row', async ($, on) => {
+  const opened = await openable($, on)
+  if (opened === undefined) {
+    return
+  }
+  const { store, files } = opened
+  const label = async (more: object) => {
+    store.set('session:s-2', { id: 's-2', name: 'payments-api', root: '/work/payments-api', color: '#c9661a', glyph: '○', status: 'idle', at: clock, model: 'Opus 5.6', canTell: true, ...more })
+    await tick()
+    const board = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const found = (await board.findAll({ type: 'Button' })).find(node => node.key === 'open-s-2')?.props.label
+    await board.unmount()
+
+    return found
+  }
+  store.set('details', true)
+  expect(await label({ since: clock - 3_600_000 })).toBe('Open Title s-2, payments-api, idle for 1 hour, Opus 5.6')
+  expect(await label({ status: 'busy', since: clock - 300_000, doing: { text: 'Running the tests' } })).toBe('Open Title s-2, payments-api, working for 5 minutes, Running the tests, Opus 5.6')
+  expect(await label({ status: 'waiting', since: clock, doing: { text: 'Asks: Which database?' } })).toBe('Open Title s-2, payments-api, needs your input, Asks: Which database?, Opus 5.6')
+  // With activity hidden, the label tells no more than the row does.
+  store.set('details', false)
+  expect(await label({ status: 'waiting', since: clock, doing: { text: 'Asks: Which database?' } })).toBe('Open Title s-2, payments-api, needs your input, Opus 5.6')
+  // With no title, the project's name is said once.
+  delete files['2.json']?.name
+  expect(await label({})).toMatch(/^Open payments-api, idle, (?!.*payments-api)/)
 })
 
 test('a session in another app has no arrow and does not open, and its time stays in line with the rest', async ($, on) => {
@@ -5604,6 +5635,8 @@ test('several waiting sessions are one line that counts those that need you, and
   let seen = await look()
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all'])
   expect(seen.texts).toContain('3 sessions need you')
+  // A label takes the place of the words in a button for a screen reader, so it says them too.
+  expect(seen.buttons.map(button => button.label)).toEqual(['3 sessions need you, folded', 'Hide all'])
   expect(seen.texts).not.toContain('shop')
   // The words and the pet are inside the button, so a press on them opens the list, not only one on the small arrow.
   // The X is its own button beside it.
@@ -5618,7 +5651,7 @@ test('several waiting sessions are one line that counts those that need you, and
   await press('peacock-nudge-stack')
   seen = await look()
   expect(seen.keys).toEqual(['peacock-nudge-stack', 'peacock-nudge-hide-all', 'peacock-nudge-open-0', 'peacock-nudge-hide-0', 'peacock-nudge-open-1', 'peacock-nudge-hide-1', 'peacock-nudge-open-2', 'peacock-nudge-hide-2'])
-  expect(seen.buttons.map(button => button.label)).toEqual(['Less', 'Hide all', 'Open Title s-3, shop', 'Hide', 'Open Title s-2, web', 'Hide', 'Open Title s-4, api', 'Hide'])
+  expect(seen.buttons.map(button => button.label)).toEqual(['3 sessions need you, open', 'Hide all', 'Open Title s-3, shop, Asks to edit cart.ts, waiting 1 minute', 'Hide Title s-3', 'Open Title s-2, web, Asks: Which simulator should I use?, waiting 1 minute', 'Hide Title s-2', 'Open Title s-4, api, Waiting on you', 'Hide Title s-4'])
   expect(seen.buttons.every(button => button.plain)).toBe(true)
   const from = seen.texts.indexOf('Title s-3')
   expect(seen.texts.slice(from, from + 5)).toEqual(['Title s-3', '→', '1m', 'Asks to edit cart.ts', '\u00a0·\u00a0shop'])
