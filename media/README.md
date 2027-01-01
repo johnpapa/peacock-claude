@@ -33,4 +33,4 @@ python3 media/board-in-app.py
 python3 media/nudge-arrives.py
 ```
 
-The drawings aren't plain screenshots. `board-in-app.svg` is a diagram of a window with the real board in it. `nudge-arrives.svg` is a real screenshot with a cat in place of the red panda, no fireflies, and the nudge's movement added.
+The drawings aren't plain screenshots. `board-in-app.svg` is a diagram of a window with the board picture in it. `nudge-arrives.svg` is a real screenshot with a cat in place of the red panda, no fireflies, and the nudge's movement added.
