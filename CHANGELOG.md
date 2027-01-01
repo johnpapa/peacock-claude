@@ -15,7 +15,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - **With icons hidden, the board and nudges use the same marks as Claude's own list of threads:** an amber ring for needs you, a turning ring for working and a ring of dots for idle. The old circles looked like choices to select. ([#227](https://github.com/johnpapa/peacock-claude/issues/227))
 - **Needs you folds on the board, like the other groups,** and its title looks like theirs. Folded, it still says how many sessions need you. ([#227](https://github.com/johnpapa/peacock-claude/issues/227))
-- **Point at a row on the board that opens and its arrow turns bright and bold.** ([#226](https://github.com/johnpapa/peacock-claude/issues/226))
+- **Point at a row that opens, on the board or a nudge, and its arrow turns bright and bold.** ([#226](https://github.com/johnpapa/peacock-claude/issues/226))
+- **Project names are in their color with icons on too:** on the board, on nudges and in the band. It took hiding the icons before. ([#230](https://github.com/johnpapa/peacock-claude/issues/230))
 - **Automatic colors skip the ones your other projects have,** whether you picked those or they were automatic. A project keeps the color it gets. Once all twelve are taken, a color can repeat. If you already use automatic colors and two projects share one, one of them may change the first time you open it after this update. To keep a color, type it, such as `/peacock red`. ([#207](https://github.com/johnpapa/peacock-claude/pull/207))
 - **Automatic colors use each built-in color once.** Red was in their list twice, so it came up twice as often. Slate has the second spot. If you use automatic colors, about 1 in 12 of your projects changes from red to slate. To keep one red, type `/peacock red` in it. ([#204](https://github.com/johnpapa/peacock-claude/pull/204))
 - A color of your own that is close to gray gets quieter message bubbles and page, and a quieter ground behind its backdrop. They were stronger than the color itself. ([#204](https://github.com/johnpapa/peacock-claude/pull/204))
@@ -35,6 +36,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Fixed
 
+- **The large pet no longer ends up behind the chat.** Where it goes now follows your text size and zoom, and no longer depends on the list of sessions. ([#229](https://github.com/johnpapa/peacock-claude/issues/229))
 - **`/peacock help` marks every default the same way,** beside its command, place or strength. Only some lines said it. ([#225](https://github.com/johnpapa/peacock-claude/issues/225))
 - **The warning in a project with no color names `/peacock auto on`,** which gives every project a color. ([#224](https://github.com/johnpapa/peacock-claude/issues/224))
 - **The board and the color list say why they can't show in a Remote Control session,** in plain words, and where to open them instead. They gave a technical error. ([#222](https://github.com/johnpapa/peacock-claude/issues/222))

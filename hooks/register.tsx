@@ -8,7 +8,7 @@ import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, canOpen, dropLeftover, openBeside, readOpened } from './open'
 import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
-import { CHAT_COLUMN, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
+import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_PET_STRENGTH, DEFAULT_STRENGTH, GLASS, GONE_SCENES, SCENES, STRENGTHS, isPet, isScene, isStrength, pageOver, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Guest, Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
@@ -30,7 +30,7 @@ const SOLID = { backgroundColor: 'bg-assistant-message', padding: 0 } as const
 const STALE_MS = 60_000
 // The bar a line the mod draws itself must clear on both pages: it can't follow the mode, so it takes one color for both.
 const DRAWN_BAR = 3
-// The bar for a project's name, drawn in its color while icons are hidden. A little lower, so that every built-in color
+// The bar for a project's name, drawn in its color. A little lower, so that every built-in color
 // is drawn exactly: the lowest is indigo at 2.71, on a dark page counted lighter than the app's own.
 const NAME_BAR = 2.7
 
@@ -436,12 +436,13 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
     const waited = elapsedText(ask.since, now)
     const canOpenIt = canOpenAny && ask.appId !== undefined
     const hasNameLine = NUDGE_LINES === 3 && ask.title !== undefined
-    // With icons hidden, the project's name takes its color, as on the board.
-    const named = icons || ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
+    // The project's name takes its color, as on the board.
+    const named = ask.color === undefined ? undefined : readableBoth(ask.color, NAME_BAR)
     // Alone, the session's own pet stands in its title's line, in the room of the row's top padding.
     const lonePet = isStack ? null : petOf(ask)
     const body = (
-      <Box gap="sm" paddingX={EDGE} paddingTop={lonePet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
+      // Keyed, so its arrow can stand out when the pointer is anywhere on the row.
+      <Box key={`peacock-nudge-row-${at}`} gap="sm" paddingX={EDGE} paddingTop={lonePet === null ? 'xs' : 0} paddingBottom="xs" width="100%">
         {/* Icons differ in width, so each has the same room and the titles line up. */}
         <Box flexDirection="column" gap={0} alignItems="flex-end" flexShrink={0} minWidth={ICON_ROOM} paddingTop={lonePet === null ? 0 : 'xs'}>
           <Box justifyContent="center" minWidth={ICON_ROOM}>
@@ -461,7 +462,7 @@ async function nudgeCards($: EngineInterface, e: Parameters<EngineInterface['ui'
             {/* The arrow follows the words a press acts on. At the row's end it read as pointing at the X. */}
             {canOpenIt && isCard && (
               <Box flexShrink={0}>
-                <Text dimColor>→</Text>
+                <Text dimColor hover={{ dimColor: false, bold: true }}>→</Text>
               </Box>
             )}
             {/* The time ends every row at the same place, whatever the title's length. */}
@@ -1871,8 +1872,6 @@ const dock: { columns?: number } = {}
 const DOCK_FRAME = 48
 // The pet the backdrop last drew, and where, so a spot that has since changed can be drawn again.
 const shown: { pet?: Pet; spot: string } = { spot: '' }
-// The room beside the message box stops about 16 points short of the box. Measured in the app at four widths.
-const ROOM_PAD = 16
 // How far a pet sits from the message box.
 const PET_GAP = 20
 
@@ -1885,14 +1884,17 @@ function petSpot(scene: Pet): Spot {
   if (chat.now === 0) {
     return {}
   }
-  const pane = Math.round(chat.now * CHAT_COLUMN)
-  const gap = Math.round(chat.room * CHAT_COLUMN) + ROOM_PAD
+  const column = columnWidth(chat.now, chat.room)
+  const pane = Math.round(chat.now * column)
+  const gap = Math.round(chat.room * column) + ROOM_PAD
 
+  if (gap < PET_WIDTH[scene] + PET_GAP + PET_EDGE) {
+    return { isAway: true }
+  }
   // Clear of the message box and of the shadow around it, and nearer the middle of the room when there is more of it.
   const clear = Math.min(Math.max(Math.round((gap - PET_WIDTH[scene]) / 2), PET_GAP), PET_GAP * 2)
-  const panel = dock.columns === undefined ? {} : { panel: Math.round(dock.columns * CHAT_COLUMN) + DOCK_FRAME }
 
-  return gap >= PET_WIDTH[scene] + PET_GAP + PET_EDGE ? { left: pane - gap + clear, pane, ...panel } : { isAway: true }
+  return dock.columns === undefined ? { right: gap - clear, left: pane - gap + clear, pane } : { right: gap - clear + Math.round(dock.columns * column) + DOCK_FRAME }
 }
 
 const signature = async ($: EngineInterface, current: Look): Promise<string> => JSON.stringify([current.root, current.color, current.glyph, current.isPlain === true, current.hasIcon === true, current.isStart === true, await $.store.get('start'), await readPlaces($), await readBackdrop($, current.root), await readPet($, current.root), await readFavorites($)])
@@ -3009,9 +3011,9 @@ export const register: Register = on => {
                 <Text color={color}>{current.glyph}</Text>
               </Box>
             )}
-            {/* With icons hidden nothing stands before the name, so the name takes the color. */}
+            {/* The name takes the color, as on the board and a nudge. */}
             <Box flexShrink={NAME_FIRST} minWidth={Math.min(current.name.length, NAME_KEEPS)}>
-              <Text bold color={icons || color === undefined ? undefined : readableBoth(color, NAME_BAR)} wrap="truncate-end">
+              <Text bold color={color === undefined ? undefined : readableBoth(color, NAME_BAR)} wrap="truncate-end">
                 {current.name}
               </Text>
             </Box>
@@ -3078,7 +3080,7 @@ export const register: Register = on => {
     return (
       <Box gap="sm">
         {icon}
-        {e.props.maxColumns >= withName ? <Text color={icons || color === undefined ? color : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
+        {e.props.maxColumns >= withName ? <Text color={color === undefined ? undefined : readableBoth(color, NAME_BAR)}>{current.name}</Text> : null}
       </Box>
     )
   })
@@ -3209,8 +3211,8 @@ export const register: Register = on => {
       const isHere = row.id === sessionId
       const lasted = elapsedText(row.since, now)
       const title = titleOf(row)
-      // With icons hidden, the name takes the color. Otherwise it is quiet below a title.
-      const named = icons || row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
+      // The name takes the color, with icons shown or hidden. With no color set it is quiet below a title.
+      const named = row.isPlain ? undefined : readableBoth(row.color, NAME_BAR)
       // The part for other apps has no groups, so its rows say where to find each session and its status, unless details say it.
       const place = isElsewhere(row) ? [labels.get(row.id)?.where, ...(row.status === 'waiting' && isDetailed ? [] : [statusText(row)])].join(' · ') : undefined
       const after = isHere ? '(this session)' : title !== undefined && place !== undefined ? `· ${place}` : undefined
