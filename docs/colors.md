@@ -10,13 +10,13 @@ A line above the message box says how to choose. It goes away for good when you 
 
 If you used Peacock for Claude before it did this, your projects stay as they are. `/peacock auto on` turns it on. Sessions in the cloud start with no color.
 
-To choose, type a name or a six-digit hex color, or click one in a list:
+To choose, click a color in a grid, or type a name or any six-digit hex color:
 
 | To | Type |
 | --- | --- |
-| Use a built-in color | `/peacock teal` |
-| Use your own | `/peacock #b5179e` |
 | Click one | `/peacock pick` |
+| Use a built-in color | `/peacock teal` |
+| Use any other, with or without the `#` | `/peacock b5179e` |
 | Get a random one | `/peacock surprise` |
 | Color every project without asking | `/peacock auto on` |
 | Change the icon | `/peacock icon ★` |
@@ -39,11 +39,13 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 | ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-![The Peacock for Claude color list in the side panel, in dark and light mode: eleven of the built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
-
-*The list `/peacock pick` opens, with your favorites below the built-in colors. Slate is newer than this picture.*
-
 `amber` still gives you brown. `scarlet` is gone, but a project that used it keeps its color.
+
+## When a color is hard to see
+
+Some colors nearly disappear into the page, such as bright yellow in light mode or navy in dark mode. Peacock for Claude asks before it uses one. Choose the closest color that shows in both modes, keep yours, or cancel. If you only ever use the other mode, keep yours.
+
+The 84 colors in the grid, the built-in ones among them, all show clearly in both modes.
 
 ## Choose where it shows
 

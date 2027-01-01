@@ -96,10 +96,18 @@ export type Opened = {
   text: string
 }
 
+/** What was typed in the color list's box and not used yet: no color it knows, or one that nearly disappears in a mode. */
+export type Tried = {
+  text: string
+  hard?: { color: string; mode: 'light' | 'dark'; near: string }
+}
+
 declare module 'claude-code' {
   interface PluginState {
     peacock: {
       look: Shaped<Look | null>
+      /** In memory only: never saved. */
+      tried: Shaped<Tried | null>
       status: Shaped<Status>
       opened: Shaped<Opened | null>
       rows: Shaped<Row[]>
