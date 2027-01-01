@@ -245,9 +245,6 @@ export type Place = keyof typeof PLACES
 /** Places that are gone, each with the place that took over. A list saved with the old one has the new one on. */
 export const FORMER = { outline: 'border', beside: 'footer' } as const satisfies Record<string, Place>
 
-/** Whether a typed word names the page behind the chat. It took a light tint once, and nothing took over from it. A list saved with it on has it ignored. */
-export const isPage = (typed: string): boolean => /^pages?$/i.test(typed)
-
 /** The former place a typed word names, in the singular or the plural and in any capitals. */
 export function formerOf(typed: string): keyof typeof FORMER | undefined {
   return (Object.keys(FORMER) as (keyof typeof FORMER)[]).find(word => word === typed.toLowerCase().replace(/s$/, ''))

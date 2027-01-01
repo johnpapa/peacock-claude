@@ -1223,7 +1223,8 @@ test('a reply that names a color shows a dot in that color', async ($, on) => {
   await $.command.run(typed('hide headings'))
   expect((await status.find({ type: 'Text', text: '★' }))?.props.color).toBe(COLORS.green)
   expect(await status.find({ type: 'Text', text: `green (${COLORS.green})` })).toBeDefined()
-  expect(await status.find({ type: 'Text', text: /^Places on: accent, band, icon$/ })).toBeDefined()
+  expect(await status.find({ type: 'Text', text: 'On' })).toBeDefined()
+  expect(await status.find({ type: 'Text', text: 'accent, band, icon' })).toBeDefined()
   await status.unmount()
 
   // Help and a mistyped color name colors only as examples, so they get no dot.
@@ -1448,21 +1449,17 @@ test('page is no longer a place: a list saved with it is drawn without it, and t
   expect((await $.command.run(typed('status'))).text).toContain('Places on: none')
 })
 
-test('typing page changes nothing, says it is gone and gives the command for the rest', async ($, on) => {
+test('page is answered like any word that was never a place', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('show footer'))
   const before = store.get('places')
   const run = async (args: string): Promise<string> => (await $.command.run(typed(args))).text ?? ''
-  const gone = 'Peacock for Claude no longer tints the page behind the chat, so nothing changed. For your color there, pick a backdrop, such as /peacock backdrop bubbles.'
 
-  for (const args of ['show page', 'hide page', 'show PAGE', 'hide Pages', 'show page page']) {
-    expect(await run(args)).toBe(gone)
+  expect(await run('show page')).toMatch(/^Peacock can't color "page"\. The places are: accent, .*\. Or \/peacock show all for every place\.$/)
+  for (const args of ['show page', 'hide page', 'show PAGE', 'hide pages', 'show page page', 'show messages page', 'hide page outline', 'show page mesages', 'page', 'page on', 'help page']) {
+    expect(await run(args)).toBe((await run(args.replace(/page/gi, 'flag'))).replace(/flag/g, /page/i.exec(args)![0]))
   }
-  expect(await run('show messages page')).toBe(`${gone} For the rest, type /peacock show messages.`)
-  expect(await run('hide page outline')).toBe(`${gone} The line around the band is part of border now, with the one around your messages. For the rest, type /peacock hide border.`)
-  // Beside a word nobody knows, only that word is put right.
-  expect(await run('show page mesages')).toMatch(/Did you mean \/peacock show messages\?/)
   expect(store.get('places')).toEqual(before)
   // It isn't listed or offered anywhere.
   for (const args of ['show', 'help', 'status', 'show nonsense']) {
@@ -2070,9 +2067,35 @@ test('the status shows the running version beside its title, without a line of i
     expect(bare.split('\n')[0]).toBe('**Peacock status**')
     expect(bare.split('\n').length).toBe((await reply('show headings')).split('\n').length - 2)
     const ui = await draw(bare, 'desktop')
-    expect(await ui.find({ type: 'Text', text: /^· (?!Icon)/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /^· (?!Icon$)/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'Peacock status' })).toBeDefined()
     await ui.unmount()
+  }
+})
+
+test('the status is drawn as a small table, with thin lines in the apps and none in the terminal', async ($, on) => {
+  engine(on)
+  on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  for (const args of ['teal', 'icon ★', 'backdrop bubbles soft', 'pet penguin', 'hide activity']) await $.command.run(typed(args))
+  const { text = '' } = await $.command.run(typed('status'))
+  // A reply from an older version, in a conversation that is still open, is drawn the same way.
+  const old = '**Peacock status** · 0.7.0\n\n- Color: blue (#2f6fd0) · Icon: ○\n- Places on: accent, page\n- Places off: none\n- Pet: dog, bold'
+
+  for (const surface of ['desktop', 'vscode', 'terminal'] as const) {
+    const draw = async (said: string) => {
+      const ui = await $.ui.mount({ plugin: 'peacock', component: 'CommandOutput', props: { command: 'peacock', args: 'status', text: said, isErrored: false }, surface } as never)
+      const texts = await ui.findAll({ type: 'Text' })
+      const lines = (await ui.findAll({ type: 'Box' })).filter(box => box.props.backgroundColor === 'promptBorder')
+      await ui.unmount()
+
+      return { said: texts.map(one => one.text), sizes: new Set(texts.slice(2).map(one => one.props.size)), lines: lines.length }
+    }
+    const now = await draw(text)
+    expect(now.said).toEqual(['Peacock status', '· 9.8.7', 'Color', '●', `teal (${COLORS.teal})`, '· Icon', '★', 'Activity', 'off; /peacock show activity turns it on', 'On', 'accent, band, icon, backdrop, pet', 'Off', 'messages, border, headings, tools, footer, nudges', 'Backdrop', 'bubbles, soft · Pet: penguin, bold'])
+    expect([...now.sizes]).toEqual(['footnote'])
+    expect(now.lines).toBe(surface === 'terminal' ? 0 : 4)
+    expect((await draw(old)).said).toEqual(['Peacock status', '· 0.7.0', 'Color', '●', 'blue (#2f6fd0)', '· Icon', '○', 'On', 'accent, page', 'Off', 'none', 'Pet', 'dog, bold'])
   }
 })
 

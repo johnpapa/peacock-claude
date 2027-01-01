@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, Look, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isPage, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
+import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, FORMER, formerOf, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, statusText, surpriseColor, takesColor, tone } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
@@ -1930,6 +1930,9 @@ async function sync($: EngineInterface): Promise<void> {
 const STATUS_TITLE = '**Peacock status**'
 // The icon shares the color's line, after this.
 const ICON_LABEL = ' · Icon: '
+// Where the status is drawn as a table, its first column is narrow, so the long labels are shorter there.
+const STATUS_LABELS: Record<string, string | undefined> = { 'Places on': 'On', 'Places off': 'Off', 'Automatic colors': 'Auto colors', 'Board activity': 'Activity' }
+const STATUS_LABEL_WIDTH = 11
 
 // What is set right now, as one block: /peacock status shows it, and so does every command that changes something.
 async function statusBlock($: EngineInterface): Promise<string> {
@@ -2314,16 +2317,11 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     const isAll = rest.length === 1 && rest[0]!.toLowerCase() === 'all'
     const unknown = isAll ? [] : rest.filter(word => placeOf(word) === undefined)
 
-    if (unknown.length > 0 && unknown.every(word => formerOf(word) !== undefined || isPage(word))) {
+    if (unknown.length > 0 && unknown.every(word => formerOf(word) !== undefined)) {
       const gone = [...new Set(unknown.map(formerOf))]
-      const why = [
-        ...(unknown.some(isPage) ? ['Peacock for Claude no longer tints the page behind the chat, so nothing changed. For your color there, pick a backdrop, such as /peacock backdrop bubbles.'] : []),
-        ...(gone.includes('outline') ? ['The line around the band is part of border now, with the one around your messages.'] : []),
-        ...(gone.includes('beside') ? ['The icon and name next to the message box are called footer now.'] : []),
-      ]
-      const others = [...new Set(rest.filter(word => !isPage(word)).map(currentPlace))]
+      const why = [...(gone.includes('outline') ? ['The line around the band is part of border now, with the one around your messages.'] : []), ...(gone.includes('beside') ? ['The icon and name next to the message box are called footer now.'] : [])]
 
-      return { text: [...why, ...(others.length === 0 ? [] : [`${unknown.some(isPage) ? 'For the rest, type' : 'Type'} /peacock ${verb} ${others.join(' ')}.`])].join(' ') }
+      return { text: `${why.join(' ')} Type /peacock ${verb} ${[...new Set(rest.map(currentPlace))].join(' ')}.` }
     }
 
     if (unknown.length > 0) {
@@ -2852,7 +2850,7 @@ export const register: Register = on => {
         next(e)
       )
     }
-    // The status is drawn here, not as markdown, so the color's line can carry a dot in that color.
+    // The status is drawn here as a small table, not as markdown, so its rows sit close and the color's can carry a dot in that color.
     const rows = block.split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2))
     const did = said.trim()
     // What follows the title on its own line: the version, as "· 1.2.3".
@@ -2875,20 +2873,28 @@ export const register: Register = on => {
             <Text bold color={title === undefined ? undefined : readableBoth(title)}>Peacock status</Text>
             {release !== '' && <Text dimColor>{release}</Text>}
           </Box>
-          {rows.map(row => {
+          {rows.map((row, index) => {
             const [label = '', ...rest] = row.split(': ')
-            const [value, icon] = rest.join(': ').split(ICON_LABEL)
+            const [value = '', icon] = rest.join(': ').split(ICON_LABEL)
+            const isColor = label === 'Color'
 
             return (
-              <Box key={`status-${label}`} flexDirection="row" gap={1}>
-                <Text>•</Text>
-                {label === 'Color' && <Text>Color:</Text>}
-                {/* The line has no icon while icons are hidden. Then there is no dot either, and the color's own words show it. */}
-                {label === 'Color' && shade !== undefined && icon !== undefined && <Text color={shade}>●</Text>}
-                {label === 'Color' && <Text color={icon === undefined && shade !== undefined ? readableBoth(shade, NAME_BAR) : undefined}>{value}</Text>}
-                {label === 'Color' && icon !== undefined && <Text>· Icon:</Text>}
-                {label === 'Color' && icon !== undefined && <Text color={shade}>{icon}</Text>}
-                {label !== 'Color' && <Text>{row}</Text>}
+              <Box key={`status-${label}`} flexDirection="column">
+                {/* A line costs a whole row in the terminal, so only the apps draw it. */}
+                {index > 0 && e.surface !== 'terminal' && <Box height={0.05} backgroundColor="promptBorder" />}
+                <Box flexDirection="row" gap={1}>
+                  <Box width={STATUS_LABEL_WIDTH} flexShrink={0}>
+                    <Text dimColor size="footnote">{STATUS_LABELS[label] ?? label}</Text>
+                  </Box>
+                  {/* The value keeps to its own column, so a long list wraps under itself. */}
+                  <Box flexDirection="row" flexWrap={isColor ? 'wrap' : 'nowrap'} columnGap={1} flexGrow={1} flexShrink={1} minWidth={0}>
+                    {/* The line has no icon while icons are hidden. Then there is no dot either, and the color's own words show it. */}
+                    {isColor && shade !== undefined && icon !== undefined && <Text color={shade} size="footnote">●</Text>}
+                    <Text color={isColor && icon === undefined && shade !== undefined ? readableBoth(shade, NAME_BAR) : undefined} size="footnote">{value}</Text>
+                    {icon !== undefined && <Text dimColor size="footnote">· Icon</Text>}
+                    {icon !== undefined && <Text color={shade} size="footnote">{icon}</Text>}
+                  </Box>
+                </Box>
               </Box>
             )
           })}
