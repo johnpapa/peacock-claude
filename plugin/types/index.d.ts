@@ -94,10 +94,10 @@ export type Opened = {
   text: string
 }
 
-/** What the color list needs to remember: a word it didn't know as a color, whether a click was saved, and whether more colors show. */
+/** What the color list needs to remember: a word it didn't know as a color, the color last saved from that box, and whether more colors show. */
 export type Tried = {
   text?: string
-  isSaved?: boolean
+  typed?: string
   isMore?: boolean
 }
 

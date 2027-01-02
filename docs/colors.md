@@ -43,7 +43,7 @@ These are built in, and each one shows clearly in light and dark mode:
 
 *The list `/peacock pick` opens.*
 
-Click a color, and it's saved for your project right away. Try as many as you like, then click **Done**. **More colors** opens a grid of 84 colors, where you can point at one to see its name or hex code, and a box to type any other.
+Click a color, and it's saved for your project right away. Try as many as you like, then click **Done**. **More colors** opens a grid of 84 colors, where you can point at one to see its name or hex code, and a box to type any other color.
 
 To add a color to your favorites, type `/peacock favorite save client work`.
 
@@ -51,7 +51,7 @@ To add a color to your favorites, type `/peacock favorite save client work`.
 
 Some colors nearly disappear into the page, such as bright yellow in light mode or navy in dark mode. The list uses the color you typed and offers the closest one that shows in both modes, one click away. When you type a command, such as `/peacock ffff00`, Peacock for Claude asks first. If you only ever use the other mode, keep yours.
 
-The 84 colors in the grid, the built-in ones among them, all show clearly in both modes.
+The 84 colors in the grid, the built-in ones among them, have at least 3:1 contrast against Claude's own light and dark pages. Other themes can differ slightly. Words get a lighter or darker shade [where they need one](#why-a-word-can-look-different-from-your-color).
 
 ## Choose where it shows
 

@@ -1233,7 +1233,7 @@ test('what the color list said about a wrong word is gone when the list opens ag
   await pane.unmount()
 })
 
-test('the color list opens short, says when a click is saved, and closes with Done', async ($, on) => {
+test('the color list opens short, says the same before and after a click, and closes with Done', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
@@ -1248,17 +1248,17 @@ test('the color list opens short, says when a click is saved, and closes with Do
     expect(JSON.stringify(await pane.drawn())).not.toContain('✓')
     expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
     expect(await says(/^(■ )?#b5179e$/)).toBeDefined()
-    expect(await says('Click a color to use it.')).toBeDefined()
+    expect(await says('Your color saves when you click it.')).toBeDefined()
 
     await pane.press({ key: 'pick-name-red' })
-    expect(await says('✓ Saved for notes-web.'), surface).toBeDefined()
-    expect(await says('Click a color to use it.')).toBeUndefined()
+    expect(await says('Your color saves when you click it.'), surface).toBeDefined()
+    expect(await says(/^(■ )?red \(/), surface).toBeDefined()
 
     // More colors adds to the list, stays open through a click, and takes nothing back when it closes.
     await pane.press({ key: 'pick-more' })
     await pane.press({ key: `shade-${COLORS.slate}` })
     expect(await pane.find({ key: 'pick-any' })).toBeDefined()
-    expect(await says('✓ Saved for notes-web.')).toBeDefined()
+    expect(await says('Your color saves when you click it.')).toBeDefined()
     await pane.press({ key: 'pick-more' })
     expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
     expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
@@ -1272,6 +1272,56 @@ test('the color list opens short, says when a click is saved, and closes with Do
     expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
     await pane.unmount()
   }
+})
+
+test('the color list says when a click was not saved, and what a typed color came to', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  store.set('favorites', { night: '#000080' })
+  await $.command.run(typed('pick'))
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
+
+  await pane.press({ key: 'pick-name-red' })
+  expect(toasts).toEqual([])
+  trouble = (call, key) => (call === 'set' && key.startsWith('look:') ? BUSY : undefined)
+  await pane.press({ key: 'pick-name-blue' })
+  expect(toasts).toEqual(["Couldn't save blue. Try again."])
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.red)
+  trouble = () => undefined
+  await pane.press({ key: 'pick-name-blue' })
+  expect(toasts).toHaveLength(1)
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
+
+  // Said by the box, and only while it is still so.
+  await pane.press({ key: 'pick-more' })
+  await pane.input({ key: 'pick-any', text: 'B5179E' })
+  expect(JSON.stringify(await pane.drawn())).toContain('✓ Using ')
+  await $.command.run(typed('green'))
+  expect(JSON.stringify(await pane.drawn())).not.toContain('✓ Using ')
+  await pane.press({ key: 'pick-more' })
+
+  // A favorite can be hard to see too, and says so with More colors closed.
+  await pane.press({ key: 'pick-Your favorites-night' })
+  expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
+  expect(await says('Hard to see in dark mode.')).toBeDefined()
+  await pane.press({ key: 'pick-closest' })
+  expect(await says(/^Hard to see/)).toBeUndefined()
+  await pane.unmount()
+})
+
+test('a color settled while the app moves the session is saved for the project', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  movedFrom = '/home/me/.claude/spares/spare-Ab12Cd'
+  whileAsked = () => {
+    movedFrom = undefined
+  }
+  const reply = (await $.command.run(typed('ffff00'))).text
+  whileAsked = () => {}
+  expect(reply).toMatch(/notes-web is now #d3d317/)
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe('#d3d317')
+  expect([...store.keys()].some(key => key.startsWith('look:/home/me'))).toBe(false)
 })
 
 test('a favorite does not take the name of a named color', async ($, on) => {

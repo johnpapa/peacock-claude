@@ -20,8 +20,9 @@ const SHADE_WIDTH = 2
 const SHADES_ACROSS = 12
 const SHADE_MOST = 26
 const SHADE_LEAST = 14
-// A narrow guess at the points in one of the columns the app gives a panel's width in, so that a row of the grid always fits.
-const PANEL_COLUMN = 7.2
+// The most points to count on in one of the columns the app gives a panel's width in. How wide one is follows the person's
+// text size, and can't be worked out in a narrow chat, so this is on the small side: a row of the grid has to fit.
+const PANEL_COLUMN = 6
 // The small square in front of a color's name in the app, in points.
 const SWATCH = 14
 // The first word of every command, for guessing what a mistyped one meant.
@@ -2510,10 +2511,12 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (color === undefined) {
       return { text: `Nothing changed: ${current.isPlain ? `${project} still has no color` : `${project} is still ${current.color}`}.${note}` }
     }
-    await editLook($, key, { color })
+    // The app can move a new session from an empty folder to its project while the question waits for an answer.
+    const now = await resolveLook($)
+    await editLook($, `look:${now.root}`, { color })
     await apply($)
 
-    return done($, `${project} is now ${color !== picked || colorWord(value).startsWith('#') ? color : `${colorWord(value)} (${color})`}.${note} Every session in this project picks it up within 15 seconds.`)
+    return done($, `${inReply(now.name)} is now ${color !== picked || colorWord(value).startsWith('#') ? color : `${colorWord(value)} (${color})`}.${note} Every session in this project picks it up within 15 seconds.`)
   }
 
   if ((verb === 'show' || verb === 'hide') && rest.some(isDetails)) {
@@ -3242,7 +3245,7 @@ export const register: Register = on => {
 
     // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
     // one tried would fill the chat.
-    const choose = (color: string): Promise<void> => {
+    const choose = (color: string, isTyped = false): Promise<void> => {
       picks += 1
       const mine = picks
       picking = picking
@@ -3252,8 +3255,15 @@ export const register: Register = on => {
             return
           }
           const now = await resolveLook($)
-          await editLook($, `look:${now.root}`, { color })
-          await update($, tried, was => ({ isMore: was?.isMore === true, isSaved: true }))
+          try {
+            await editLook($, `look:${now.root}`, { color })
+          } catch {
+            // As while another session holds the file. A toast, because the top of a scrolled panel can be out of sight.
+            await $.ui.toast(`Couldn't save ${ownName(color)}. Try again.`)
+
+            return
+          }
+          await update($, tried, was => ({ isMore: was?.isMore === true, ...(isTyped ? { typed: color } : {}) }))
           await apply($)
         })
 
@@ -3263,7 +3273,7 @@ export const register: Register = on => {
       const color = typedColor(text)
 
       if (color !== undefined) {
-        await choose(color)
+        await choose(color, true)
 
         return
       }
@@ -3277,7 +3287,7 @@ export const register: Register = on => {
     const Svg = e.surface === 'desktop' && (await hasCards($)) ? $.ui.resolve(e).Svg : undefined
     const isBlock = e.surface === 'terminal' && (await hasCards($))
     const across = e.props.bodyColumns
-    const size = typeof across === 'number' && across > 0 ? Math.min(Math.max(Math.floor((across * PANEL_COLUMN) / SHADES_ACROSS), SHADE_LEAST), SHADE_MOST) : SHADE_MOST
+    const size = typeof across === 'number' && across > 0 ? Math.min(Math.max(Math.floor((across * Math.min(columnWidth(chat.now, chat.room), PANEL_COLUMN)) / SHADES_ACROSS), SHADE_LEAST), SHADE_MOST) : SHADE_MOST
     const shade = (color: string) => {
       const props = {
         key: `shade-${color}`,
@@ -3364,13 +3374,13 @@ export const register: Register = on => {
       <Box flexDirection="column" gap="md">
         {/* The color in use, in words. A tick below shows where it is. */}
         <Box flexDirection="column">
-          <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
-          {inUse === undefined ? <Text>None yet.</Text> : withSwatch(inUse, called(inUse))}
-          {/* Always one line of words and the button, so that nothing below moves after a click. */}
           <Box gap="sm" alignItems="center" justifyContent="space-between">
-            <Text>{attempt?.isSaved === true && current !== null ? `✓ Saved for ${current.name}.` : 'Click a color to use it.'}</Text>
+            <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
             <Button key="pick-done" variant="primary" onPress={close}>Done</Button>
           </Box>
+          {inUse === undefined ? <Text>None yet.</Text> : withSwatch(inUse, called(inUse))}
+          {/* The same words before and after a click: the tick and the line above say what is in use. */}
+          <Text>Your color saves when you click it.</Text>
           {hides !== undefined && <Text>{hides}</Text>}
         </Box>
         {named('Named colors', 'pick-name', COLORS)}
@@ -3391,19 +3401,6 @@ export const register: Register = on => {
         {isMore && (
           <Box flexDirection="column" gap="md">
             <Box flexDirection="column">
-              <Text bold>Type a color</Text>
-              <Input key="pick-any" placeholder="such as b5179e or teal" value={attempt?.text ?? ''} submitLabel="Use" onSubmit={attemptColor} />
-              {attempt?.text !== undefined && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
-              {near !== undefined && (
-                <Box gap="sm" flexWrap="wrap" alignItems="center">
-                  <Text>Hard to see in {goneMode} mode.</Text>
-                  <Button key="pick-closest" label={`Use ${near}`} variant="primary" onPress={() => choose(near)}>
-                    {withSwatch(near, `Use ${near}`)}
-                  </Button>
-                </Box>
-              )}
-            </Box>
-            <Box flexDirection="column">
               <Box gap="sm">
                 <Text bold>Pick a color</Text>
                 {/* Each color's name sits here unseen until the pointer is on that color, so nothing moves. */}
@@ -3419,6 +3416,22 @@ export const register: Register = on => {
                 {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap={Svg === undefined ? 'wrap' : 'nowrap'} gap={rowGap}>{row.map(shade)}</Box>)}
               </Box>
             </Box>
+            <Box flexDirection="column">
+              <Text bold>Type a color</Text>
+              <Input key="pick-any" placeholder="such as b5179e or teal" value={attempt?.text ?? ''} submitLabel="Apply" onSubmit={attemptColor} />
+              {attempt?.text !== undefined && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
+              {/* A typed color may have no square to tick, and the top can be out of sight. */}
+              {inUse !== undefined && attempt?.typed === inUse && <Text>✓ Using {called(inUse)}.</Text>}
+            </Box>
+          </Box>
+        )}
+        {/* Last, so that nothing moves when it comes and goes. A favorite can be hard to see too. */}
+        {near !== undefined && (
+          <Box gap="sm" flexWrap="wrap" alignItems="center">
+            <Text>Hard to see in {goneMode} mode.</Text>
+            <Button key="pick-closest" label={`Use ${near}`} variant="primary" onPress={() => choose(near)}>
+              {withSwatch(near, `Use ${near}`)}
+            </Button>
           </Box>
         )}
       </Box>
