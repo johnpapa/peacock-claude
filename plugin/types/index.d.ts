@@ -94,9 +94,8 @@ export type Opened = {
   text: string
 }
 
-/** What the color list needs to remember: what was typed in its box, and whether more colors show. */
+/** Whether the color list shows its grid too. */
 export type Tried = {
-  text?: string
   isMore?: boolean
 }
 

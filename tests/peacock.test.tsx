@@ -12,9 +12,9 @@ const BAND = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
-// Opens the grid and the box for any color, which the color list keeps behind a button.
+// Opens the grid, which the color list keeps behind a button.
 const openMore = async (pane: { find: (query: { key: string }) => Promise<unknown>; press: (target: { key: string }) => Promise<unknown> }): Promise<void> => {
-  if ((await pane.find({ key: 'pick-any' })) === undefined) {
+  if ((await pane.find({ key: `shade-${COLORS.slate}` })) === undefined) {
     await pane.press({ key: 'pick-more' })
   }
 }
@@ -1177,7 +1177,7 @@ test('a typed color that nearly disappears is asked about: the closest, their ow
   expect(asks).toEqual([])
 })
 
-test('the color list takes any color in its box at once, and offers the closest to one that nearly disappears', async ($, on) => {
+test('the color list has only colors that show in both modes, and says which each one is', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('teal'))
@@ -1191,23 +1191,9 @@ test('the color list takes any color in its box at once, and offers the closest 
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
     await openMore(pane)
 
-    await pane.input({ key: 'pick-any', text: 'nonsense' })
-    expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ }), surface).toBeDefined()
-    await pane.input({ key: 'pick-any', text: '  ' })
-    expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ }), surface).toBeUndefined()
-    expect(color()).toBe(COLORS.teal)
-
-    // One that nearly disappears is used at once too, and the closest that shows is a click away.
-    await pane.input({ key: 'pick-any', text: 'ffff00' })
-    expect(color()).toBe('#ffff00')
-    expect(await pane.find({ type: 'Text', text: 'Hard to see in light mode. Try this instead:' }), surface).toBeDefined()
-    await pane.press({ key: 'pick-closest' })
-    expect(color()).toBe('#d3d317')
-    expect(await pane.find({ key: 'pick-closest' })).toBeUndefined()
-    await pane.input({ key: 'pick-any', text: '000000' })
-    expect(await pane.find({ type: 'Text', text: 'Hard to see in dark mode. Try this instead:' }), surface).toBeDefined()
-    await pane.input({ key: 'pick-any', text: 'B5179E' })
-    expect(color()).toBe('#b5179e')
+    // No box for any other: the command takes those, and asks about one that nearly disappears.
+    expect(await pane.findAll({ type: 'Input' }), surface).toEqual([])
+    expect(await pane.find({ type: 'Text', text: /Hard to see/ })).toBeUndefined()
     // Each color says which it is, also where only a dot is drawn.
     expect((await pane.find({ key: `shade-${COLORS.slate}` }))?.props.label, surface).toBe('slate (#64748b)')
     expect((await pane.find({ key: `shade-${SHADES[6]![0]}` }))?.props.label, surface).toBe(SHADES[6]![0])
@@ -1218,19 +1204,6 @@ test('the color list takes any color in its box at once, and offers the closest 
   // It never asks, and stays open through every pick.
   expect(asks).toEqual([])
   expect(closed.length).toBe(before)
-})
-
-test('what the color list said about a wrong word is gone when the list opens again', async ($, on) => {
-  engine(on)
-  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  await $.command.run(typed('pick'))
-  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  await openMore(pane)
-  await pane.input({ key: 'pick-any', text: 'nonsense' })
-  expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ })).toBeDefined()
-  await $.command.run(typed('pick'))
-  expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ })).toBeUndefined()
-  await pane.unmount()
 })
 
 test('the color list opens short, says the same before and after a click, and closes with Done', async ($, on) => {
@@ -1246,7 +1219,7 @@ test('the color list opens short, says the same before and after a click, and cl
     const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
     expect(await keys(), surface).toEqual(['pick-done', ...Object.keys(COLORS).map(name => `pick-name-${name}`), 'pick-more'])
     expect(JSON.stringify(await pane.drawn())).not.toContain('✓')
-    expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
+    expect(await pane.find({ key: `shade-${COLORS.slate}` })).toBeUndefined()
     expect(await says(/^(■ )?#b5179e$/)).toBeDefined()
     expect(await says('Your color saves when you click it.')).toBeDefined()
 
@@ -1257,10 +1230,10 @@ test('the color list opens short, says the same before and after a click, and cl
     // More colors adds to the list, stays open through a click, and takes nothing back when it closes.
     await pane.press({ key: 'pick-more' })
     await pane.press({ key: `shade-${COLORS.slate}` })
-    expect(await pane.find({ key: 'pick-any' })).toBeDefined()
+    expect(await pane.find({ key: `shade-${COLORS.slate}` })).toBeDefined()
     expect(await says('Your color saves when you click it.')).toBeDefined()
     await pane.press({ key: 'pick-more' })
-    expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
+    expect(await pane.find({ key: `shade-${COLORS.slate}` })).toBeUndefined()
     expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
 
     // Done closes it and changes nothing. The next time, it opens short again.
@@ -1274,10 +1247,9 @@ test('the color list opens short, says the same before and after a click, and cl
   }
 })
 
-test('the color list says when a click was not saved, and keeps a typed color in its box', async ($, on) => {
+test('the color list says when a click was not saved', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  store.set('favorites', { night: '#000080' })
   await $.command.run(typed('pick'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
   const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
@@ -1293,28 +1265,6 @@ test('the color list says when a click was not saved, and keeps a typed color in
   expect(toasts).toHaveLength(1)
   expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
 
-  // Kept as typed, until another color is clicked.
-  const held = async () => (await pane.find({ key: 'pick-any' }))?.props.value
-  await pane.press({ key: 'pick-more' })
-  await pane.input({ key: 'pick-any', text: 'B5179E' })
-  expect(await held()).toBe('B5179E')
-  await pane.press({ key: 'pick-name-red' })
-  expect(await held()).toBe('')
-  await pane.input({ key: 'pick-any', text: ' teal ' })
-  expect(await held()).toBe('teal')
-  await pane.press({ key: 'pick-more' })
-  await pane.press({ key: 'pick-more' })
-  expect(await held()).toBe('teal')
-  await pane.press({ key: `shade-${COLORS.slate}` })
-  expect(await held()).toBe('')
-  await pane.press({ key: 'pick-more' })
-
-  // A favorite can be hard to see too, and says so with More colors closed.
-  await pane.press({ key: 'pick-Your favorites-night' })
-  expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
-  expect(await says('Hard to see in dark mode. Try this instead:')).toBeDefined()
-  await pane.press({ key: 'pick-closest' })
-  expect(await says(/^Hard to see/)).toBeUndefined()
   await pane.unmount()
 })
 

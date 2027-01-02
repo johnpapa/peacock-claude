@@ -136,7 +136,7 @@ const GROUPS: [string, [string, string][]][] = [
   ['Color', [
     ['/peacock color <name or hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or any hex, with or without the #, such as b5179e. By itself, it opens the grid`],
     ['/peacock <name or hex>', 'the same, shorter, such as /peacock blue'],
-    ['/peacock pick', 'open a grid of 84 colors and click one, or type any other'],
+    ['/peacock pick', 'open a list of colors and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
     ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left'],
     ['/peacock auto off', 'only the projects you set have a color'],
@@ -2322,7 +2322,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     await update($, tried, () => null)
     const opened = await openPanel($, PICKER, 'Peacock colors')
 
-    return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project, or type any other in its box.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
+    return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project. For any other, type /peacock color and its hex code.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }
 
   if (verb === 'auto') {
@@ -3234,18 +3234,19 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The color in use, then the ones with a name. The grid and the box for any other are behind a button.
+  // The color in use, then the ones with a name. The grid is behind a button. Every color here shows in both
+  // modes, a favorite aside: any other is for the command, which asks about one that nearly disappears.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
-    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const current = await read($, look)
     const favorites = await readFavorites($)
 
-    const attempt = await read($, tried)
+    const isMore = (await read($, tried))?.isMore === true
     const inUse = current !== null && !current.isPlain ? current.color : undefined
 
     // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
     // one tried would fill the chat.
-    const choose = (color: string, text?: string): Promise<void> => {
+    const choose = (color: string): Promise<void> => {
       picks += 1
       const mine = picks
       picking = picking
@@ -3263,22 +3264,10 @@ export const register: Register = on => {
 
             return
           }
-          await update($, tried, was => ({ isMore: was?.isMore === true, ...(text === undefined ? {} : { text }) }))
           await apply($)
         })
 
       return picking
-    }
-    const attemptColor = async (text: string): Promise<void> => {
-      const color = typedColor(text)
-
-      if (color !== undefined) {
-        // Not waited for: a terminal empties the box once this returns, and the typed color has to come after that.
-        choose(color, text.trim()).catch(() => undefined)
-
-        return
-      }
-      await update($, tried, was => ({ isMore: was?.isMore === true, ...(text.trim() === '' ? {} : { text }) }))
     }
     // A built-in color goes by its name too, any other by its hex value alone.
     const ownName = (color: string): string => Object.keys(COLORS).find(one => COLORS[one] === color) ?? color
@@ -3334,9 +3323,6 @@ export const register: Register = on => {
           <Text color={color}>■</Text> {words}
         </Text>
       )
-    // One that nearly disappears is used all the same, with the closest that shows a click away.
-    const goneMode = inUse === undefined ? undefined : goneIn(inUse)
-    const near = inUse === undefined || goneMode === undefined ? undefined : closest(inUse)
     const close = async (): Promise<void> => {
       await update($, tried, () => null)
       await $.ui.close({ id: PICKER }).catch(() => undefined)
@@ -3368,10 +3354,6 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
-    const isMore = attempt?.isMore === true
-    // What was typed stays in the box until another color is clicked.
-    const typedText = attempt?.text ?? ''
-    const isWrong = typedText !== '' && typedColor(typedText) === undefined
     const moreWords = isMore ? 'Fewer colors' : 'More colors'
 
     return (
@@ -3391,7 +3373,7 @@ export const register: Register = on => {
         {Object.keys(favorites).length > 0 && named('Your favorites', 'pick-Your favorites', favorites)}
         <Box>
 {/* An arrow to unfold, as the board has. */}
-          <Button key="pick-more" label={moreWords} {...(Svg === undefined ? {} : { plain: true as const })} onPress={() => update($, tried, was => ({ ...was, isMore: !isMore }))}>
+          <Button key="pick-more" label={moreWords} {...(Svg === undefined ? {} : { plain: true as const })} onPress={() => update($, tried, () => ({ isMore: !isMore }))}>
             {Svg === undefined ? (
               moreWords
             ) : (
@@ -3403,37 +3385,21 @@ export const register: Register = on => {
           </Button>
         </Box>
         {isMore && (
-          <Box flexDirection="column" gap="md">
-            <Box flexDirection="column">
-              <Box gap="sm">
-                <Text bold>Pick a color</Text>
-                {/* Each color's name sits here unseen until the pointer is on that color, so nothing moves. */}
-                <Box flexGrow={1} height={1}>
-                  {SHADES.flat().map(color => (
-                    <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
-                      <Text dimColor>{called(color)}</Text>
-                    </Box>
-                  ))}
-                </Box>
-              </Box>
-              <Box flexDirection="column" gap={rowGap}>
-                {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap={Svg === undefined ? 'wrap' : 'nowrap'} gap={rowGap}>{row.map(shade)}</Box>)}
+          <Box flexDirection="column">
+            <Box gap="sm">
+              <Text bold>Pick a color</Text>
+              {/* Each color's name sits here unseen until the pointer is on that color, so nothing moves. */}
+              <Box flexGrow={1} height={1}>
+                {SHADES.flat().map(color => (
+                  <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
+                    <Text dimColor>{called(color)}</Text>
+                  </Box>
+                ))}
               </Box>
             </Box>
-            <Box flexDirection="column">
-              <Text bold>Type a color</Text>
-              <Input key="pick-any" placeholder="such as b5179e or teal" value={typedText} submitLabel="Apply" onSubmit={attemptColor} />
-              {isWrong && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
+            <Box flexDirection="column" gap={rowGap}>
+              {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap={Svg === undefined ? 'wrap' : 'nowrap'} gap={rowGap}>{row.map(shade)}</Box>)}
             </Box>
-          </Box>
-        )}
-        {/* Last, so that nothing moves when it comes and goes. A favorite can be hard to see too. */}
-        {near !== undefined && (
-          <Box flexDirection="column" alignItems="flex-start" gap="xs">
-            <Text>Hard to see in {goneMode} mode. Try this instead:</Text>
-            <Button key="pick-closest" label={`Use ${near}`} onPress={() => choose(near)}>
-              {withSwatch(near, `Use ${near}`)}
-            </Button>
           </Box>
         )}
       </Box>
