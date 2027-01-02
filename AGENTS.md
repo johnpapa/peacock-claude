@@ -72,7 +72,8 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 
 ## Product rules
 
-- **Exact colors.** Every place uses the color the person chose. Only `headings` and `tools` may take a lighter or darker shade, and only where the exact color wouldn't be readable.
+- **Exact colors, readable words.** Icons, lines and fills use the color the person chose. Words in that color take a shade for each mode that reads at 4.5:1: `linkShades` in `plugin/hooks/identity.ts` for words the theme colors, which keeps the exact color where it reads, and `shadesOf` for words the mod draws. Save only the color the person chose, never a shade.
+- **The app never tells a mod the mode.** A theme carries a color for each, and the app picks. Text a mod draws takes one color, so `inColor` in `plugin/hooks/register.tsx` draws it twice in one spot, over the app's own text color. Use it for any words in a project's color.
 - **Off by default.** New places and options start off.
 - **Ask before anything destructive.** Never wipe favorites.
 - **Confirm and show.** A command says what it changed, and shows the status after a change.
