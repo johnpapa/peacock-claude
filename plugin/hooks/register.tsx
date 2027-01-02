@@ -109,7 +109,7 @@ const NEXT: Record<string, string> = {
   help: 'list every command',
   status: 'what is set right now',
   color: 'set the color, such as /peacock color blue, or choose from a grid',
-  pick: 'choose any color from a grid',
+  pick: 'choose a color from a grid',
   surprise: 'a random color',
   icon: 'set the icon',
   auto: 'a color for every project, without asking',
@@ -963,7 +963,8 @@ async function editLook($: EngineInterface, key: string, change: Saved): Promise
   if (change.color !== undefined) {
     // The automatic color it had is free for another project. One left behind does no harm: the picked color counts.
     await edit($, `${GIVEN}${key.slice('look:'.length)}`, () => undefined).catch(() => undefined)
-    await endHint($)
+    // The color is saved by now, so a busy file here is no failure: the line goes with the next pick.
+    await endHint($).catch(() => undefined)
   }
 }
 
@@ -1226,53 +1227,6 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   } catch {
     return false
   }
-}
-
-/** Saves this project's color as a favorite, or removes one, after asking about any it would lose. Returns what to say. */
-async function editFavorite($: EngineInterface, current: Look, act: 'save' | 'remove', name: string): Promise<string> {
-  if (act === 'save' && current.isPlain) {
-    return `${inReply(current.name)} has no color to save yet. Set one first, such as /peacock blue.`
-  }
-  // It would say one color and could hold another. One saved by an older version still works, and can be removed.
-  if (act === 'save' && own(COLORS, name)) {
-    return `Nothing was saved: ${name} is a named color already. Give your favorite another name.`
-  }
-  const favorites = await readFavorites($)
-  const removed = own(favorites, name) ? favorites[name] : undefined
-
-  if (act === 'remove' && removed === undefined) {
-    return `No favorite named "${name}".`
-  }
-  if (act === 'remove' && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
-    return 'Nothing was deleted.'
-  }
-  if (act === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
-    return `Nothing was saved. "${name}" is still ${removed}.`
-  }
-  // The yes was about the color in the question. If the name holds another one by now, nothing is replaced or deleted.
-  let changed: string | undefined
-  await edit($, 'favorites', saved => {
-    const now = (saved ?? {}) as Record<string, string>
-    const held = own(colorsIn(now), name) ? now[name] : undefined
-    // Saving the color it already holds changes nothing, so that needs no question.
-    changed = held !== removed && !(act === 'save' && held === current.color) ? held : undefined
-
-    if (changed !== undefined) {
-      return now
-    }
-
-    return act === 'save' ? { ...now, [name]: current.color } : Object.fromEntries(Object.entries(now).filter(([one]) => one !== name))
-  })
-
-  // The color list may be open, and it lists the favorites.
-  await apply($)
-  await $.ui.invalidate('ui.render')
-
-  if (changed !== undefined) {
-    return `Nothing was ${act === 'save' ? 'saved' : 'deleted'}: another session just set "${name}" to ${changed}. Run it again to change that one.`
-  }
-
-  return act === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : `Removed "${name}".`
 }
 
 /**
@@ -2639,7 +2593,51 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (first === 'save' || first === 'remove') {
       const name = more.join(' ').toLowerCase()
 
-      return { text: name === '' ? `Give a name, such as /peacock favorite ${first} client work` : await editFavorite($, current, first, name) }
+      if (name === '') {
+        return { text: `Give a name, such as /peacock favorite ${first} client work` }
+      }
+      if (first === 'save' && current.isPlain) {
+        return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
+      }
+      // It would say one color and could hold another. One saved by an older version still works, and can be removed.
+      if (first === 'save' && own(COLORS, name)) {
+        return { text: `Nothing was saved: ${name} is a named color already. Give your favorite another name.` }
+      }
+      const removed = own(favorites, name) ? favorites[name] : undefined
+
+      if (first === 'remove' && removed === undefined) {
+        return { text: `No favorite named "${name}".` }
+      }
+      if (first === 'remove' && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
+        return { text: 'Nothing was deleted.' }
+      }
+      if (first === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
+        return { text: `Nothing was saved. "${name}" is still ${removed}.` }
+      }
+      // The yes was about the color in the question. If the name holds another one by now, nothing is replaced or deleted.
+      let changed: string | undefined
+      await edit($, 'favorites', saved => {
+        const now = (saved ?? {}) as Record<string, string>
+        const held = own(colorsIn(now), name) ? now[name] : undefined
+        // Saving the color it already holds changes nothing, so that needs no question.
+        changed = held !== removed && !(first === 'save' && held === current.color) ? held : undefined
+
+        if (changed !== undefined) {
+          return now
+        }
+
+        return first === 'save' ? { ...now, [name]: current.color } : Object.fromEntries(Object.entries(now).filter(([one]) => one !== name))
+      })
+
+      // The color list may be open, and it lists the favorites.
+      await apply($)
+      await $.ui.invalidate('ui.render')
+
+      if (changed !== undefined) {
+        return { text: `Nothing was ${first === 'save' ? 'saved' : 'deleted'}: another session just set "${name}" to ${changed}. Run it again to change that one.` }
+      }
+
+      return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : `Removed "${name}".` }
     }
     const name = rest.join(' ').toLowerCase()
     const color = own(favorites, name) ? parseColor(favorites[name] ?? '') : undefined
@@ -3341,7 +3339,7 @@ export const register: Register = on => {
     const across = e.props.bodyColumns
     const size = typeof across === 'number' && across > 0 ? Math.min(Math.max(Math.round((across * PANEL_COLUMN) / SHADES_ACROSS), SWATCH), TILE_MOST) : TILE_MOST
     // Colors with their names in sight. In the app they line up in three columns with no gray behind them, and a longer name takes
-    // the room it needs.
+    // the room it needs, up to the panel's width.
     const named = (title: string, prefix: string, colors: Record<string, string>) => (
       <Box flexDirection="column">
         <Text bold>{title}</Text>
@@ -3356,7 +3354,7 @@ export const register: Register = on => {
                 <Button {...props} plain>
                   <Box gap="xs" alignItems="center" paddingRight={1}>
                     <Svg source={tileSvg(color, size, color === inUse)} width={size} height={size} alt="" />
-                    <Text bold={color === inUse}>{name}</Text>
+                    <Text bold={color === inUse} wrap="truncate-end">{name}</Text>
                   </Box>
                 </Button>
               </Box>

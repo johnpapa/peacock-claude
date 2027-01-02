@@ -1,5 +1,7 @@
 // The small pictures on the board and the nudges: arrows, status marks and pointer lines.
 
+import { contrast } from './identity'
+
 // The arrow beside a group's title: down while it is open, right while it is folded.
 export const foldArrow = (isOpen: boolean): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
@@ -43,9 +45,10 @@ const square = (size: number, inner: string): string => `<svg xmlns="http://www.
 
 export const swatchSvg = (color: string, size: number): string => square(size, `<rect width="32" height="32" fill="${color}"/>`)
 
+/** The tick is white, or dark on a favorite too pale for white. */
 export const tileSvg = (color: string, size: number, isTicked: boolean): string =>
   square(
     size,
     `<rect x=".75" y=".75" width="30.5" height="30.5" fill="${color}"/>` +
-      (isTicked ? '<path d="M9 16.5l5 5 9-10" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' : ''),
+      (isTicked ? `<path d="M9 16.5l5 5 9-10" fill="none" stroke="${contrast(color, '#ffffff') >= 3 ? '#ffffff' : '#1f1e1b'}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` : ''),
   )

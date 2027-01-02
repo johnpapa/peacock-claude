@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { autoLook, closest, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, elapsedWords, goneIn, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PAGES, PLACES, SHADES, shadesOf, statusText, surpriseColor, typedColor } from '../hooks/identity'
+import { tileSvg } from '../hooks/marks'
 import type { Place } from '../hooks/identity'
 import { Activity, hideLogins, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
@@ -1253,6 +1254,48 @@ test('the color list says when a click was not saved', async ($, on) => {
   expect(toasts).toHaveLength(1)
   expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
 
+  await pane.unmount()
+})
+
+test('a first pick is used and not called unsaved when only the line on how to pick could not be put away', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  store.set('start', true)
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  trouble = (call, key) => (call === 'set' && key === 'start' ? BUSY : undefined)
+  await pane.press({ key: 'pick-name-blue' })
+  expect(toasts).toEqual([])
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
+  expect(JSON.stringify(painted.at(-1))).toContain(COLORS.blue)
+  expect(store.get('start')).toBe(true)
+  // The next pick puts the line away.
+  trouble = () => undefined
+  await pane.press({ key: 'pick-name-red' })
+  expect(store.get('start')).toBe(false)
+  await pane.unmount()
+})
+
+test('the tick in the color list stands out on every color, a pale favorite too', () => {
+  for (const color of [...SHADES.flat(), ...Object.values(COLORS), '#ffff00', '#ffffff', '#000080', '#000000', '#d3d317']) {
+    const tick = /stroke="(#[0-9a-f]{6})"/.exec(tileSvg(color, 32, true))?.[1]
+    expect(contrast(tick!, color), color).toBeGreaterThanOrEqual(3)
+  }
+  for (const color of SHADES.flat()) expect(tileSvg(color, 32, true)).toContain('#ffffff')
+  expect(tileSvg('#ffff00', 32, false)).not.toContain('stroke')
+})
+
+test('a favorite with a very long name is cut at the edge of the color list, and its label has all of it', async ($, on) => {
+  const store = engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const long = 'the very long name of a client who pays well'
+  store.set('favorites', { [long]: '#b5179e', sun: '#ffff00' })
+  const pane = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 30 }, requestId: 'peacock-colors', surface: 'desktop' })
+  const drawn = JSON.stringify(await pane.drawn())
+  expect(drawn).toContain('"wrap":"truncate-end"')
+  expect(drawn).toContain(`"label":"${long}"`)
+  await pane.press({ key: `pick-Your favorites-${long}` })
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe('#b5179e')
   await pane.unmount()
 })
 
