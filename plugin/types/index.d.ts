@@ -94,17 +94,10 @@ export type Opened = {
   text: string
 }
 
-/** Whether the color list shows its grid too. */
-export type Tried = {
-  isMore?: boolean
-}
-
 declare module 'claude-code' {
   interface PluginState {
     peacock: {
       look: Shaped<Look | null>
-      /** In memory only: never saved. */
-      tried: Shaped<Tried | null>
       status: Shaped<Status>
       opened: Shaped<Opened | null>
       rows: Shaped<Row[]>

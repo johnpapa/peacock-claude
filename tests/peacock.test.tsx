@@ -12,13 +12,6 @@ const BAND = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
-// Opens the grid, which the color list keeps behind a button.
-const openMore = async (pane: { find: (query: { key: string }) => Promise<unknown>; press: (target: { key: string }) => Promise<unknown> }): Promise<void> => {
-  if ((await pane.find({ key: `shade-${COLORS.slate}` })) === undefined) {
-    await pane.press({ key: 'pick-more' })
-  }
-}
-
 const PANE = {
   plugin: 'peacock',
   component: 'Pane',
@@ -1189,8 +1182,6 @@ test('the color list has only colors that show in both modes, and says which eac
     await $.command.run(typed('teal'))
     await $.command.run(typed('pick'))
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
-    await openMore(pane)
-
     // No box for any other: the command takes those, and asks about one that nearly disappears.
     expect(await pane.findAll({ type: 'Input' }), surface).toEqual([])
     expect(await pane.find({ type: 'Text', text: /Hard to see/ })).toBeUndefined()
@@ -1206,43 +1197,40 @@ test('the color list has only colors that show in both modes, and says which eac
   expect(closed.length).toBe(before)
 })
 
-test('the color list opens short, says the same before and after a click, and closes with Done', async ($, on) => {
+test('the color list shows every color at once, and says the same before and after a click', async ($, on) => {
   const store = engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const names = Object.keys(COLORS).map(name => `pick-name-${name}`)
+  const grid = SHADES.flat().map(color => `shade-${color}`)
 
   for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
-    // A color that is neither named nor a favorite is said at the top, and nothing in the short list is ticked.
+    // A color that is in none of the rows is said at the top, and nothing is ticked.
     await $.command.run(typed('#b5179e'))
     await $.command.run(typed('pick'))
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
     const keys = async () => (await pane.findAll({ type: 'Button' })).map(node => node.key)
     const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
-    expect(await keys(), surface).toEqual(['pick-done', ...Object.keys(COLORS).map(name => `pick-name-${name}`), 'pick-more'])
+    // No favorites yet, so nothing stands for them.
+    expect(await keys(), surface).toEqual([...names, ...grid])
+    expect(await says('Your favorites')).toBeUndefined()
     expect(JSON.stringify(await pane.drawn())).not.toContain('✓')
-    expect(await pane.find({ key: `shade-${COLORS.slate}` })).toBeUndefined()
     expect(await says(/^(■ )?#b5179e$/)).toBeDefined()
     expect(await says('Your color saves when you click it.')).toBeDefined()
 
     await pane.press({ key: 'pick-name-red' })
     expect(await says('Your color saves when you click it.'), surface).toBeDefined()
-    expect(await says(/^(■ )?red \(/), surface).toBeDefined()
-
-    // More colors adds to the list, stays open through a click, and takes nothing back when it closes.
-    await pane.press({ key: 'pick-more' })
+    expect((await pane.findAll({ type: 'Text', text: /^(■ )?red \(/ })).some(node => node.props.dimColor !== true), surface).toBe(true)
     await pane.press({ key: `shade-${COLORS.slate}` })
-    expect(await pane.find({ key: `shade-${COLORS.slate}` })).toBeDefined()
-    expect(await says('Your color saves when you click it.')).toBeDefined()
-    await pane.press({ key: 'pick-more' })
-    expect(await pane.find({ key: `shade-${COLORS.slate}` })).toBeUndefined()
     expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
 
-    // Done closes it and changes nothing. The next time, it opens short again.
-    await pane.press({ key: 'pick-more' })
-    closed.length = 0
-    await pane.press({ key: 'pick-done' })
-    expect(closed).toContain('peacock-colors')
-    closed.length = 0
-    expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
+    // Favorites go between the two, by name.
+    await $.command.run(typed('favorite save mine'))
+    expect(await keys(), surface).toEqual([...names, 'pick-Your favorites-mine', ...grid])
+    expect(await says(/^(■ )?mine( ✓)?$/), surface).toBeDefined()
+    await $.command.run(typed('favorite remove mine'))
+    // Only the app lacks the built-in names in sight: it has a pointer, and a phone may not.
+    expect((await says(/^■ teal$/)) === undefined, surface).toBe(surface === 'desktop')
     await pane.unmount()
   }
 })
@@ -1302,15 +1290,25 @@ test('in the app the grid is squares, twelve across, in any width of panel', asy
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('teal'))
 
+  await $.command.run(typed('favorite save mine'))
+
   for (const bodyColumns of [0, 20, 31, 42, 49, 120]) {
     const pane = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, requestId: 'peacock-colors', surface: 'desktop' })
-    await openMore(pane)
-    const pictures = (await pane.findAll({ type: 'Svg' })).map(node => node.props as { width: number; height: number })
-    expect(pictures.length).toBeGreaterThan(84)
+    // The app shrinks a row to fit only when nothing in it has a width of its own, and it grows no wider than the drawing.
+    const rows = (await pane.findAll({ type: 'Box' })).filter(node => String(node.key ?? '').startsWith('row-'))
+    expect(rows.length).toBe(8)
+    for (const row of rows) expect(row.props.flexWrap).toBe('nowrap')
+    const over = (await pane.findAll({ type: 'Box' })).filter(node => String(node.key ?? '').startsWith('over-'))
+    expect(over.length).toBe(96)
+    for (const node of over) expect([node.props.flexShrink, node.props.minWidth]).toEqual([1, 0])
+    const pictures = (await pane.findAll({ type: 'Svg' })).map(node => node.props as { source: string; width?: number; height?: number })
+    const tiles = pictures.filter(({ width }) => width === undefined)
+    expect(tiles.length).toBe(96)
+    for (const { source, height } of tiles) {
+      expect(height).toBeUndefined()
+      expect(source).toContain('width="32" height="32"')
+    }
     for (const { width, height } of pictures) expect(width).toBe(height)
-    const across = Math.max(...pictures.map(({ width }) => width)) * 12
-    // A column of the app was never measured under 7.2 points.
-    if (bodyColumns >= 31) expect(across, `${bodyColumns} columns`).toBeLessThanOrEqual(bodyColumns * 7.2)
     await pane.unmount()
   }
 })
@@ -1331,7 +1329,6 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
 
   expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  await openMore(pane)
   const said = async () => (await pane.findAll({ type: 'Text', text: /^(■ )?([a-z]+ \()?#[0-9a-f]{6}\)?$/ })).filter(node => node.props.dimColor !== true).map(node => node.text).join('')
   const before = logs.length
   await pane.press({ key: `shade-${COLORS.green}` })
@@ -1353,16 +1350,14 @@ test('pointing at a color in the list shows its name or hex value, in a row kept
 
   for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
-    await openMore(pane)
-
     const drawn = JSON.stringify(await pane.drawn())
 
     for (const color of SHADES.flat()) {
       // The color and its line share a hover, so the pointer on one shows the other.
       expect(drawn.split(`"scope":"shade-${color}"`).length - 1, color).toBe(2)
       const name = Object.keys(COLORS).find(one => COLORS[one] === color)
-      const over = await pane.find({ key: `over-${color}` })
-      const line = await pane.find({ key: `name-${color}` })
+      const over = await pane.find({ key: `over-shade-${color}` })
+      const line = await pane.find({ key: `name-shade-${color}` })
       expect(over, color).toBeDefined()
       expect(line?.props.display, color).toBe('none')
       expect(line?.props.position, color).toBe('absolute')
@@ -1372,14 +1367,28 @@ test('pointing at a color in the list shows its name or hex value, in a row kept
   }
 })
 
+test('in the app, pointing at a named color shows its name beside the heading', async ($, on) => {
+  engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const drawn = JSON.stringify(await pane.drawn())
+
+  for (const [name, color] of Object.entries(COLORS)) {
+    // The square, the line around it and the name light up together, and not the same color in the grid.
+    expect(drawn.split(`"scope":"pick-name-${name}"`).length - 1, name).toBe(3)
+    expect((await pane.find({ key: `name-pick-name-${name}` }))?.text).toBe(`${name} (${color})`)
+    expect((await pane.find({ key: `pick-name-${name}` }))?.props.label).toMatch(new RegExp(`^${name} \\(${color}\\)`))
+  }
+  await pane.unmount()
+})
+
 test('the color list has each built-in color by name, and a click uses it', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
 
   for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
-    await openMore(pane)
-
     for (const [name, color] of Object.entries(COLORS)) {
       await pane.press({ key: `pick-name-${name}` })
       expect((store.get('look:/work/notes-web') as { color: string }).color, name).toBe(color)
@@ -1397,8 +1406,6 @@ test('of several colors clicked quickly, the last one is used, painted and shown
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  await openMore(pane)
-
   for (const order of [['green', 'red', 'blue'], ['blue', 'green'], ['red', 'red', 'olive', 'teal']]) {
     await Promise.all(order.map(name => pane.press({ key: `pick-name-${name}` })))
     const color = COLORS[order.at(-1)!]
@@ -1436,7 +1443,6 @@ test('an open color list follows favorites and the color, changed here or in ano
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('#7a4fd6'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  await openMore(pane)
   const row = (key: string) => pane.find({ key: key.startsWith('#') ? `shade-${key}` : `pick-${key}` })
   const isTicked = async (key: string): Promise<boolean> => JSON.stringify(await row(key)).includes('✓')
 

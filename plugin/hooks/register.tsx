@@ -1,14 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Ask, Away, AwayList, Look, Opened, Row, Status, Tried } from '../types'
+import type { Ask, Away, AwayList, Look, Opened, Row, Status } from '../types'
 import { closest, COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PAGES, PLACES, SHADES, UNSAVED_PLACES, autoLook, freeColor, goneIn, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, linkShades, shadesOf, statusText, surpriseColor, tone, typedColor } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, plainWords } from './open'
 import { AWAY_MS, awayIn, CLOUD, firstFew } from './cloud'
-import { foldArrow, hook, HOOK_CORNER, HOOK_STEM, HOOK_WIDTH, markSvg, STEM_LINES, swatchSvg, tileSvg } from './marks'
+import { foldArrow, hook, HOOK_CORNER, HOOK_STEM, HOOK_WIDTH, markSvg, STEM_LINES, swatchSvg, TILE_MOST, tileSvg } from './marks'
 import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_STRENGTH, glassOf, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
@@ -16,13 +16,11 @@ const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
 // How many characters wide a color in the terminal's grid is: a terminal's lines are about two characters tall.
 const SHADE_WIDTH = 2
-// The colors in one row of the grid, and the most and least points one of them takes in the app, the space around it included.
+// The colors in one row of the grid. The app shrinks a row's squares to fit a narrow panel; TILE_MOST in marks.ts is the most.
 const SHADES_ACROSS = 12
-const SHADE_MOST = 26
-const SHADE_LEAST = 14
-// The most points to count on in one of the columns the app gives a panel's width in. How wide one is follows the person's
-// text size, and can't be worked out in a narrow chat, so this is on the small side: a row of the grid has to fit.
-const PANEL_COLUMN = 6
+// The points in one of the columns the app gives a panel's width in, at its usual text size. Only a favorite's square is sized
+// by it, to match the grid's.
+const PANEL_COLUMN = 8.6
 // The small square in front of a color's name in the app, in points.
 const SWATCH = 14
 // The first word of every command, for guessing what a mistyped one meant.
@@ -238,8 +236,6 @@ const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'ask
 let picking: Promise<void> = Promise.resolve()
 let picks = 0
 
-// What the color list has to say about what was last typed in it, and whether it is asking for a favorite's name.
-const tried = atom({ plugin: 'peacock', key: 'tried' } as const, null, { shape: 'tried-1' })
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
 const ASK_MS = 3_000
@@ -2319,7 +2315,6 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   // With no color after it, /peacock color opens the list too.
   if (verb === 'pick' || (verb === 'color' && value === '')) {
-    await update($, tried, () => null)
     const opened = await openPanel($, PICKER, 'Peacock colors')
 
     return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project. For any other, type /peacock color and its hex code.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
@@ -3234,14 +3229,13 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The color in use, then the ones with a name. The grid is behind a button. Every color here shows in both
-  // modes, a favorite aside: any other is for the command, which asks about one that nearly disappears.
+  // The color in use, the built-in ones in a row, the person's favorites and the grid. Every color here shows in both modes,
+  // a favorite aside: any other is for the command, which asks about one that nearly disappears.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const current = await read($, look)
     const favorites = await readFavorites($)
 
-    const isMore = (await read($, tried))?.isMore === true
     const inUse = current !== null && !current.isPlain ? current.color : undefined
 
     // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
@@ -3272,15 +3266,15 @@ export const register: Register = on => {
     // A built-in color goes by its name too, any other by its hex value alone.
     const ownName = (color: string): string => Object.keys(COLORS).find(one => COLORS[one] === color) ?? color
     const called = (color: string): string => (ownName(color) === color ? color : `${ownName(color)} (${color})`)
-    // The app draws pictures to the point, so there the squares are pictures. It gives a box with a line around it room of its
-    // own, and a row of those didn't fit. A terminal gets filled blocks, and the rest a square character.
+    // The app gets pictures, which shrink to fit. It gives a box with a line around it room of its own, and a row of those didn't
+    // fit. A terminal gets filled blocks, and the rest a square character.
     const Svg = e.surface === 'desktop' && (await hasCards($)) ? $.ui.resolve(e).Svg : undefined
     const isBlock = e.surface === 'terminal' && (await hasCards($))
-    const across = e.props.bodyColumns
-    const size = typeof across === 'number' && across > 0 ? Math.min(Math.max(Math.floor((across * Math.min(columnWidth(chat.now, chat.room), PANEL_COLUMN)) / SHADES_ACROSS), SHADE_LEAST), SHADE_MOST) : SHADE_MOST
-    const shade = (color: string) => {
+    const rowGap = e.surface === 'terminal' || Svg !== undefined ? 0 : 'xs'
+    // One square of a row. `key` tells the built-in row from the grid, which has the same colors.
+    const shade = (key: string, color: string) => {
       const props = {
-        key: `shade-${color}`,
+        key,
         plain: true,
         // Drawn nowhere a square is: it says which color this is to a screen reader.
         label: `${called(color)}${color === inUse ? ' ✓' : ''}`,
@@ -3288,13 +3282,14 @@ export const register: Register = on => {
       } as const
 
       return (
-        // Under the pointer, it lights its name beside the grid's heading.
-        <Box key={`over-${color}`} flexShrink={0} hover={{ scope: `shade-${color}` }}>
+        // Under the pointer, it lights its name beside the row's heading.
+        <Box key={`over-${key}`} flexShrink={Svg === undefined ? 0 : 1} minWidth={Svg === undefined ? undefined : 0} hover={{ scope: key }}>
           {Svg !== undefined ? (
             <Button {...props}>
-              {/* The pointer fills the gap around the square, which draws a line around it in the app's own text color. */}
-              <Box hover={{ scope: `shade-${color}`, backgroundColor: 'text' }}>
-                <Svg source={tileSvg(color, size, color === inUse)} width={size} height={size} alt="" />
+              {/* The pointer fills the thin line around the square with the app's own text color. */}
+              <Box hover={{ scope: key, backgroundColor: 'text' }}>
+                {/* No width or height: at its own size it is the largest, and a narrow panel shrinks it. */}
+                <Svg source={tileSvg(color, TILE_MOST, color === inUse)} alt="" />
               </Box>
             </Button>
           ) : isBlock ? (
@@ -3311,6 +3306,25 @@ export const register: Register = on => {
         </Box>
       )
     }
+    // Rows of squares under a heading. Each color's name sits beside the heading unseen until the pointer is on that color, so
+    // nothing moves.
+    const squares = (title: string, rows: [string, string][][]) => (
+      <Box flexDirection="column">
+        <Box gap="sm">
+          <Text bold>{title}</Text>
+          <Box flexGrow={1} height={1}>
+            {rows.flat().map(([key, color]) => (
+              <Box key={`name-${key}`} position="absolute" top={0} left={0} display="none" hover={{ scope: key, display: 'flex' }}>
+                <Text dimColor>{called(color)}</Text>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+        <Box flexDirection="column" gap={rowGap}>
+          {rows.map(row => <Box key={`row-${row[0]![0]}`} flexWrap={Svg === undefined ? 'wrap' : 'nowrap'} gap={rowGap}>{row.map(([key, color]) => shade(key, color))}</Box>)}
+        </Box>
+      </Box>
+    )
     // A color with words after it, its square like the ones in the grid.
     const withSwatch = (color: string, words: string) =>
       Svg !== undefined ? (
@@ -3323,14 +3337,11 @@ export const register: Register = on => {
           <Text color={color}>■</Text> {words}
         </Text>
       )
-    const close = async (): Promise<void> => {
-      await update($, tried, () => null)
-      await $.ui.close({ id: PICKER }).catch(() => undefined)
-    }
     const hides = (await isOff($)) ? UNTIL_RESUMED : (await readPlaces($)).some(needsColor) ? undefined : 'Every place that shows a color is off. To turn one on, type /peacock show accent.'
-    const rowGap = e.surface === 'terminal' || Svg !== undefined ? 0 : 'xs'
-    // Every color with a name looks the same: the built-in ones and the person's own. In the app they line up in three columns
-    // with no gray behind them, and a longer name takes the room it needs.
+    const across = e.props.bodyColumns
+    const size = typeof across === 'number' && across > 0 ? Math.min(Math.max(Math.round((across * PANEL_COLUMN) / SHADES_ACROSS), SWATCH), TILE_MOST) : TILE_MOST
+    // Colors with their names in sight. In the app they line up in three columns with no gray behind them, and a longer name takes
+    // the room it needs.
     const named = (title: string, prefix: string, colors: Record<string, string>) => (
       <Box flexDirection="column">
         <Text bold>{title}</Text>
@@ -3354,54 +3365,25 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
-    const moreWords = isMore ? 'Fewer colors' : 'More colors'
+    const line = Svg === undefined ? null : <Box height={0.05} backgroundColor="promptBorder" />
 
     return (
       <Box flexDirection="column" gap="md">
         {/* The color in use, in words. A tick below shows where it is. */}
         <Box flexDirection="column">
-          <Box gap="sm" alignItems="center" justifyContent="space-between">
-            <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
-            <Button key="pick-done" onPress={close}>Done</Button>
-          </Box>
+          <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
           {inUse === undefined ? <Text>None yet.</Text> : withSwatch(inUse, called(inUse))}
           {/* The same words before and after a click: the tick and the line above say what is in use. */}
           <Text>Your color saves when you click it.</Text>
           {hides !== undefined && <Text>{hides}</Text>}
         </Box>
-        {named('Named colors', 'pick-name', COLORS)}
+        {line}
+        {/* Only the app gets these as squares alone. A phone has no pointer to show a name with, and a terminal may have none. */}
+        {Svg === undefined ? named('Named colors', 'pick-name', COLORS) : squares('Named colors', [Object.entries(COLORS).map(([name, color]) => [`pick-name-${name}`, color])])}
+        {line}
         {Object.keys(favorites).length > 0 && named('Your favorites', 'pick-Your favorites', favorites)}
-        <Box>
-{/* An arrow to unfold, as the board has. */}
-          <Button key="pick-more" label={moreWords} {...(Svg === undefined ? {} : { plain: true as const })} onPress={() => update($, tried, () => ({ isMore: !isMore }))}>
-            {Svg === undefined ? (
-              moreWords
-            ) : (
-              <Box gap="xs" alignItems="center" paddingRight={1}>
-                <Svg source={foldArrow(isMore)} width={12} height={12} alt="" />
-                <Text bold>{moreWords}</Text>
-              </Box>
-            )}
-          </Button>
-        </Box>
-        {isMore && (
-          <Box flexDirection="column">
-            <Box gap="sm">
-              <Text bold>Pick a color</Text>
-              {/* Each color's name sits here unseen until the pointer is on that color, so nothing moves. */}
-              <Box flexGrow={1} height={1}>
-                {SHADES.flat().map(color => (
-                  <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
-                    <Text dimColor>{called(color)}</Text>
-                  </Box>
-                ))}
-              </Box>
-            </Box>
-            <Box flexDirection="column" gap={rowGap}>
-              {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap={Svg === undefined ? 'wrap' : 'nowrap'} gap={rowGap}>{row.map(shade)}</Box>)}
-            </Box>
-          </Box>
-        )}
+        {Object.keys(favorites).length > 0 && line}
+        {squares('Pick a color', SHADES.map(row => row.map(color => [`shade-${color}`, color])))}
       </Box>
     )
   })
