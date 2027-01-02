@@ -3212,7 +3212,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // A box for any color, then colors to click: the grid, which holds the built-in ones too, and the person's favorites.
+  // A box for any color, then colors to click: the grid, the built-in ones by name (the grid holds them too), and the favorites.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const current = await read($, look)
@@ -3312,6 +3312,17 @@ export const register: Register = on => {
               <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
                 <Text>Click for: <Text color={color}>●</Text> {called(color)}</Text>
               </Box>
+            ))}
+          </Box>
+        </Box>
+        <Box flexDirection="column">
+          <Text bold>By name</Text>
+          <Box flexWrap="wrap" gap="xs">
+            {Object.entries(COLORS).map(([name, color]) => (
+              <Button key={`pick-name-${name}`} onPress={() => choose(color)}>
+                <Text color={color}>●</Text> {name}
+                {isPicked(color) ? ' ✓' : ''}
+              </Button>
             ))}
           </Box>
         </Box>

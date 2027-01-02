@@ -1287,6 +1287,24 @@ test('pointing at a color in the list shows its name or hex value, in a row kept
   }
 })
 
+test('the color list has each built-in color by name, under the grid, and a click uses it', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+
+    for (const [name, color] of Object.entries(COLORS)) {
+      await pane.press({ key: `pick-name-${name}` })
+      expect((store.get('look:/work/notes-web') as { color: string }).color, name).toBe(color)
+      // The tick is on this one alone, here and in the grid.
+      const ticked = (await pane.findAll({ type: 'Button' })).filter(node => JSON.stringify(node).includes('✓')).map(node => node.key)
+      expect(ticked, name).toEqual([`shade-${color}`, `pick-name-${name}`])
+    }
+    await pane.unmount()
+  }
+})
+
 test('two colors clicked at the same moment leave one of them in use, and the list open', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
