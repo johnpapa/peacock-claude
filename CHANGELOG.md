@@ -11,6 +11,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Changed
 
+- **Shorter tab names in the side panel:** with the board and the color list both open, their tabs now say **Board** and **Colors**. ([#254](https://github.com/johnpapa/peacock-claude/pull/254))
 - **A favorite can't be named after a built-in color,** such as `teal`: it could hold a different color. One you already saved that way still works. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
 - **Twelve more automatic colors:** once your projects use all twelve built-in colors, the next twelve get new ones, so 24 projects can each have their own. A project that already has a color keeps it. ([#253](https://github.com/johnpapa/peacock-claude/pull/253))
 - **Installing gets the latest release:** a new install or an update now gives you the newest release, not changes on `main` that are still waiting for one. The commands stay the same. ([#245](https://github.com/johnpapa/peacock-claude/issues/245))
