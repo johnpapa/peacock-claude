@@ -5541,15 +5541,16 @@ test('every color has a shade that reads at 4.5:1 in light mode and one in dark 
   }
 })
 
-for (const icons of ['show', 'hide']) {
-  test(`in the desktop app a name takes a shade for each mode, after ${icons} icon`, async ($, on) => {
+// Each in two halves: with every color in one test, it came close to the time a test gets.
+for (const [icons, half] of [['show', 0], ['show', 1], ['hide', 0], ['hide', 1]] as const) {
+  test(`in the desktop app a name takes a shade for each mode, after ${icons} icon, half ${half + 1} of the colors`, async ($, on) => {
     const store = engine(on)
-  // A pale or dark color is asked about, and kept here.
-  choice = 1
+    // A pale or dark color is asked about, and kept here.
+    choice = 1
     await $.session.start(start)
     await $.command.run(typed(`${icons} icon`))
 
-    for (const color of [...Object.values(COLORS), ...FAR]) {
+    for (const color of [...Object.values(COLORS), ...FAR].filter((_, at) => at % 2 === half)) {
       store.set('session:s-2', { id: 's-2', name: 'other', root: '/work/other', color: '#c9661a', glyph: '◆', status: 'idle', at: clock })
       await $.command.run(typed(`color ${color}`))
       await $.command.run(typed('board'))
@@ -7960,6 +7961,30 @@ test('two projects that shared a color in the other copy both keep it', async ($
   for (const [key, one] of Object.entries(given)) expect((store.get(key) as typeof one | undefined)?.color, key).toBe(one.color)
   expect(store.has('given:/work/third')).toBe(false)
 })
+
+test('a project that has its color here keeps it to itself, also when something else of it comes from the other copy', async ($, on) => {
+  const store = engine(on)
+  const [first, second] = clashing(COLORS.olive!, 2) as [string, string]
+  // Here the first project is teal. The other copy has an icon for it, and a teal project of its own.
+  store.set(`given:${first}`, { color: COLORS.teal, at: 1 })
+  copies(on, { 'peacock_other-1.json': { mtimeMs: 1, text: JSON.stringify({ auto: true, [`look:${first}`]: { glyph: '★' }, [`given:${second}`]: { color: COLORS.teal, at: 4 } }) } })
+  expect(await colorIn($, first)).toBe(COLORS.teal)
+  expect(await colorIn($, second)).toBe(COLORS.olive)
+})
+
+for (const order of ['before', 'after']) {
+  test(`a color that a project here gives up for its own in the other copy is free, with that one saved ${order} it`, async ($, on) => {
+    const store = engine(on)
+    const [first, second] = clashing(COLORS.teal!, 2) as [string, string]
+    // Here the first project has only an icon, so it counts as teal. In the other copy it is red, and the second is teal.
+    store.set(`look:${first}`, { glyph: '★' })
+    const both: [string, unknown][] = [[`given:${first}`, { color: COLORS.red, at: 1 }], [`given:${second}`, { color: COLORS.teal, at: 2 }]]
+    copies(on, { 'peacock_other-1.json': { mtimeMs: 1, text: JSON.stringify(Object.fromEntries([['auto', true], ...(order === 'before' ? both : both.reverse())])) } })
+    await $.session.start({ cwd: '/work/notes-web/src', surface: 'terminal', isInteractive: true })
+    expect((store.get(`given:${first}`) as { color: string } | undefined)?.color).toBe(COLORS.red)
+    expect((store.get(`given:${second}`) as { color: string } | undefined)?.color).toBe(COLORS.teal)
+  })
+}
 
 test('two copies\' automatic colors come together without two projects in one color', async ($, on) => {
   const store = engine(on)
