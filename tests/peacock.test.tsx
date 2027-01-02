@@ -1184,9 +1184,9 @@ test('the color list takes any color in its box at once, and offers the closest 
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
 
     await pane.input({ key: 'pick-any', text: 'nonsense' })
-    expect(await pane.find({ type: 'Text', text: /isn't a color this list knows/ }), surface).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ }), surface).toBeDefined()
     await pane.input({ key: 'pick-any', text: '  ' })
-    expect(await pane.find({ type: 'Text', text: /isn't a color this list knows/ }), surface).toBeUndefined()
+    expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ }), surface).toBeUndefined()
     expect(color()).toBe(COLORS.teal)
 
     // One that nearly disappears is used at once too, and the closest that shows is a click away.
@@ -1218,9 +1218,9 @@ test('what the color list said about a wrong word is gone when the list opens ag
   await $.command.run(typed('pick'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
   await pane.input({ key: 'pick-any', text: 'nonsense' })
-  expect(await pane.find({ type: 'Text', text: /isn't a color this list knows/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ })).toBeDefined()
   await $.command.run(typed('pick'))
-  expect(await pane.find({ type: 'Text', text: /isn't a color this list knows/ })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ })).toBeUndefined()
   await pane.unmount()
 })
 
@@ -1240,6 +1240,10 @@ test('the color list saves the color in use as a favorite, and asks before it re
   expect(await pane.find({ key: 'pick-save' })).toBeUndefined()
   await pane.press({ key: 'pick-favorite' })
   expect(await pane.find({ key: 'pick-save' })).toBeDefined()
+  await pane.press({ key: 'pick-cancel' })
+  expect(await pane.find({ key: 'pick-save' })).toBeUndefined()
+  expect(favorites()).toBeUndefined()
+  await pane.press({ key: 'pick-favorite' })
   await pane.input({ key: 'pick-any', text: 'b5179f' })
   expect(await pane.find({ key: 'pick-save' })).toBeUndefined()
 
@@ -1353,10 +1357,10 @@ test('the color list has each built-in color by name, and a click uses it', asyn
     for (const [name, color] of Object.entries(COLORS)) {
       await pane.press({ key: `pick-name-${name}` })
       expect((store.get('look:/work/notes-web') as { color: string }).color, name).toBe(color)
-      // The tick is in the grid alone, on this one, and the top says which it is.
+      // The tick is on this one alone, in the grid and in the names, and the top says which it is.
       expect(await pane.find({ type: 'Text', text: `● ${name} (${color})` }), name).toBeDefined()
       const ticked = (await pane.findAll({ type: 'Button' })).filter(node => JSON.stringify(node).includes('✓')).map(node => node.key)
-      expect(ticked, name).toEqual([`shade-${color}`])
+      expect(ticked, name).toEqual([`shade-${color}`, `pick-name-${name}`])
     }
     await pane.unmount()
   }

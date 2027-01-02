@@ -3258,11 +3258,8 @@ export const register: Register = on => {
       await update($, tried, () => (text.trim() === '' ? null : { text }))
     }
     // A built-in color goes by its name too, any other by its hex value alone.
-    const called = (color: string): string => {
-      const name = Object.keys(COLORS).find(one => COLORS[one] === color)
-
-      return name === undefined ? color : `${name} (${color})`
-    }
+    const ownName = (color: string): string => Object.keys(COLORS).find(one => COLORS[one] === color) ?? color
+    const called = (color: string): string => (ownName(color) === color ? color : `${ownName(color)} (${color})`)
     // A filled block where a button can hold one, else a dot.
     const isBlock = (e.surface === 'desktop' || e.surface === 'terminal') && (await hasCards($))
     const shade = (color: string) => {
@@ -3302,7 +3299,7 @@ export const register: Register = on => {
         return
       }
       // With no name given, it goes by the color's own. The color is the one on show, whatever another session did since.
-      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || (Object.keys(COLORS).find(one => COLORS[one] === inUse) ?? inUse)
+      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || ownName(inUse)
       const said = await editFavorite($, current, 'save', name)
       const isSaved = own(await readFavorites($), name) && (await readFavorites($))[name] === inUse
       await update($, tried, () => (isSaved ? null : { said }))
@@ -3316,7 +3313,7 @@ export const register: Register = on => {
         <Box flexWrap="wrap" gap="xs">
           {Object.entries(colors).map(([name, color]) => (
             <Button key={`${prefix}-${name}`} onPress={() => choose(color)}>
-              <Text color={color}>●</Text> {name}
+              <Text color={color}>●</Text> {name}{color === inUse ? ' ✓' : ''}
             </Button>
           ))}
         </Box>
@@ -3325,7 +3322,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap="md">
-        {/* The color in use is said here alone. The grid's tick only shows where it is. */}
+        {/* The color in use, in words. A tick below shows where it is. */}
         <Box flexDirection="column">
           <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
           {inUse === undefined && <Text>None yet. Click one below.</Text>}
@@ -3336,7 +3333,12 @@ export const register: Register = on => {
               {savedAs === undefined && attempt?.isNaming !== true && <Button key="pick-favorite" onPress={() => update($, tried, () => ({ isNaming: true }))}>Save as favorite</Button>}
             </Box>
           )}
-          {savedAs === undefined && inUse !== undefined && attempt?.isNaming === true && <Input key="pick-save" label="Name it: " placeholder="client work" value="" submitLabel="save" onSubmit={saveFavorite} />}
+          {savedAs === undefined && inUse !== undefined && attempt?.isNaming === true && (
+            <Box gap="sm" flexWrap="wrap" alignItems="center">
+              <Input key="pick-save" label="Name" placeholder={`leave empty for ${ownName(inUse)}`} value="" submitLabel="Save" onSubmit={saveFavorite} />
+              <Button key="pick-cancel" onPress={() => update($, tried, () => null)}>Cancel</Button>
+            </Box>
+          )}
           {attempt?.said !== undefined && <Text>{attempt.said}</Text>}
           {near !== undefined && (
             <Box gap="sm" flexWrap="wrap" alignItems="center">
@@ -3355,7 +3357,7 @@ export const register: Register = on => {
             <Box flexGrow={1} height={1}>
               {SHADES.flat().map(color => (
                 <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
-                  <Text>{called(color)}</Text>
+                  <Text dimColor>{called(color)}</Text>
                 </Box>
               ))}
             </Box>
@@ -3368,8 +3370,8 @@ export const register: Register = on => {
         {Object.keys(favorites).length > 0 && named('Your favorites', 'pick-Your favorites', favorites)}
         <Box flexDirection="column">
           <Text bold>Any other color</Text>
-          <Input key="pick-any" placeholder="hex code, such as b5179e" value={attempt?.text ?? ''} submitLabel="use" onSubmit={attemptColor} />
-          {attempt?.text !== undefined && <Text>That isn't a color this list knows. Type a six-digit hex code, such as b5179e, or a name from above.</Text>}
+          <Input key="pick-any" placeholder="hex code or name, such as b5179e" value={attempt?.text ?? ''} submitLabel="Use" onSubmit={attemptColor} />
+          {attempt?.text !== undefined && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
         </Box>
       </Box>
     )
