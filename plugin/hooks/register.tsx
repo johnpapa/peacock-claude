@@ -1463,17 +1463,19 @@ function inOrder(list: Row[], now: number): Row[] {
 }
 
 // Whether an automatic color from another copy is one a project here has, with others free. That project then gets a free
-// one when it opens.
-async function isGivenHere($: EngineInterface, key: string, value: unknown): Promise<boolean> {
+// one when it opens. `along` holds the folders that came over from the same copy: two that shared a color there both keep it.
+async function isGivenHere($: EngineInterface, key: string, value: unknown, along: Set<string>): Promise<boolean> {
   const color = key.startsWith(GIVEN) ? readGiven(value)?.color : undefined
 
   if (color === undefined) {
     return false
   }
   const root = key.slice(GIVEN.length)
-  const colors = colorsBeside(root, await readTaken($))
+  const taken = await readTaken($)
+  const colors = colorsBeside(root, taken)
+  const here = colorsBeside(root, new Map([...taken].filter(([one]) => !along.has(one))))
 
-  return colors.includes(color) && !colors.includes(freeColor(root, colors))
+  return here.includes(color) && !colors.includes(freeColor(root, colors))
 }
 
 // Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
@@ -1523,10 +1525,13 @@ async function bringOver($: EngineInterface): Promise<void> {
     if (typeof theirs !== 'object' || theirs === null) {
       continue
     }
+    const along = new Set<string>()
+
     for (const [key, value] of Object.entries(theirs)) {
-      if (!settled.has(key) && isChoice(key) && isSound(key, value) && !(await isGivenHere($, key, value))) {
+      if (!settled.has(key) && isChoice(key) && isSound(key, value) && !(await isGivenHere($, key, value, along))) {
         await $.store.set(key, value)
         settled.add(key)
+        along.add(key.slice(key.indexOf(':') + 1))
       }
     }
   }

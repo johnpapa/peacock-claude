@@ -33,6 +33,10 @@ export const SHADES: readonly (readonly string[])[] = [
 // order or length would give almost every automatic project a different color.
 const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'slate', 'olive']
 
+// More automatic colors, for when every one above is taken. They have no names, and all are in the grid above. They were chosen
+// to look apart from the built-in ones and each other, also in the shades that words get: a test holds them to it.
+export const MORE = ['#a473b5', '#c36c71', '#7a8d72', '#9b7c8b', '#857ec8', '#b96c96', '#4875b4', '#b936df', '#de099c', '#4ba40c', '#968368', '#668f8f']
+
 export const GLYPHS = ['◆', '●', '▲', '■', '★', '◇', '○', '△', '□', '☆']
 
 const hash = (text: string): number => {
@@ -56,11 +60,12 @@ export const nameOf = (root: string): string =>
 
 /**
  * The automatic color for a project, next to the ones other projects have: the one its folder gives where nobody has it,
- * or else the next in the list that is free. With all of them taken, one of those the fewest projects have.
+ * or else the next built-in color that is free, and after those the first of the extra ones that is. With all of them
+ * taken, one of those the fewest projects have.
  */
 export const freeColor = (root: string, taken: readonly string[]): string => {
   const first = hash(root) % AUTO.length
-  const choices = AUTO.map((_, index) => COLORS[AUTO[(first + index) % AUTO.length]!]!)
+  const choices = [...AUTO.map((_, index) => COLORS[AUTO[(first + index) % AUTO.length]!]!), ...MORE]
   const uses = choices.map(color => taken.filter(one => one === color).length)
 
   return choices[uses.indexOf(Math.min(...uses))]!
@@ -235,7 +240,7 @@ export const goneIn = (hex: string): keyof typeof PAGES | undefined =>
   (['light', 'dark'] as const).find(mode => contrast(hex, PAGES[mode]) < GONE_BELOW)
 
 // OKLab: lightness, then two parts for the hue. Equal steps in it look equal, so the nearest color there looks nearest.
-const toLab = (hex: string): [number, number, number] => {
+export const toLab = (hex: string): [number, number, number] => {
   const [r, g, b] = [1, 3, 5].map(at => {
     const part = parseInt(hex.slice(at, at + 2), 16) / 255
 
