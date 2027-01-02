@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, closest, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, elapsedWords, goneIn, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PAGES, PLACES, SHADES, shadesOf, statusText, surpriseColor, typedColor } from '../hooks/identity'
+import { autoLook, closest, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, elapsedWords, goneIn, inReply, isPlace, isVersionFrom, modelName, MORE, parseColor, placeOf, PAGES, PLACES, SHADES, shadesOf, statusText, surpriseColor, toLab, typedColor } from '../hooks/identity'
 import { tileSvg } from '../hooks/marks'
 import type { Place } from '../hooks/identity'
 import { Activity, hideLogins, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
@@ -7678,25 +7678,53 @@ test('a free color is the folder\'s own, then the next one nobody has, then one 
   expect(freeColor(root, ['#123456', 'junk'])).toBe(autoLook(root).color)
   for (let i = 0; i < 12; i += 1) taken.push(freeColor(root, taken))
   expect([...taken].sort()).toEqual(Object.values(COLORS).sort())
+  // With every built-in color taken, the extra ones follow in their own order. A built-in one that is free again goes first.
+  for (const color of MORE) {
+    expect(freeColor(root, taken.filter(one => one !== COLORS.pink))).toBe(COLORS.pink)
+    expect(freeColor(root, taken)).toBe(color)
+    taken.push(color)
+  }
+  expect(new Set(taken).size).toBe(24)
   expect(freeColor(root, taken)).toBe(autoLook(root).color)
   expect(freeColor(root, [...taken, autoLook(root).color])).toBe(taken[1]!)
 })
 
-test('twelve projects that would share one automatic color each get their own, and keep it', async ($, on) => {
+test('the extra automatic colors are twelve from the grid, which a test holds to both modes, and none is built in', () => {
+  expect(new Set(MORE).size).toBe(12)
+  for (const color of MORE) {
+    expect(SHADES.flat()).toContain(color)
+    expect(Object.values(COLORS)).not.toContain(color)
+  }
+})
+
+test('no two automatic colors look alike, as a square or as words in either mode', () => {
+  const far = (a: string, b: string): number => Math.hypot(...toLab(a).map((part, at) => part - toLab(b)[at]!))
+  const all = [...Object.values(COLORS), ...MORE]
+  for (const [at, a] of all.entries()) {
+    for (const b of all.slice(at + 1)) {
+      const [one, two] = [shadesOf(a), shadesOf(b)]
+      // The closest two built-in ones, teal and cyan, are 0.055 apart.
+      expect(Math.min(far(a, b), far(one.light, two.light), far(one.dark, two.dark)), `${a} and ${b}`).toBeGreaterThan(0.04)
+    }
+  }
+})
+
+test('twenty-four projects that would share one automatic color each get their own, and keep it', async ($, on) => {
   const store = engine(on)
   fresh(on)
-  const roots = clashing(COLORS.red!, 13)
+  const roots = clashing(COLORS.red!, 25)
   const got: string[] = []
   for (const root of roots) got.push(await colorIn($, root))
   expect(got[0]).toBe(COLORS.red)
   expect([...got.slice(0, 12)].sort()).toEqual(Object.values(COLORS).sort())
+  expect(got.slice(12, 24)).toEqual(MORE)
   // With every color taken, a repeat is fine.
-  expect(got[12]).toBe(COLORS.red)
+  expect(got[24]).toBe(COLORS.red)
   // Opened again in another order, each has the color it had, also after automatic colors were off for a while.
   await $.command.run(typed('auto off'))
   expect(await colorIn($, roots[5]!)).toBe('none')
   await $.command.run(typed('auto on'))
-  for (const at of [12, 3, 7, 0, 11]) expect(await colorIn($, roots[at]!)).toBe(got[at]!)
+  for (const at of [24, 12, 3, 7, 0, 23]) expect(await colorIn($, roots[at]!)).toBe(got[at]!)
   // Nothing of it counts as the person's own choice.
   expect([...store.keys()].some(key => key.startsWith('look:'))).toBe(false)
 })
@@ -7886,6 +7914,7 @@ test('once every color is taken a deleted folder holds none, but one that is the
   const wait = (globalThis as unknown as { setTimeout: (fn: () => void, ms: number) => void }).setTimeout
   on('clock.after', () => new Promise(resolve => wait(() => resolve({ value: undefined } as never), 50)))
   for (const [name, color] of Object.entries(COLORS)) store.set(`given:/work/has-${name}`, { color, at: 1 })
+  for (const color of MORE) store.set(`given:/work/has-${color}`, { color, at: 1 })
   expect(await colorIn($, mine)).toBe(COLORS.pink)
   // It keeps what is saved for it, in case it comes back.
   expect(store.has('given:/work/has-pink')).toBe(true)
@@ -7902,6 +7931,20 @@ test('once every color is taken a deleted folder holds none, but one that is the
   expect(asked).toBe(0)
   await colorIn($, '/work/spares/spare-parts')
   expect(store.has('given:/work/spares/spare-parts')).toBe(true)
+})
+
+test('two projects that shared a color in the other copy both keep it', async ($, on) => {
+  const store = engine(on)
+  const roots = clashing(COLORS.red!, 14)
+  const given = Object.fromEntries(roots.map((root, at) => [`given:${root}`, { color: at < 12 ? Object.values(COLORS)[at] : COLORS.red, at: at + 1 }]))
+  copies(on, {
+    'peacock_new-1.json': { mtimeMs: 2, text: JSON.stringify({ auto: true, ...given }) },
+    // One from a third copy gives way, as there is a free color for it.
+    'peacock_old-2.json': { mtimeMs: 1, text: JSON.stringify({ 'given:/work/third': { color: COLORS.red, at: 4 } }) },
+  })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'terminal', isInteractive: true })
+  for (const [key, one] of Object.entries(given)) expect((store.get(key) as typeof one | undefined)?.color, key).toBe(one.color)
+  expect(store.has('given:/work/third')).toBe(false)
 })
 
 test('two copies\' automatic colors come together without two projects in one color', async ($, on) => {
