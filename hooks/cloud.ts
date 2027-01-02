@@ -1,12 +1,10 @@
 // Sessions that don't run on this computer: in the cloud, or on another computer through Remote Control. Claude Code keeps
 // no file for them here. It has a list of its own, the one behind /list-agents, and holds them in it while this session is
 // connected to Remote Control. The board asks Claude Code for that list. Peacock for Claude itself sends nothing.
-import { atom, read, update } from 'claude-code'
-import type { EngineInterface } from 'claude-code'
-import type { Away, AwayList } from '../types'
+// The calls themselves are in register.tsx. This reads what the list answers.
+import type { Away } from '../types'
 import { hideLogins } from './doing'
 
-const LIST_TOOL = 'ListAgents'
 export const CLOUD = 'Cloud'
 export const OTHER_COMPUTER = 'Another computer'
 /** How often at most the list is asked for. Claude Code fetches it from Anthropic, so not at every check-in. */
@@ -17,8 +15,6 @@ const NAME_MAX = 80
 const STATES: Record<string, Away['status']> = { busy: 'busy', working: 'busy', running: 'busy', idle: 'idle', waiting: 'waiting', blocked: 'waiting' }
 // A row of the list as Claude Code prints it: "  Fix login [26c797]  ·  cloud  ·  idle".
 const PRINTED = /^\s+(.*\S)\s+\[([0-9a-f]{4,16})\]\s+·\s+([^·]*[^·\s])\s+·\s+([a-z]+)\b/i
-
-const away = atom({ plugin: 'peacock', key: 'away' } as const, { rows: [], canList: false }, { shape: 'away-1' })
 
 const whereOf = (type: unknown): Away['where'] | undefined => (typeof type !== 'string' ? undefined : /cloud/i.test(type) ? CLOUD : /remote control/i.test(type) ? OTHER_COMPUTER : undefined)
 
@@ -70,52 +66,6 @@ export function awayIn(answer: unknown): Away[] {
 
   // The ones to act on first, so they are the last to be left out. Among equals, Claude Code's own order: newest first.
   return [...found.values()].sort((a, b) => order[a.status] - order[b.status]).slice(0, AWAY_MAX)
-}
-
-export function readAway($: EngineInterface): Promise<AwayList> {
-  return read($, away)
-}
-
-let askedAt = -Infinity
-let isAsking = false
-
-/** Forget when the list was last asked for. For a new session, and for tests. */
-export function resetAway(): void {
-  askedAt = -Infinity
-  isAsking = false
-}
-
-/** Ask Claude Code for its list, unless it was asked a moment ago. Never throws, and a session without the tool asks nothing. */
-export async function lookAway($: EngineInterface): Promise<void> {
-  const now = await $.clock.now()
-
-  // A clock set back would otherwise stop it asking for good.
-  if (isAsking || (now >= askedAt && now - askedAt < AWAY_MS)) {
-    return
-  }
-  isAsking = true
-  askedAt = now
-  let next: AwayList = { rows: [], canList: false }
-
-  try {
-    if ((await $.tool.list()).some(tool => tool.name === LIST_TOOL)) {
-      const answer = await $.tool.call({ tool: LIST_TOOL })
-
-      // Refused, as by a permission rule: the same as a session that can't list.
-      if (answer.deny === undefined && answer.isError !== true) {
-        next = { rows: awayIn(answer), canList: true }
-      }
-    }
-  } catch {
-    // Listed as none. The next look asks again.
-  } finally {
-    isAsking = false
-  }
-  const told = JSON.stringify(next)
-
-  if (told !== JSON.stringify(await read($, away).catch(() => undefined))) {
-    await update($, away, () => next).catch(() => undefined)
-  }
 }
 
 /**

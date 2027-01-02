@@ -2642,6 +2642,21 @@ const claudeRuns = async ($: Caller, args: string): Promise<string> => JSON.stri
 // The person sends Claude a message, which is when the mod lists its tool.
 const says = ($: { prompt: { submit: (e: never) => Promise<unknown> } }, text: string): Promise<unknown> => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
 
+test('a command Claude runs that fails is told to Claude, and the next one works', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web', surface: 'desktop', isInteractive: true })
+  await says($, 'make Peacock teal')
+  refusesSaves = true
+
+  try {
+    expect(await claudeRuns($, 'color teal')).toMatch(/isError.*could not run that command/)
+  } finally {
+    refusesSaves = false
+  }
+  expect(await claudeRuns($, 'color teal')).toMatch(/notes-web is now teal/)
+  expect(store.get('look:/work/notes-web')).toMatchObject({ color: '#0a7c74' })
+})
+
 test('Claude can run Peacock for Claude from plain words, and it is on to begin with', async ($, on) => {
   const store = engine(on)
   tools.length = 0
