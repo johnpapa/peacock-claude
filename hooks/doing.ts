@@ -29,10 +29,10 @@ const BARE = /(?<![^\s"'`(/])(?!mailto:)[^\s:@/"'`(]{1,64}:\S{1,200}@(?=localhos
 const PAIR = /((?:\s|^)(?:-u|--user|(?:log|sign)[a-z]* ?in (?:\S{1,60} ){0,3}as|credentials?)[ =]["'`]?)(?!\d+:\d+(?:\s|$))[^\s:"'`]+:[^\s"'`]+/gi
 // What follows a word such as "password". It is always hidden after "=", after ":" with no space, and after "password: ". Else it
 // is hidden where it is quoted or can't be a plain word or a file, so that "Fix the password reset" stays as it is.
-const PASSWORD = 'password|passwd|passphrase|passcode|pwd'
-const LABEL = `(?:${PASSWORD}|secret|token|credentials?|(?:api|access|secret|private)[ _-]?key)`
+const LOGIN_WORDS = 'password|passwd|passphrase|passcode|pwd'
+const LABEL = `(?:${LOGIN_WORDS}|secret|token|credentials?|(?:api|access|secret|private)[ _-]?key)`
 const QUOTED = '"[^"]+"|\'[^\']+\'|`[^`]+`'
-const SET = new RegExp(`((?:${LABEL}["'\`]?(?: ?= ?|:)|(?:${PASSWORD})["'\`]? ?: |pass=))(?!${HIDDEN})(?:${QUOTED}|["'\`]*[^\\s"'\`]\\S*)`, 'gi')
+const SET = new RegExp(`((?:${LABEL}["'\`]?(?: ?= ?|:)|(?:${LOGIN_WORDS})["'\`]? ?: |pass=))(?!${HIDDEN})(?:${QUOTED}|["'\`]*[^\\s"'\`]\\S*)`, 'gi')
 const SAID = new RegExp(`(${LABEL}["'\`]?(?: ?:)? (?:(?:is|was|of):? )?)(?:${QUOTED}|(?![\\w./-]{1,200}\\.[a-z]{1,4}(?:[\\s,.;:)]|$))(?=\\S{0,200}(?:\\d|[!@#$%^&*]\\S))[^\\s"'\`]\\S{5,})`, 'gi')
 
 /** A text without the passwords in it, as far as they can be told from other words: Claude can write one into anything it says. */
