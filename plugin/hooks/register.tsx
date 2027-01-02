@@ -1046,7 +1046,7 @@ async function giveColor($: EngineInterface, root: string): Promise<string> {
     return color
   }
   // Not for a project that was given a color by hand in the meantime.
-  const save = (next: Given): Promise<void> => edit($, key, async now => (chosenColor(await $.store.get(`look:${root}`)) === undefined ? next : now))
+  const save = (value: Given): Promise<void> => edit($, key, async now => (chosenColor(await $.store.get(`look:${root}`)) === undefined ? value : now))
   let at = given?.at
 
   try {
@@ -1747,7 +1747,7 @@ async function paint($: EngineInterface, current: Look): Promise<void> {
       // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
       const shades = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
-      const reads = (on: string): boolean => contrast(c, on) >= HEADING_BAR
+      const reads = (behind: string): boolean => contrast(c, behind) >= HEADING_BAR
       theme.inputs = {
         ...theme.inputs,
         light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light) ? c : (shades.light?.['role-pro-600'] ?? c)) as `#${string}` },
@@ -2788,8 +2788,9 @@ export const register: Register = on => {
     })
     last = turn.catch(() => undefined)
 
-    return turn
-  }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
+    // Caught here, not on the registration: the plugin directory reads only a plain `on(...)`.
+    return turn.catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
+  })
 
   // The backdrop's scene and the pet, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {

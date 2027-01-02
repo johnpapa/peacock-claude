@@ -300,15 +300,15 @@ export class Activity {
         this.startOver()
         this.plans.add(was.agent)
       }
-      const next = { ...was, name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
-      next.isOld = next.isOld === true && next.status === 'completed'
+      const step = { ...was, name: oneLine(input.activeForm) || oneLine(input.subject) || (was?.name ?? ''), status: isTaskStatus(status) ? status : (was?.status ?? 'pending') }
+      step.isOld = step.isOld === true && step.status === 'completed'
 
       // The step started last is the one to show, so it goes to the end.
       if (status === 'in_progress') {
-        next.isAgents = agent !== undefined && agent === was?.agent && (was.status !== 'in_progress' || was.isAgents === true)
+        step.isAgents = agent !== undefined && agent === was?.agent && (was.status !== 'in_progress' || was.isAgents === true)
         this.tasks.delete(id)
       }
-      this.tasks.set(id, next)
+      this.tasks.set(id, step)
       this.touch(id, agent)
     }
   }
