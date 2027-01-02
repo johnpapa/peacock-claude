@@ -1463,8 +1463,8 @@ function inOrder(list: Row[], now: number): Row[] {
 }
 
 // Whether an automatic color from another copy is one a project here has, with others free. That project then gets a free
-// one when it opens. `along` holds the folders that came over from the same copy: two that shared a color there both keep it.
-async function isGivenHere($: EngineInterface, key: string, value: unknown, along: Set<string>): Promise<boolean> {
+// one when it opens. `here` is what projects had before this copy's choices came over: two that shared a color there both keep it.
+async function isGivenHere($: EngineInterface, key: string, value: unknown, here: Map<string, Taken>): Promise<boolean> {
   const color = key.startsWith(GIVEN) ? readGiven(value)?.color : undefined
 
   if (color === undefined) {
@@ -1473,9 +1473,10 @@ async function isGivenHere($: EngineInterface, key: string, value: unknown, alon
   const root = key.slice(GIVEN.length)
   const taken = await readTaken($)
   const colors = colorsBeside(root, taken)
-  const here = colorsBeside(root, new Map([...taken].filter(([one]) => !along.has(one))))
+  // A project here that just got another color from that copy no longer holds its old one.
+  const held = new Map([...here].filter(([one, had]) => taken.get(one)?.color === had.color))
 
-  return here.includes(color) && !colors.includes(freeColor(root, colors))
+  return colorsBeside(root, held).includes(color) && !colors.includes(freeColor(root, colors))
 }
 
 // Someone with two copies (one from GitHub, one from their Claude account) has two sets of saved choices, and the app
@@ -1525,13 +1526,13 @@ async function bringOver($: EngineInterface): Promise<void> {
     if (typeof theirs !== 'object' || theirs === null) {
       continue
     }
-    const along = new Set<string>()
+    const here = await readTaken($)
 
-    for (const [key, value] of Object.entries(theirs)) {
-      if (!settled.has(key) && isChoice(key) && isSound(key, value) && !(await isGivenHere($, key, value, along))) {
+    // Twice, as a color passed over the first time can be free once the rest has come over.
+    for (const [key, value] of [...Object.entries(theirs), ...Object.entries(theirs)]) {
+      if (!settled.has(key) && isChoice(key) && isSound(key, value) && !(await isGivenHere($, key, value, here))) {
         await $.store.set(key, value)
         settled.add(key)
-        along.add(key.slice(key.indexOf(':') + 1))
       }
     }
   }
