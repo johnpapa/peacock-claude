@@ -27,7 +27,7 @@ Each project has one color. These set it:
 | `/peacock <name>` | Sets this project's color: `red`, `orange`, `brown`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `olive`, or `slate`. See [the colors](colors.md#choose-a-color) |
 | `/peacock <hex>` | Sets any six-digit color, with or without the `#`, such as `/peacock b5179e` |
 | `/peacock color <name or hex>` | The same as the two above |
-| `/peacock pick` or `/peacock color` | Opens a grid of 84 colors, the built-in ones by name, your favorites, and a box for any other color |
+| `/peacock pick` or `/peacock color` | Opens a box to type any color in, a grid of 84 colors, the built-in ones by name, and your favorites |
 | `/peacock surprise` | Picks a random color. Type it again for another |
 | `/peacock auto on` | Gives every project a color and icon. No two projects get the same color while there are any left. The ones you set keep yours. On from the start on a new install |
 | `/peacock auto off` | Only the projects you set have a color |
@@ -45,7 +45,7 @@ Each project can have its own icon. It shows in the row above the message box:
 
 ## Favorites
 
-A favorite is a color you save under a name, to use in any project. A name can be several words.
+A favorite is a color you save under a name, to use in any project. A name can be several words, but not one of the named colors, such as `teal`.
 
 | Command | What it does |
 | --- | --- |

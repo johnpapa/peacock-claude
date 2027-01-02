@@ -14,8 +14,11 @@ import type { Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
-// How many characters wide a color in the list's grid is.
-const SHADE_WIDTH = 2
+// How many characters wide a color in the list's grid is. It is one line tall, which in the app is a little over two
+// characters, so that is what makes it square there. A terminal has only whole ones, and its lines are two wide.
+const SHADE_WIDTH = { desktop: 2.4, terminal: 2 }
+// A small square in front of a color's name in the app, in characters and lines.
+const SWATCH = { width: 1.5, height: 0.65 }
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'reset', 'clear']
 // A single letter in place of a whole command. Only these five have one.
@@ -1227,6 +1230,10 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
 async function editFavorite($: EngineInterface, current: Look, act: 'save' | 'remove', name: string): Promise<string> {
   if (act === 'save' && current.isPlain) {
     return `${inReply(current.name)} has no color to save yet. Set one first, such as /peacock blue.`
+  }
+  // It would say one color and could hold another. One saved by an older version still works, and can be removed.
+  if (act === 'save' && own(COLORS, name)) {
+    return `Nothing was saved: ${name} is a named color already. Give your favorite another name.`
   }
   const favorites = await readFavorites($)
   const removed = own(favorites, name) ? favorites[name] : undefined
@@ -3219,7 +3226,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The color in use, then the ways to change it: the grid, colors by name, and a box for any other.
+  // The color in use, then the ways to change it: a box to type one in, the grid, and colors by name.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const current = await read($, look)
@@ -3260,13 +3267,13 @@ export const register: Register = on => {
     // A built-in color goes by its name too, any other by its hex value alone.
     const ownName = (color: string): string => Object.keys(COLORS).find(one => COLORS[one] === color) ?? color
     const called = (color: string): string => (ownName(color) === color ? color : `${ownName(color)} (${color})`)
-    // A filled block where a button can hold one, else a dot.
+    // A filled block where a button can hold one, else a square character.
     const isBlock = (e.surface === 'desktop' || e.surface === 'terminal') && (await hasCards($))
     const shade = (color: string) => {
       const props = {
         key: `shade-${color}`,
         plain: true,
-        // Drawn nowhere a block or a dot is: it says which color this is to a screen reader.
+        // Drawn nowhere a block or a square is: it says which color this is to a screen reader.
         label: `${called(color)}${color === inUse ? ' ✓' : ''}`,
         onPress: () => choose(color),
       } as const
@@ -3278,28 +3285,42 @@ export const register: Register = on => {
         <Box key={`over-${color}`} hover={{ scope: `shade-${color}` }}>
           {isBlock ? (
             <Button {...props}>
-              <Box {...edge} width={SHADE_WIDTH} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
+              <Box {...edge} width={e.surface === 'desktop' ? SHADE_WIDTH.desktop : SHADE_WIDTH.terminal} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
                 <Text bold color="#ffffff">{color === inUse ? '✓' : ' '}</Text>
               </Box>
             </Button>
           ) : (
             <Button {...props}>
-              <Text color={color}>●</Text>{color === inUse ? '✓' : ''}
+              <Text color={color}>■</Text>{color === inUse ? '✓' : ''}
             </Button>
           )}
         </Box>
       )
     }
+    // A color with words after it, its square like the ones in the grid.
+    const withSwatch = (color: string, words: string) =>
+      e.surface === 'desktop' && isBlock ? (
+        <Box gap="xs" alignItems="center">
+          <Box {...SWATCH} flexShrink={0} borderStyle="round" borderColor={color as `#${string}`} backgroundColor={color as `#${string}`} />
+          <Text>{words}</Text>
+        </Box>
+      ) : (
+        <Text>
+          <Text color={color}>■</Text> {words}
+        </Text>
+      )
     // One that nearly disappears is used all the same, with the closest that shows a click away.
     const goneMode = inUse === undefined ? undefined : goneIn(inUse)
     const near = inUse === undefined || goneMode === undefined ? undefined : closest(inUse)
     const savedAs = Object.keys(favorites).find(name => favorites[name] === inUse)
+    // A built-in color has a button of its own in this list, so a favorite of it would only be there twice.
+    const canSave = inUse !== undefined && savedAs === undefined && ownName(inUse) === inUse
     const saveFavorite = async (text: string): Promise<void> => {
       if (current === null || inUse === undefined) {
         return
       }
-      // With no name given, it goes by the color's own. The color is the one on show, whatever another session did since.
-      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || ownName(inUse)
+      // With no name given, it goes by its hex value. The color is the one on show, whatever another session did since.
+      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || inUse
       const said = await editFavorite($, current, 'save', name)
       const isSaved = own(await readFavorites($), name) && (await readFavorites($))[name] === inUse
       await update($, tried, () => (isSaved ? null : { said }))
@@ -3312,8 +3333,8 @@ export const register: Register = on => {
         <Text bold>{title}</Text>
         <Box flexWrap="wrap" gap="xs">
           {Object.entries(colors).map(([name, color]) => (
-            <Button key={`${prefix}-${name}`} onPress={() => choose(color)}>
-              <Text color={color}>●</Text> {name}{color === inUse ? ' ✓' : ''}
+            <Button key={`${prefix}-${name}`} label={`${name}${color === inUse ? ' ✓' : ''}`} onPress={() => choose(color)}>
+              {withSwatch(color, `${name}${color === inUse ? ' ✓' : ''}`)}
             </Button>
           ))}
         </Box>
@@ -3325,17 +3346,17 @@ export const register: Register = on => {
         {/* The color in use, in words. A tick below shows where it is. */}
         <Box flexDirection="column">
           <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
-          {inUse === undefined && <Text>None yet. Click one below.</Text>}
+          {inUse === undefined && <Text>None yet. Type or click one below.</Text>}
           {inUse !== undefined && (
             <Box gap="sm" flexWrap="wrap" alignItems="center">
-              <Text><Text color={inUse}>●</Text> {called(inUse)}</Text>
+              {withSwatch(inUse, called(inUse))}
               {savedAs !== undefined && <Text dimColor>saved as {savedAs}</Text>}
-              {savedAs === undefined && attempt?.isNaming !== true && <Button key="pick-favorite" onPress={() => update($, tried, () => ({ isNaming: true }))}>Save as favorite</Button>}
+              {canSave && attempt?.isNaming !== true && <Button key="pick-favorite" onPress={() => update($, tried, () => ({ isNaming: true }))}>Save as favorite</Button>}
             </Box>
           )}
-          {savedAs === undefined && inUse !== undefined && attempt?.isNaming === true && (
+          {canSave && attempt?.isNaming === true && (
             <Box gap="sm" flexWrap="wrap" alignItems="center">
-              <Input key="pick-save" label="Name" placeholder={`leave empty for ${ownName(inUse)}`} value="" submitLabel="Save" onSubmit={saveFavorite} />
+              <Input key="pick-save" label="Name" placeholder={`${inUse} if empty`} value="" submitLabel="Save" onSubmit={saveFavorite} />
               <Button key="pick-cancel" onPress={() => update($, tried, () => null)}>Cancel</Button>
             </Box>
           )}
@@ -3343,13 +3364,21 @@ export const register: Register = on => {
           {near !== undefined && (
             <Box gap="sm" flexWrap="wrap" alignItems="center">
               <Text>Hard to see in {goneMode} mode.</Text>
-              <Button key="pick-closest" onPress={() => choose(near)}>
-                <Text color={near}>●</Text> Use {near} instead
+              <Button key="pick-closest" label={`Use ${near} instead`} onPress={() => choose(near)}>
+                {withSwatch(near, `Use ${near} instead`)}
               </Button>
             </Box>
           )}
           {hides !== undefined && <Text>{hides}</Text>}
         </Box>
+        {/* Under the color it changes. Put away while a favorite gets its name, so that there is one field at a time. */}
+        {!(canSave && attempt?.isNaming === true) && (
+          <Box flexDirection="column">
+            <Text bold>Type a color</Text>
+            <Input key="pick-any" placeholder="hex code or name, such as b5179e" value={attempt?.text ?? ''} submitLabel="Use" onSubmit={attemptColor} />
+            {attempt?.text !== undefined && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
+          </Box>
+        )}
         <Box flexDirection="column">
           <Box gap="sm">
             <Text bold>Pick a color</Text>
@@ -3368,11 +3397,6 @@ export const register: Register = on => {
         </Box>
         {named('Named colors', 'pick-name', COLORS)}
         {Object.keys(favorites).length > 0 && named('Your favorites', 'pick-Your favorites', favorites)}
-        <Box flexDirection="column">
-          <Text bold>Any other color</Text>
-          <Input key="pick-any" placeholder="hex code or name, such as b5179e" value={attempt?.text ?? ''} submitLabel="Use" onSubmit={attemptColor} />
-          {attempt?.text !== undefined && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
-        </Box>
       </Box>
     )
   })

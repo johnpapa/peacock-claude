@@ -1244,8 +1244,11 @@ test('the color list saves the color in use as a favorite, and asks before it re
   expect(await pane.find({ key: 'pick-save' })).toBeUndefined()
   expect(favorites()).toBeUndefined()
   await pane.press({ key: 'pick-favorite' })
-  await pane.input({ key: 'pick-any', text: 'b5179f' })
+  // One field at a time.
+  expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
+  await pane.press({ key: 'pick-name-red' })
   expect(await pane.find({ key: 'pick-save' })).toBeUndefined()
+  await pane.input({ key: 'pick-any', text: 'b5179f' })
 
   await save('  Client   Work ')
   expect(favorites()).toEqual({ 'client work': '#b5179f' })
@@ -1253,15 +1256,21 @@ test('the color list saves the color in use as a favorite, and asks before it re
   expect(await pane.find({ key: 'pick-favorite' })).toBeUndefined()
   expect(await pane.find({ key: 'pick-Your favorites-client work' })).toBeDefined()
 
-  // With no name, it goes by the color's own name, or its hex value.
+  // With no name, it goes by its hex value.
   await pane.input({ key: 'pick-any', text: 'b5179e' })
   await save('')
+  expect(favorites()).toEqual({ 'client work': '#b5179f', '#b5179e': '#b5179e' })
+
+  // A named color is in the list already, so it can't be saved there a second time, and no favorite takes its name.
   await pane.press({ key: `shade-${COLORS.slate}` })
-  await save(' ')
-  expect(favorites()).toEqual({ 'client work': '#b5179f', '#b5179e': '#b5179e', slate: COLORS.slate })
+  expect(await pane.find({ key: 'pick-favorite' })).toBeUndefined()
+  await pane.input({ key: 'pick-any', text: '0a7c75' })
+  await save(' Teal ')
+  expect(await says(/teal is a named color already/)).toBeDefined()
+  expect((await $.command.run(typed('favorite save teal'))).text).toMatch(/teal is a named color already/)
+  expect(Object.keys(favorites() as object)).toHaveLength(2)
 
   // A name in use asks first, and a no keeps what it holds.
-  await pane.press({ key: 'pick-name-teal' })
   saysYes = false
   await save('client work')
   expect(await says(/^Nothing was saved/)).toBeDefined()
@@ -1269,21 +1278,21 @@ test('the color list saves the color in use as a favorite, and asks before it re
   saysYes = true
   await save('client work')
   expect(await says(/^Nothing was saved/)).toBeUndefined()
-  expect(favorites()).toMatchObject({ 'client work': COLORS.teal })
+  expect(favorites()).toMatchObject({ 'client work': '#0a7c75' })
 
   // Odd names are only names.
-  await pane.press({ key: 'pick-name-red' })
+  await pane.input({ key: 'pick-any', text: 'd02a39' })
   await save('__proto__')
-  await pane.press({ key: 'pick-name-pink' })
+  await pane.input({ key: 'pick-any', text: 'e0529d' })
   await save('🦚'.repeat(60))
-  expect(Object.keys(favorites() as object)).toHaveLength(5)
+  expect(Object.keys(favorites() as object)).toHaveLength(4)
 
   // Another session changed the color since: the one on show here is the one saved.
-  await pane.press({ key: 'pick-name-olive' })
+  await pane.input({ key: 'pick-any', text: '808001' })
   await pane.press({ key: 'pick-favorite' })
   store.set('look:/work/notes-web', { color: COLORS.cyan })
   await pane.input({ key: 'pick-save', text: 'shown' })
-  expect(favorites()).toMatchObject({ shown: COLORS.olive })
+  expect(favorites()).toMatchObject({ shown: '#808001' })
 
   // No color, nothing to save.
   await $.command.run(typed('clear'))
@@ -1308,7 +1317,7 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
 
   expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  const said = async () => (await pane.findAll({ type: 'Text', text: /^● / })).map(node => node.text).join('')
+  const said = async () => (await pane.findAll({ type: 'Text', text: /^(■ )?([a-z]+ \()?#[0-9a-f]{6}\)?$/ })).filter(node => node.props.dimColor !== true).map(node => node.text).join('')
   const before = logs.length
   await pane.press({ key: `shade-${COLORS.green}` })
   expect(color()).toBe(COLORS.green)
@@ -1358,7 +1367,8 @@ test('the color list has each built-in color by name, and a click uses it', asyn
       await pane.press({ key: `pick-name-${name}` })
       expect((store.get('look:/work/notes-web') as { color: string }).color, name).toBe(color)
       // The tick is on this one alone, in the grid and in the names, and the top says which it is.
-      expect(await pane.find({ type: 'Text', text: `● ${name} (${color})` }), name).toBeDefined()
+      const shown = (await pane.findAll({ type: 'Text', text: `${surface === 'desktop' ? '' : '■ '}${name} (${color})` })).filter(node => node.props.dimColor !== true)
+      expect(shown.length, `${name} on ${surface}`).toBe(1)
       const ticked = (await pane.findAll({ type: 'Button' })).filter(node => JSON.stringify(node).includes('✓')).map(node => node.key)
       expect(ticked, name).toEqual([`shade-${color}`, `pick-name-${name}`])
     }
