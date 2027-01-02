@@ -1293,7 +1293,7 @@ test('the color list says when a click was not saved, and keeps a typed color in
   expect(toasts).toHaveLength(1)
   expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
 
-  // Kept as typed, and only while it is the color in use.
+  // Kept as typed, until another color is clicked.
   const held = async () => (await pane.find({ key: 'pick-any' }))?.props.value
   await pane.press({ key: 'pick-more' })
   await pane.input({ key: 'pick-any', text: 'B5179E' })
@@ -1302,7 +1302,10 @@ test('the color list says when a click was not saved, and keeps a typed color in
   expect(await held()).toBe('')
   await pane.input({ key: 'pick-any', text: ' teal ' })
   expect(await held()).toBe('teal')
-  await $.command.run(typed('green'))
+  await pane.press({ key: 'pick-more' })
+  await pane.press({ key: 'pick-more' })
+  expect(await held()).toBe('teal')
+  await pane.press({ key: `shade-${COLORS.slate}` })
   expect(await held()).toBe('')
   await pane.press({ key: 'pick-more' })
 

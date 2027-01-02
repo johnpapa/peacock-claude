@@ -3273,7 +3273,8 @@ export const register: Register = on => {
       const color = typedColor(text)
 
       if (color !== undefined) {
-        await choose(color, text.trim())
+        // Not waited for: a terminal empties the box once this returns, and the typed color has to come after that.
+        choose(color, text.trim()).catch(() => undefined)
 
         return
       }
@@ -3368,7 +3369,7 @@ export const register: Register = on => {
       </Box>
     )
     const isMore = attempt?.isMore === true
-    // What was typed stays in the box while it is the color in use, or while it isn't a color.
+    // What was typed stays in the box until another color is clicked.
     const typedText = attempt?.text ?? ''
     const isWrong = typedText !== '' && typedColor(typedText) === undefined
     const moreWords = isMore ? 'Fewer colors' : 'More colors'
@@ -3421,7 +3422,7 @@ export const register: Register = on => {
             </Box>
             <Box flexDirection="column">
               <Text bold>Type a color</Text>
-              <Input key="pick-any" placeholder="such as b5179e or teal" value={isWrong || (inUse !== undefined && typedColor(typedText) === inUse) ? typedText : ''} submitLabel="Apply" onSubmit={attemptColor} />
+              <Input key="pick-any" placeholder="such as b5179e or teal" value={typedText} submitLabel="Apply" onSubmit={attemptColor} />
               {isWrong && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
             </Box>
           </Box>
