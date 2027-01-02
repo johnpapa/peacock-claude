@@ -35,3 +35,19 @@ export const hook = (rowsAbove: number): { source: string; height: number } => {
 export const STEM_LINES = 30
 export const HOOK_STEM = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${STEM_LINES * 20}" viewBox="0 0 ${HOOK_WIDTH} ${STEM_LINES * 20}" preserveAspectRatio="none"><path d="M9.5 0V${STEM_LINES * 20}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
 export const HOOK_CORNER = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="20" viewBox="0 0 ${HOOK_WIDTH} 20"><path d="M9.5 0V4q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
+
+// The color list's pictures, as wide as they are tall. A tile's square leaves 2 points free on each side, which is the gap
+// to the next one and the line around the one under the pointer.
+const square = (size: number, inner: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${inner}</svg>`
+
+export const swatchSvg = (color: string, size: number): string => square(size, `<rect width="${size}" height="${size}" rx="3" fill="${color}"/>`)
+
+export const tileSvg = (color: string, size: number, isTicked: boolean): string => {
+  const middle = size / 2
+
+  return square(
+    size,
+    `<rect x="2" y="2" width="${size - 4}" height="${size - 4}" rx="4" fill="${color}"/>` +
+      (isTicked ? `<path d="M${middle - 4} ${middle}l3 3 5-6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ''),
+  )
+}

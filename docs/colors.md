@@ -43,7 +43,7 @@ These are built in, and each one shows clearly in light and dark mode:
 
 *The list `/peacock pick` opens.*
 
-Type a color at the top, or point at one in the grid to see its name or hex code. Click it, and your project changes right away. The list stays open, so you can try others. To use a color in other projects, click **Save as favorite** and name it. The named colors are in every project already, so they have no such button.
+Type a color at the top, or point at one in the grid to see its name or hex code. Click it, and your project changes right away. The list stays open, so you can try others. To use a color in other projects, click **Save as favorite**. To name it, type `/peacock favorite save client work`. The named colors are in every project already, so they have no such button.
 
 ## When a color is hard to see
 

@@ -94,10 +94,9 @@ export type Opened = {
   text: string
 }
 
-/** What the color list needs to remember: a word it didn't know as a color, whether it asks for a favorite's name, and why one wasn't saved. */
+/** What the color list needs to remember: a word it didn't know as a color, and why a favorite wasn't saved. */
 export type Tried = {
   text?: string
-  isNaming?: boolean
   said?: string
 }
 
