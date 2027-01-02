@@ -6,7 +6,7 @@ Rules for anyone changing Peacock for Claude, person or agent. The code shows ho
 
 Peacock for Claude is a Claude Code mod (plugin name `peacock`). It gives each project a color, an icon and a status.
 
-- `hooks/register.tsx`: the hooks, commands and drawing. Anything that takes `$` stays in this file, and no variable in it is named `next` or `e`: the plugin directory refuses a mod it can't read that way.
+- `hooks/register.tsx`: the hooks, commands and drawing. Anything that takes `$` stays in this file, each `on(...)` stands alone with nothing chained to it, and no variable in any hooks file is named `on`, `next` or `e`: the plugin directory refuses a mod it can't read that way.
 - `hooks/identity.ts`: colors, icons and places.
 - `hooks/make-colors.js`: Anthropic's kit. Don't edit it.
 - `types/index.d.ts`: the `$.state` contract.
