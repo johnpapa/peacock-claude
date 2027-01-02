@@ -12,6 +12,13 @@ const BAND = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10 }, view: {} },
 } as const
 
+// Opens the grid and the box for any color, which the color list keeps behind a button.
+const openMore = async (pane: { find: (query: { key: string }) => Promise<unknown>; press: (target: { key: string }) => Promise<unknown> }): Promise<void> => {
+  if ((await pane.find({ key: 'pick-any' })) === undefined) {
+    await pane.press({ key: 'pick-more' })
+  }
+}
+
 const PANE = {
   plugin: 'peacock',
   component: 'Pane',
@@ -1182,6 +1189,7 @@ test('the color list takes any color in its box at once, and offers the closest 
     await $.command.run(typed('teal'))
     await $.command.run(typed('pick'))
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    await openMore(pane)
 
     await pane.input({ key: 'pick-any', text: 'nonsense' })
     expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ }), surface).toBeDefined()
@@ -1217,6 +1225,7 @@ test('what the color list said about a wrong word is gone when the list opens ag
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('pick'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  await openMore(pane)
   await pane.input({ key: 'pick-any', text: 'nonsense' })
   expect(await pane.find({ type: 'Text', text: /isn't a color name or a six-digit/ })).toBeDefined()
   await $.command.run(typed('pick'))
@@ -1224,58 +1233,58 @@ test('what the color list said about a wrong word is gone when the list opens ag
   await pane.unmount()
 })
 
-test('the color list saves the color in use as a favorite, and asks before it replaces one', async ($, on) => {
+test('the color list opens short, says when a click is saved, and closes with Done', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
-  const favorites = () => store.get('favorites')
-  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
-  const command = async (words: string): Promise<string> => String((await $.command.run(typed(words))).text)
 
-  // One click saves it under its hex value, and the button gives its place to a word that says so.
-  await pane.input({ key: 'pick-any', text: 'b5179f' })
-  await pane.press({ key: 'pick-favorite' })
-  expect(favorites()).toEqual({ '#b5179f': '#b5179f' })
-  expect(await says('Saved ✓')).toBeDefined()
-  expect(await pane.find({ key: 'pick-favorite' })).toBeUndefined()
-  expect(await pane.find({ key: 'pick-Your favorites-#b5179f' })).toBeDefined()
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    // A color that is neither named nor a favorite is said at the top, and nothing in the short list is ticked.
+    await $.command.run(typed('#b5179e'))
+    await $.command.run(typed('pick'))
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    const keys = async () => (await pane.findAll({ type: 'Button' })).map(node => node.key)
+    const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
+    expect(await keys(), surface).toEqual(['pick-done', ...Object.keys(COLORS).map(name => `pick-name-${name}`), 'pick-more'])
+    expect(JSON.stringify(await pane.drawn())).not.toContain('✓')
+    expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
+    expect(await says(/^(■ )?#b5179e$/)).toBeDefined()
+    expect(await says('Click a color to use it.')).toBeDefined()
 
-  // A name takes the place of the hex value, so that the color isn't there twice. Another color saved so stays.
-  await pane.input({ key: 'pick-any', text: 'b5179e' })
-  await pane.press({ key: 'pick-favorite' })
-  await command('favorite save Client   Work')
-  expect(favorites()).toEqual({ '#b5179f': '#b5179f', 'client work': '#b5179e' })
-  expect(await says('Saved as client work')).toBeDefined()
+    await pane.press({ key: 'pick-name-red' })
+    expect(await says('✓ Saved for notes-web.'), surface).toBeDefined()
+    expect(await says('Click a color to use it.')).toBeUndefined()
 
-  // A named color is in the list already, so it can't be saved there a second time, and no favorite takes its name.
-  await pane.press({ key: `shade-${COLORS.slate}` })
-  expect(await pane.find({ key: 'pick-favorite' })).toBeUndefined()
-  expect(await command('favorite save Teal')).toMatch(/teal is a named color already/)
-  expect(Object.keys(favorites() as object)).toHaveLength(2)
+    // More colors adds to the list, stays open through a click, and takes nothing back when it closes.
+    await pane.press({ key: 'pick-more' })
+    await pane.press({ key: `shade-${COLORS.slate}` })
+    expect(await pane.find({ key: 'pick-any' })).toBeDefined()
+    expect(await says('✓ Saved for notes-web.')).toBeDefined()
+    await pane.press({ key: 'pick-more' })
+    expect(await pane.find({ key: 'pick-any' })).toBeUndefined()
+    expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
 
-  // A hex value that holds another color, as only a command can save it, asks first, and a no keeps it.
-  await command('favorite save #0a7c75')
-  await pane.input({ key: 'pick-any', text: '0a7c75' })
-  saysYes = false
-  await pane.press({ key: 'pick-favorite' })
-  expect(await says(/^Nothing was saved/)).toBeDefined()
-  expect(favorites()).toMatchObject({ '#0a7c75': COLORS.slate })
-  saysYes = true
-  await pane.press({ key: 'pick-favorite' })
-  expect(await says(/^Nothing was saved/)).toBeUndefined()
-  expect(favorites()).toMatchObject({ '#0a7c75': '#0a7c75' })
+    // Done closes it and changes nothing. The next time, it opens short again.
+    await pane.press({ key: 'pick-more' })
+    closed.length = 0
+    await pane.press({ key: 'pick-done' })
+    expect(closed).toContain('peacock-colors')
+    expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
+    await pane.unmount()
+  }
+})
 
-  // Another session changed the color since: the one on show here is the one saved.
-  await pane.input({ key: 'pick-any', text: '808001' })
-  store.set('look:/work/notes-web', { color: COLORS.cyan })
-  await pane.press({ key: 'pick-favorite' })
-  expect(favorites()).toMatchObject({ '#808001': '#808001' })
-
-  // No color, nothing to save.
-  await $.command.run(typed('clear'))
-  await $.command.run(typed('auto off'))
-  expect(await pane.find({ key: 'pick-favorite' })).toBeUndefined()
-  await pane.unmount()
+test('a favorite does not take the name of a named color', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // One an older version saved still works, and can be removed.
+  store.set('favorites', { teal: '#123456' })
+  await $.command.run(typed('#b5179e'))
+  expect((await $.command.run(typed('favorite save Teal'))).text).toMatch(/teal is a named color already/)
+  expect(store.get('favorites')).toEqual({ teal: '#123456' })
+  await $.command.run(typed('favorite teal'))
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe('#123456')
+  await $.command.run(typed('favorite remove teal'))
+  expect(store.get('favorites')).toEqual({})
 })
 
 test('in the app the grid is squares, twelve across, in any width of panel', async ($, on) => {
@@ -1286,14 +1295,13 @@ test('in the app the grid is squares, twelve across, in any width of panel', asy
 
   for (const bodyColumns of [0, 20, 31, 42, 49, 120]) {
     const pane = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, requestId: 'peacock-colors', surface: 'desktop' })
+    await openMore(pane)
     const pictures = (await pane.findAll({ type: 'Svg' })).map(node => node.props as { width: number; height: number })
     expect(pictures.length).toBeGreaterThan(84)
     for (const { width, height } of pictures) expect(width).toBe(height)
     const across = Math.max(...pictures.map(({ width }) => width)) * 12
     // A column of the app was never measured under 7.2 points.
     if (bodyColumns >= 31) expect(across, `${bodyColumns} columns`).toBeLessThanOrEqual(bodyColumns * 7.2)
-    // The line on how well it shows is always there, so nothing below it moves.
-    expect(await pane.find({ type: 'Text', text: /^(Shows in light and dark|Hard to see in)/ })).toBeDefined()
     await pane.unmount()
   }
 })
@@ -1314,6 +1322,7 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
 
   expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  await openMore(pane)
   const said = async () => (await pane.findAll({ type: 'Text', text: /^(■ )?([a-z]+ \()?#[0-9a-f]{6}\)?$/ })).filter(node => node.props.dimColor !== true).map(node => node.text).join('')
   const before = logs.length
   await pane.press({ key: `shade-${COLORS.green}` })
@@ -1335,6 +1344,7 @@ test('pointing at a color in the list shows its name or hex value, in a row kept
 
   for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    await openMore(pane)
 
     const drawn = JSON.stringify(await pane.drawn())
 
@@ -1359,6 +1369,7 @@ test('the color list has each built-in color by name, and a click uses it', asyn
 
   for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
     const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    await openMore(pane)
 
     for (const [name, color] of Object.entries(COLORS)) {
       await pane.press({ key: `pick-name-${name}` })
@@ -1367,7 +1378,7 @@ test('the color list has each built-in color by name, and a click uses it', asyn
       const shown = (await pane.findAll({ type: 'Text', text: `${surface === 'desktop' ? '' : '■ '}${name} (${color})` })).filter(node => node.props.dimColor !== true)
       expect(shown.length, `${name} on ${surface}`).toBe(1)
       const ticked = (await pane.findAll({ type: 'Button' })).filter(node => JSON.stringify(node).includes('✓')).map(node => node.key)
-      expect(ticked, name).toEqual([`shade-${color}`, `pick-name-${name}`])
+      expect(ticked, name).toEqual([`pick-name-${name}`, `shade-${color}`])
     }
     await pane.unmount()
   }
@@ -1377,6 +1388,7 @@ test('of several colors clicked quickly, the last one is used, painted and shown
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  await openMore(pane)
 
   for (const order of [['green', 'red', 'blue'], ['blue', 'green'], ['red', 'red', 'olive', 'teal']]) {
     await Promise.all(order.map(name => pane.press({ key: `pick-name-${name}` })))
@@ -1415,10 +1427,9 @@ test('an open color list follows favorites and the color, changed here or in ano
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('#7a4fd6'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  await openMore(pane)
   const row = (key: string) => pane.find({ key: key.startsWith('#') ? `shade-${key}` : `pick-${key}` })
-  // The grid ticks the color in use, and the top names the favorite that holds it.
-  const isTicked = async (key: string): Promise<boolean> =>
-    key.startsWith('#') ? JSON.stringify(await row(key)).includes('✓') : (await pane.find({ type: 'Text', text: `Saved as ${key.replace('Your favorites-', '')}` })) !== undefined
+  const isTicked = async (key: string): Promise<boolean> => JSON.stringify(await row(key)).includes('✓')
 
   // Saved here. It holds the color in use, so it has the tick.
   await $.command.run(typed('favorite save new'))

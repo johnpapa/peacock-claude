@@ -39,15 +39,17 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 | ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-![Drawing of the Peacock for Claude color list in dark and light mode: the project's color, a box to type a color in, a grid of 84 colors with purple ticked and slate under the pointer, the twelve named colors, and three favorites](screenshots/pick.png)
+![Drawing of the Peacock for Claude color list in dark and light mode: the project's color with a Done button, the twelve named colors with purple ticked, three favorites, and More colors](screenshots/pick.png)
 
 *The list `/peacock pick` opens.*
 
-Type a color at the top, or point at one in the grid to see its name or hex code. Click it, and your project changes right away. The list stays open, so you can try others. To use a color in other projects, click **Save as favorite**. To name it, type `/peacock favorite save client work`. The named colors are in every project already, so they have no such button.
+Click a color, and it's saved for your project right away. Try as many as you like, then click **Done**. **More colors** opens a grid of 84 colors, where you can point at one to see its name or hex code, and a box to type any other.
+
+To add a color to your favorites, type `/peacock favorite save client work`.
 
 ## When a color is hard to see
 
-Some colors nearly disappear into the page, such as bright yellow in light mode or navy in dark mode. The list uses the color you picked and offers the closest one that shows in both modes, one click away. When you type a command, such as `/peacock ffff00`, Peacock for Claude asks first. If you only ever use the other mode, keep yours.
+Some colors nearly disappear into the page, such as bright yellow in light mode or navy in dark mode. The list uses the color you typed and offers the closest one that shows in both modes, one click away. When you type a command, such as `/peacock ffff00`, Peacock for Claude asks first. If you only ever use the other mode, keep yours.
 
 The 84 colors in the grid, the built-in ones among them, all show clearly in both modes.
 
