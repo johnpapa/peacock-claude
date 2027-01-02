@@ -7,6 +7,7 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 ### Changed
 
 - **Installing gets the latest release:** a new install or an update now gives you the newest release, not changes on `main` that are still waiting for one. The commands stay the same. ([#245](https://github.com/johnpapa/peacock-claude/issues/245))
+- **Your color reads well in light and dark mode:** in the desktop app, project names and links take a darker shade of your color in light mode and a lighter one in dark mode, where they need it. They change with the app, and the color you chose stays saved. ([#248](https://github.com/johnpapa/peacock-claude/issues/248))
 
 ## v0.8.0, 2027-01-01
 
