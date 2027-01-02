@@ -2948,7 +2948,7 @@ export const register: Register = on => {
                     {/* There is no icon row while icons are hidden. Then there is no dot either, and the color's own words show it. */}
                     {label === 'Color' && shade !== undefined && hasIcon && <Text color={shade} size="footnote">●</Text>}
                     {label === 'Color' && shade !== undefined && !hasIcon ? (
-                      inColor($, e, shade, value, { size: 'footnote' })
+                      inColor($, reply, shade, value, { size: 'footnote' })
                     ) : (
                       <Text color={label === 'Icon' ? shade : undefined} size="footnote">{value}</Text>
                     )}
