@@ -16,6 +16,19 @@ export const COLORS: Record<string, string> = {
   slate: '#64748b',
 }
 
+// The grid of colors to click, a row at a time: bright ones, then softer ones, then nearly gray ones, the built-in colors
+// among them. Each stands at least 3:1 from the page in light and in dark mode, as accessibility rules ask of an icon or a
+// button. A test holds them to it.
+export const SHADES: readonly (readonly string[])[] = [
+  '#fe2656 #e8620c #bb8104 #989201 #4ba40c #06a47b #16a0a3 #0f9bc7 #348bfe #8a73fd #c748ef #e0529c',
+  '#ec074a #cc5900 #a8750e #808000 #45970b #059771 #019295 #0a8db5 #077afa #7e5cff #b936df #de099c',
+  '#d02a38 #b65009 #986907 #7b7703 #3c8805 #108765 #0a7c74 #057fa3 #2f6fd0 #6257e0 #9a45cf #c9008d',
+  '#c36c71 #bf734c #ae8031 #918d35 #689854 #359e7b #099c9f #0097b2 #5d8bcb #857ec8 #a473b5 #b96c96',
+  '#ab575d #a0622d #986b15 #7c781b #548340 #1f8a4c #078587 #0a80a4 #4875b4 #7169b1 #8e5f9f #a25881',
+  '#a07c7c #9e7e6f #968368 #898869 #7a8d72 #6c8f80 #668f8f #6a8c9b #7588a2 #8482a1 #917e98 #9b7c8b',
+  '#89696a #886c5e #807058 #757559 #687961 #5c7b6e #567a7b #597886 #64748b #716f8a #7d6c83 #856977',
+].map(row => row.split(' '))
+
 // The colors automatic looks pick from, by position, each once. Slate has the place of scarlet, which is gone. Another
 // order or length would give almost every automatic project a different color.
 const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'slate', 'olive']
@@ -62,12 +75,19 @@ export const autoLook = (root: string): { color: string; glyph: string } => {
   }
 }
 
-/** A typed color as the list spells it: in lowercase. */
-export const colorWord = (text: string): string => text.trim().toLowerCase()
+/** A typed color as the list spells it: lowercase, and a hex with its # in front. */
+export const colorWord = (text: string): string => {
+  const word = text.trim().toLowerCase()
 
-/** A color name from the list or a six-digit hex; undefined for anything else. */
+  return /^[0-9a-f]{6}$/.test(word) ? `#${word}` : word
+}
+
+/** A typed color: a name from the list or a six-digit hex, with or without its #; undefined for anything else. */
+export const typedColor = (text: string): string | undefined => parseColor(colorWord(text))
+
+/** A saved color: a name from the list or a hex with its #, which is how one is always saved; undefined for anything else. */
 export const parseColor = (text: string): string | undefined => {
-  const word = colorWord(text)
+  const word = text.trim().toLowerCase()
 
   if (/^#[0-9a-f]{6}$/.test(word)) {
     return word
@@ -201,6 +221,74 @@ export const contrast = (a: string, b: string): number => {
   const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x) as [number, number]
 
   return (hi + 0.05) / (lo + 0.05)
+}
+
+/** The app's page in each mode, as colors are measured against it. The dark one is lighter than the app's own, to be safe. */
+export const PAGES = { light: '#f9f9f7', dark: '#2a2a28' } as const
+
+// Closer to the page than this, a color nearly disappears into it. Higher would ask about most colors: no color reads well
+// as words in both modes, and words get a lighter or darker shade anyway.
+const GONE_BELOW = 1.5
+
+/** The mode in which a color nearly disappears into the page, such as yellow in light mode. It can't do so in both. */
+export const goneIn = (hex: string): keyof typeof PAGES | undefined =>
+  (['light', 'dark'] as const).find(mode => contrast(hex, PAGES[mode]) < GONE_BELOW)
+
+// OKLab: lightness, then two parts for the hue. Equal steps in it look equal, so the nearest color there looks nearest.
+const toLab = (hex: string): [number, number, number] => {
+  const [r, g, b] = [1, 3, 5].map(at => {
+    const part = parseInt(hex.slice(at, at + 2), 16) / 255
+
+    return part > 0.04045 ? ((part + 0.055) / 1.055) ** 2.4 : part / 12.92
+  }) as [number, number, number]
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+}
+
+/** Undefined for a color no screen can show. */
+const fromLab = (light: number, a: number, b: number): string | undefined => {
+  const l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (light - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const parts = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+
+  if (parts.some(part => part < -0.0001 || part > 1.0001)) {
+    return undefined
+  }
+
+  return `#${parts.map(part => {
+    const v = Math.min(1, Math.max(0, part))
+
+    return Math.round((v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v) * 255).toString(16).padStart(2, '0')
+  }).join('')}`
+}
+
+/** The color that looks closest to this one and shows in both modes. The hue stays: yellow gets a darker yellow, never orange. */
+export const closest = (hex: string): string => {
+  if (goneIn(hex) === undefined) {
+    return hex
+  }
+  const [light, a, b] = toLab(hex)
+  let best = hex
+  let least = Infinity
+
+  for (let step = 0; step <= 200; step += 1) {
+    for (let part = 20; part >= 0; part -= 1) {
+      const [l, x, y] = [step / 200, (a * part) / 20, (b * part) / 20]
+      const far = Math.hypot(l - light, x - a, y - b)
+      const made = far < least ? fromLab(l, x, y) : undefined
+
+      if (made !== undefined && goneIn(made) === undefined) {
+        best = made
+        least = far
+      }
+    }
+  }
+
+  return best
 }
 
 /** One color, made to read in both modes: how it looks in each, and the color to lay over the app's own text to get there. */

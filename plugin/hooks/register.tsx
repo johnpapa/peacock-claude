@@ -2,18 +2,27 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Ask, Away, AwayList, Look, Opened, Row, Status } from '../types'
-import { COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PLACES, UNSAVED_PLACES, autoLook, freeColor, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, linkShades, shadesOf, statusText, surpriseColor, tone } from './identity'
+import { closest, COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PAGES, PLACES, SHADES, UNSAVED_PLACES, autoLook, freeColor, goneIn, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, linkShades, shadesOf, statusText, surpriseColor, tone, typedColor } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
 import { appIdOf, plainWords } from './open'
 import { AWAY_MS, awayIn, CLOUD, firstFew } from './cloud'
-import { foldArrow, hook, HOOK_CORNER, HOOK_STEM, HOOK_WIDTH, markSvg, STEM_LINES } from './marks'
+import { foldArrow, hook, HOOK_CORNER, HOOK_STEM, HOOK_WIDTH, markSvg, STEM_LINES, swatchSvg, TILE_MOST, tileSvg } from './marks'
 import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_STRENGTH, glassOf, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
 const BOARD = 'peacock-board'
 const PICKER = 'peacock-colors'
+// How many characters wide a color in the terminal's grid is: a terminal's lines are about two characters tall.
+const SHADE_WIDTH = 2
+// The colors in one row of the grid. The app shrinks a row's squares to fit a narrow panel; TILE_MOST in marks.ts is the most.
+const SHADES_ACROSS = 12
+// The points in one of the columns the app gives a panel's width in, at its usual text size. Only a favorite's square is sized
+// by it, to match the grid's.
+const PANEL_COLUMN = 8.6
+// The small square in front of a color's name in the app, in points.
+const SWATCH = 14
 // The first word of every command, for guessing what a mistyped one meant.
 const WORDS = ['help', 'status', 'color', 'pick', 'surprise', 'icon', 'auto', 'show', 'hide', 'backdrop', 'pet', 'favorites', 'favorite', 'board', 'ask', 'pause', 'resume', 'reset', 'clear']
 // A single letter in place of a whole command. Only these five have one.
@@ -25,7 +34,7 @@ const PEEK_MS = 3_000
 // Worked out by trying colors: the app does not publish the number.
 const HEADING_BAR = 4.6
 // A bright orange-red (#ff3d00) on the dark page measured 4.6 and was not drawn, so the dark side is held to a lighter gray.
-const HEADING_ON = { light: '#f9f9f7', dark: '#2a2a28' }
+const HEADING_ON = PAGES
 // Over a backdrop the app draws a heading or a tool row in its own text color, and says nothing, unless a solid color is
 // under the words. The app insets such rows by about 4 points of its own; padding 0 takes that away, so they start that much
 // further left (seen in the desktop app, 2026-12-27).
@@ -99,8 +108,8 @@ function inColor($: EngineInterface, e: Drawing, color: string, words: string, s
 const NEXT: Record<string, string> = {
   help: 'list every command',
   status: 'what is set right now',
-  color: 'set the color, such as /peacock color blue, or choose from a list',
-  pick: 'choose a color from a list',
+  color: 'set the color, such as /peacock color blue, or choose from a grid',
+  pick: 'choose a color from a grid',
   surprise: 'a random color',
   icon: 'set the icon',
   auto: 'a color for every project, without asking',
@@ -123,9 +132,9 @@ const LEVELS = Object.keys(STRENGTHS).map(level => (level === DEFAULT_STRENGTH ?
 
 const GROUPS: [string, [string, string][]][] = [
   ['Color', [
-    ['/peacock color <name or #hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or a hex such as #b5179e. By itself, it opens a list`],
-    ['/peacock <name or #hex>', 'the same, shorter, such as /peacock blue'],
-    ['/peacock pick', 'open a list of every color and click one'],
+    ['/peacock color <name or hex>', `set the color: ${Object.keys(COLORS).join(', ')}, or any hex, with or without the #, such as b5179e. By itself, it opens the grid`],
+    ['/peacock <name or hex>', 'the same, shorter, such as /peacock blue'],
+    ['/peacock pick', 'open a list of colors and click one'],
     ['/peacock surprise', 'a random color; run it again for another'],
     ['/peacock auto on', 'give every project a color and icon without asking. Each gets a color no other has, while there are any left'],
     ['/peacock auto off', 'only the projects you set have a color'],
@@ -223,6 +232,10 @@ const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: '
 // It has its own on and off. It is drawn from what the sessions already save for the board: what each needs in full while the
 // board's details are on, and otherwise only that it needs an answer or a permission.
 const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-3' })
+// The last pick in the color list. Picks run one after another, and one that a newer click replaced is passed over.
+let picking: Promise<void> = Promise.resolve()
+let picks = 0
+
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
 const ASK_MS = 3_000
@@ -950,7 +963,8 @@ async function editLook($: EngineInterface, key: string, change: Saved): Promise
   if (change.color !== undefined) {
     // The automatic color it had is free for another project. One left behind does no harm: the picked color counts.
     await edit($, `${GIVEN}${key.slice('look:'.length)}`, () => undefined).catch(() => undefined)
-    await endHint($)
+    // The color is saved by now, so a busy file here is no failure: the line goes with the next pick.
+    await endHint($).catch(() => undefined)
   }
 }
 
@@ -1213,6 +1227,39 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   } catch {
     return false
   }
+}
+
+/**
+ * The color to use for one a person typed. One that nearly disappears in light or dark mode is theirs to settle: the closest
+ * that shows, their own all the same, another they type, or none. With nobody to ask, theirs is used and the note says so.
+ */
+async function settleColor($: EngineInterface, color: string): Promise<{ color?: string; note?: string }> {
+  const mode = goneIn(color)
+
+  if (mode === undefined) {
+    return { color }
+  }
+  const near = closest(color)
+
+  // In a session that just started, the window can be a moment away. A script has none to wait for.
+  if ((await $.session.surfaces()).length === 0 && ((await isScripted($)) || !(await joins($)))) {
+    return { color, note: ` It is very hard to see in ${mode} mode: ${near} is the closest that shows in both.` }
+  }
+  const [use, keep] = [`Use ${near}`, `Keep ${color}`]
+  const answer = await $.ui
+    .ask(`${color} is very hard to see in ${mode} mode. Use ${near}, the closest color that shows in both?`, { options: [use, keep, 'Cancel'], header: 'Peacock' })
+    .catch(() => undefined)
+
+  if (answer === undefined || answer === 'Cancel') {
+    return {}
+  }
+  if (answer === use || answer === keep) {
+    return { color: answer === use ? near : color }
+  }
+  // Typed in place of a choice: another color, which can need the question too.
+  const other = typedColor(answer)
+
+  return other === undefined ? { note: ` Peacock doesn't know the color "${inReply(answer.trim())}".` } : settleColor($, other)
 }
 
 // Where Claude Code keeps each plugin's saved values: a JSON file per installed copy, peacock_<where it came from>.json.
@@ -2120,7 +2167,7 @@ const noScene = (project: string): string =>
 
 /** For a color with other words around it: asks which was meant, naming each color typed. Undefined when there is none. */
 const whichColor = (words: string[]): string | undefined => {
-  const typed = words.map(word => colorWord(word.replace(/[,.;:!?]+$/, ''))).filter(word => parseColor(word) !== undefined)
+  const typed = words.map(word => colorWord(word.replace(/[,.;:!?]+$/, ''))).filter(word => typedColor(word) !== undefined)
   // Four is plenty to choose from, and keeps the reply short whatever was typed.
   const commands = [...new Set(typed)].slice(0, 4).map(color => `/peacock ${color}`)
 
@@ -2146,6 +2193,19 @@ const notShown = (what: string, command: string, reason: string): string =>
 const WINDOW_MS = 3_000
 const WINDOW_STEP_MS = 100
 
+/** Waits for the app's window, and says whether it joined. */
+async function joins($: EngineInterface): Promise<boolean> {
+  for (let waited = 0; waited < WINDOW_MS; waited += WINDOW_STEP_MS) {
+    await $.clock.sleep(WINDOW_STEP_MS)
+
+    if ((await $.session.surfaces()).length > 0) {
+      return true
+    }
+  }
+
+  return false
+}
+
 /** Open a panel the person asked for. In a session that just started, that waits for the window. */
 async function openPanel($: EngineInterface, id: string, title: string): ReturnType<EngineInterface['ui']['open']> {
   const pane = { id, title, focus: true as const }
@@ -2156,22 +2216,14 @@ async function openPanel($: EngineInterface, id: string, title: string): ReturnT
     return first
   }
 
-  for (let waited = 0; waited < WINDOW_MS; waited += WINDOW_STEP_MS) {
-    await $.clock.sleep(WINDOW_STEP_MS)
-
-    if ((await $.session.surfaces()).length > 0) {
-      return $.ui.open(pane)
-    }
-  }
-
-  return first
+  return (await joins($)) ? $.ui.open(pane) : first
 }
 
 // Everything /peacock does, by the words after it: typed by the person, or run by Claude's tool.
 async function runPeacock($: EngineInterface, args: string): Promise<{ text: string }> {
   const words = args.trim().split(/\s+/)
   // A bare color works too: /peacock blue is /peacock color blue.
-  const [first = '', ...rest] = parseColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
+  const [first = '', ...rest] = typedColor(words[0] ?? '') !== undefined && words.length === 1 ? ['color', ...words] : words
   const verb = commandOf(first)
   const value = rest.join(' ')
   // Asked afresh, not remembered: the desktop app starts a session in a temporary folder and moves it to the project.
@@ -2219,7 +2271,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   if (verb === 'pick' || (verb === 'color' && value === '')) {
     const opened = await openPanel($, PICKER, 'Peacock colors')
 
-    return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
+    return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project. For any other, type /peacock color and its hex code.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }
 
   if (verb === 'auto') {
@@ -2390,9 +2442,9 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
   }
 
   if (verb === 'color') {
-    const color = parseColor(value)
+    const picked = typedColor(value)
 
-    if (color === undefined) {
+    if (picked === undefined) {
       const which = whichColor(rest)
 
       if (which !== undefined) {
@@ -2400,12 +2452,20 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       }
       const meant = nearest(value, Object.keys(COLORS))
 
-      return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick lists them all to click.` }
+      return { text: `Peacock doesn't know the color "${value.trim()}".${meant === undefined ? '' : ` Did you mean /peacock color ${meant}?`} Give a color name (${Object.keys(COLORS).join(', ')}) or a hex such as #b5179e. /peacock pick has those and more to click.` }
     }
-    await editLook($, key, { color })
+    // One it already has was settled when it was picked.
+    const { color, note = '' }: { color?: string; note?: string } = !current.isPlain && picked === current.color ? { color: picked } : await settleColor($, picked)
+
+    if (color === undefined) {
+      return { text: `Nothing changed: ${current.isPlain ? `${project} still has no color` : `${project} is still ${current.color}`}.${note}` }
+    }
+    // The app can move a new session from an empty folder to its project while the question waits for an answer.
+    const now = await resolveLook($)
+    await editLook($, `look:${now.root}`, { color })
     await apply($)
 
-    return done($, `${project} is now ${colorWord(value)}${value.trim().startsWith('#') ? '' : ` (${color})`}. Every session in this project picks it up within 15 seconds.`)
+    return done($, `${inReply(now.name)} is now ${color !== picked || colorWord(value).startsWith('#') ? color : `${colorWord(value)} (${color})`}.${note} Every session in this project picks it up within 15 seconds.`)
   }
 
   if ((verb === 'show' || verb === 'hide') && rest.some(isDetails)) {
@@ -2538,6 +2598,10 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
       }
       if (first === 'save' && current.isPlain) {
         return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
+      }
+      // It would say one color and could hold another. One saved by an older version still works, and can be removed.
+      if (first === 'save' && own(COLORS, name)) {
+        return { text: `Nothing was saved: ${name} is a named color already. Give your favorite another name.` }
       }
       const removed = own(favorites, name) ? favorites[name] : undefined
 
@@ -3163,41 +3227,161 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Every color as a button, so nobody types a name: the built-in ones, then the person's favorites.
+  // The color in use, the built-in ones in a row, the person's favorites and the grid. Every color here shows in both modes,
+  // a favorite aside: any other is for the command, which asks about one that nearly disappears.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const current = await read($, look)
     const favorites = await readFavorites($)
 
-    const choose = async (name: string, color: string): Promise<void> => {
-      const now = await resolveLook($)
-      await editLook($, `look:${now.root}`, { color })
-      await apply($)
-      // Say so in the chat, as the typed command does.
-      $.ui.log(`${now.name} is now ${name} (${color}). Every session in this project picks it up within 15 seconds.`)
-      // Then the status, on one line. Not by running /peacock status: Claude Code passes over a mod's own hooks when the
-      // mod runs a command, so nothing would answer it.
-      $.ui.log(`Status${version === '' ? '' : ` (${version})`}: ${(await statusBlock($)).split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2)).join(' · ')}`)
-      // The choice is made, so the list has done its job.
-      await $.ui.close({ id: PICKER }).catch(() => undefined)
+    const inUse = current !== null && !current.isPlain ? current.color : undefined
+
+    // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
+    // one tried would fill the chat.
+    const choose = (color: string): Promise<void> => {
+      picks += 1
+      const mine = picks
+      picking = picking
+        .catch(() => undefined)
+        .then(async () => {
+          if (mine !== picks) {
+            return
+          }
+          const now = await resolveLook($)
+          try {
+            await editLook($, `look:${now.root}`, { color })
+          } catch {
+            // As while another session holds the file. A toast, because the top of a scrolled panel can be out of sight.
+            await $.ui.toast(`Couldn't save ${ownName(color)}. Try again.`)
+
+            return
+          }
+          await apply($)
+        })
+
+      return picking
     }
-    const group = (title: string, colors: [string, string][]) => (
+    // A built-in color goes by its name too, any other by its hex value alone.
+    const ownName = (color: string): string => Object.keys(COLORS).find(one => COLORS[one] === color) ?? color
+    const called = (color: string): string => (ownName(color) === color ? color : `${ownName(color)} (${color})`)
+    // The app gets pictures, which shrink to fit. It gives a box with a line around it room of its own, and a row of those didn't
+    // fit. A terminal gets filled blocks, and the rest a square character.
+    const Svg = e.surface === 'desktop' && (await hasCards($)) ? $.ui.resolve(e).Svg : undefined
+    const isBlock = e.surface === 'terminal' && (await hasCards($))
+    const rowGap = e.surface === 'terminal' || Svg !== undefined ? 0 : 'xs'
+    // One square of a row. `key` tells the built-in row from the grid, which has the same colors.
+    const shade = (key: string, color: string) => {
+      const props = {
+        key,
+        plain: true,
+        // Drawn nowhere a square is: it says which color this is to a screen reader.
+        label: `${called(color)}${color === inUse ? ' ✓' : ''}`,
+        onPress: () => choose(color),
+      } as const
+
+      return (
+        // Under the pointer, it lights its name beside the row's heading.
+        <Box key={`over-${key}`} flexShrink={Svg === undefined ? 0 : 1} minWidth={Svg === undefined ? undefined : 0} hover={{ scope: key }}>
+          {Svg !== undefined ? (
+            <Button {...props}>
+              {/* The pointer fills the thin line around the square with the app's own text color. */}
+              <Box hover={{ scope: key, backgroundColor: 'text' }}>
+                {/* No width or height: at its own size it is the largest, and a narrow panel shrinks it. */}
+                <Svg source={tileSvg(color, TILE_MOST, color === inUse)} alt="" />
+              </Box>
+            </Button>
+          ) : isBlock ? (
+            <Button {...props}>
+              <Box width={SHADE_WIDTH} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
+                <Text bold color="#ffffff">{color === inUse ? '✓' : ' '}</Text>
+              </Box>
+            </Button>
+          ) : (
+            <Button {...props}>
+              <Text color={color}>■</Text>{color === inUse ? '✓' : ''}
+            </Button>
+          )}
+        </Box>
+      )
+    }
+    // Rows of squares under a heading. Each color's name sits beside the heading unseen until the pointer is on that color, so
+    // nothing moves.
+    const squares = (title: string, rows: [string, string][][]) => (
       <Box flexDirection="column">
-        <Text bold>{title}</Text>
-        {colors.map(([name, color]) => (
-          <Button key={`pick-${title}-${name}`} onPress={() => choose(name, color)}>
-            <Text color={color}>●</Text> {name}
-            {current !== null && !current.isPlain && current.color === color ? ' ✓' : ''}
-          </Button>
-        ))}
+        <Box gap="sm">
+          <Text bold>{title}</Text>
+          <Box flexGrow={1} height={1}>
+            {rows.flat().map(([key, color]) => (
+              <Box key={`name-${key}`} position="absolute" top={0} left={0} display="none" hover={{ scope: key, display: 'flex' }}>
+                <Text dimColor>{called(color)}</Text>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+        <Box flexDirection="column" gap={rowGap}>
+          {rows.map(row => <Box key={`row-${row[0]![0]}`} flexWrap={Svg === undefined ? 'wrap' : 'nowrap'} gap={rowGap}>{row.map(([key, color]) => shade(key, color))}</Box>)}
+        </Box>
       </Box>
     )
+    // A color with words after it, its square like the ones in the grid.
+    const withSwatch = (color: string, words: string) =>
+      Svg !== undefined ? (
+        <Box gap="xs" alignItems="center">
+          <Svg source={swatchSvg(color, SWATCH)} width={SWATCH} height={SWATCH} alt="" />
+          <Text>{words}</Text>
+        </Box>
+      ) : (
+        <Text>
+          <Text color={color}>■</Text> {words}
+        </Text>
+      )
+    const hides = (await isOff($)) ? UNTIL_RESUMED : (await readPlaces($)).some(needsColor) ? undefined : 'Every place that shows a color is off. To turn one on, type /peacock show accent.'
+    const across = e.props.bodyColumns
+    const size = typeof across === 'number' && across > 0 ? Math.min(Math.max(Math.round((across * PANEL_COLUMN) / SHADES_ACROSS), SWATCH), TILE_MOST) : TILE_MOST
+    // Colors with their names in sight. In the app they line up in three columns with no gray behind them, and a longer name takes
+    // the room it needs, up to the panel's width.
+    const named = (title: string, prefix: string, colors: Record<string, string>) => (
+      <Box flexDirection="column">
+        <Text bold>{title}</Text>
+        <Box flexWrap="wrap" gap={Svg === undefined ? 'xs' : 0}>
+          {Object.entries(colors).map(([name, color]) => {
+            const props = { key: `${prefix}-${name}`, label: `${name}${color === inUse ? ' ✓' : ''}`, onPress: () => choose(color) }
+
+            return Svg === undefined ? (
+              <Button {...props}>{withSwatch(color, props.label)}</Button>
+            ) : (
+              <Box key={`at-${props.key}`} minWidth="33%">
+                <Button {...props} plain>
+                  <Box gap="xs" alignItems="center" paddingRight={1}>
+                    <Svg source={tileSvg(color, size, color === inUse)} width={size} height={size} alt="" />
+                    <Text bold={color === inUse} wrap="truncate-end">{name}</Text>
+                  </Box>
+                </Button>
+              </Box>
+            )
+          })}
+        </Box>
+      </Box>
+    )
+    const line = Svg === undefined ? null : <Box height={0.05} backgroundColor="promptBorder" />
 
     return (
-      <Box flexDirection="column" gap="sm">
-        {group('Colors', Object.entries(COLORS))}
-        {Object.keys(favorites).length > 0 && group('Your favorites', Object.entries(favorites))}
-        <Text dimColor>Click a color to use it in this project. The list closes when you do.</Text>
+      <Box flexDirection="column" gap="md">
+        {/* The color in use, in words. A tick below shows where it is. */}
+        <Box flexDirection="column">
+          <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
+          {inUse === undefined ? <Text>None yet.</Text> : withSwatch(inUse, called(inUse))}
+          {/* The same words before and after a click: the tick and the line above say what is in use. */}
+          <Text>Your color saves when you click it.</Text>
+          {hides !== undefined && <Text>{hides}</Text>}
+        </Box>
+        {line}
+        {/* Only the app gets these as squares alone. A phone has no pointer to show a name with, and a terminal may have none. */}
+        {Svg === undefined ? named('Named colors', 'pick-name', COLORS) : squares('Named colors', [Object.entries(COLORS).map(([name, color]) => [`pick-name-${name}`, color])])}
+        {line}
+        {Object.keys(favorites).length > 0 && named('Your favorites', 'pick-Your favorites', favorites)}
+        {Object.keys(favorites).length > 0 && line}
+        {squares('Pick a color', SHADES.map(row => row.map(color => [`shade-${color}`, color])))}
       </Box>
     )
   })

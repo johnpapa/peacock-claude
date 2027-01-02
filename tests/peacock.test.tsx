@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { autoLook, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, elapsedWords, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PLACES, shadesOf, statusText } from '../hooks/identity'
+import { autoLook, closest, COLORS, DEFAULT_PLACES, freeColor, contrast, elapsedText, elapsedWords, goneIn, inReply, isPlace, isVersionFrom, modelName, parseColor, placeOf, PAGES, PLACES, SHADES, shadesOf, statusText, surpriseColor, typedColor } from '../hooks/identity'
+import { tileSvg } from '../hooks/marks'
 import type { Place } from '../hooks/identity'
 import { Activity, hideLogins, oneLine, phrase, questionIn, readDoing } from '../hooks/doing'
 import { AWAY_MAX, AWAY_MS, awayIn, firstFew } from '../hooks/cloud'
@@ -24,6 +25,10 @@ const painted: unknown[] = []
 
 // What the person answers when the mod asks before deleting, and every question it asked.
 let saysYes = true
+// Which of a question's choices a yes means: the first, unless a test says another.
+let choice = 0
+// What the person types in place of a question's choices, one for each question.
+let typedInstead: string[] = []
 const asks: string[] = []
 // What time it is for the mod.
 let clock = 1_000_000
@@ -117,6 +122,8 @@ let movedFrom: string | undefined
 const engine = (on: TestOn) => {
   const store = new Map<string, unknown>()
   registered = []
+  choice = 0
+  typedInstead = []
   clock = 1_000_000
   refusedInTheme = []
   manifest = '{"name":"peacock","version":"9.8.7"}'
@@ -154,7 +161,7 @@ const engine = (on: TestOn) => {
     asks.push(asked[0]!.question)
     whileAsked()
 
-    return { result: { questions: asked, answers: { [asked[0]!.question]: saysYes ? asked[0]!.options[0]!.label : 'Cancel' } } } as never
+    return { result: { questions: asked, answers: { [asked[0]!.question]: typedInstead.shift() ?? (saysYes ? asked[0]!.options[choice]!.label : 'Cancel') } } } as never
   })
   // A period ends, and the mod's timer runs, only when the test says so.
   // Every timer waits for the same period: the check-in's, and the bubble test's once it is on.
@@ -403,6 +410,8 @@ test('help lists every command, and /peacock alone shows it under the look', asy
 
 test('the accent is the color as chosen, and pause and resume undo and restore it', async ($, on) => {
   const store = engine(on)
+  // A pale or dark color is asked about, and kept here.
+  choice = 1
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const light = (): Record<string, string> => (painted.at(-1) as { colors: { inputs: { light: Record<string, string> } } }).colors.inputs.light
 
@@ -1046,6 +1055,307 @@ test('a script that asks for the board gets its answer at once', async ($, on) =
   expect(sleeps).toBe(0)
 })
 
+test('a typed hex works with or without its #, and a word that is no color does not', () => {
+  for (const text of ['b5179e', '#b5179e', ' B5179E ', '#B5179e']) {
+    expect(typedColor(text), text).toBe('#b5179e')
+  }
+  expect(typedColor('123456')).toBe('#123456')
+  expect(typedColor('Brown')).toBe(COLORS.brown)
+
+  for (const text of ['', '#', 'add', '#fff', 'b5179', 'b5179e0', '##b5179e', 'b5179g', '#b5 179e', 'constructor']) {
+    expect(typedColor(text), text).toBeUndefined()
+  }
+  // A saved color always has its #. One without is damaged, and would draw nothing.
+  expect(parseColor('b5179e')).toBeUndefined()
+})
+
+test('every color in the grid stands out in both modes, once, and the built-in ones are there', () => {
+  const all = SHADES.flat()
+  expect(all.length).toBe(84)
+  expect(new Set(all).size).toBe(84)
+
+  for (const color of all) {
+    expect(parseColor(color), color).toBe(color)
+    // The darkest light page and the lightest dark one the app has.
+    expect(contrast(color, '#f9f9f7'), color).toBeGreaterThanOrEqual(3)
+    expect(contrast(color, '#20201f'), color).toBeGreaterThanOrEqual(3)
+  }
+  expect(Object.values(COLORS).filter(color => !all.includes(color))).toEqual([])
+})
+
+test('the closest color shows in both modes and keeps its hue, and one that shows already is left alone', () => {
+  const hue = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number]
+
+    return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI
+  }
+  expect(goneIn('#ffff00')).toBe('light')
+  expect(goneIn('#000080')).toBe('dark')
+  expect(closest('#ffff00')).toBe('#d3d317')
+
+  const parts = ['00', '55', 'aa', 'ff']
+  for (const color of parts.flatMap(r => parts.flatMap(g => parts.map(b => `#${r}${g}${b}`)))) {
+    const near = closest(color)
+    expect(goneIn(near), `${color} gives ${near}`).toBeUndefined()
+
+    if (goneIn(color) === undefined) {
+      expect(near).toBe(color)
+    } else if (!/^#(..)\1\1$/.test(color)) {
+      const turn = Math.abs(hue(near) - hue(color))
+      expect(Math.min(turn, 360 - turn), `${color} gives ${near}`).toBeLessThan(25)
+    }
+  }
+  // Nothing Peacock for Claude picks by itself needs the question.
+  for (let at = 0; at < 300; at += 1) {
+    const color = surpriseColor('#2f6fd0', () => (at * 0.618034 + 0.31 * (at % 7)) % 1)
+    expect(goneIn(color), color).toBeUndefined()
+  }
+  expect(Object.values(COLORS).filter(color => goneIn(color) !== undefined)).toEqual([])
+  expect(PAGES.light).toBe('#f9f9f7')
+})
+
+test('a typed color that nearly disappears is asked about: the closest, their own, or no change', async ($, on) => {
+  const store = engine(on)
+  // The app's window joins at the third look.
+  let sleeps = 0
+  on('clock.sleep', () => {
+    sleeps += 1
+    surfaces = sleeps === 3 ? ['desktop'] : surfaces
+
+    return { value: undefined } as never
+  })
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const color = () => (store.get('look:/work/notes-web') as { color?: string } | undefined)?.color
+  asks.length = 0
+
+  // One that shows is used without a question, with no # too.
+  expect((await $.command.run(typed('b5179e'))).text).toContain('notes-web is now #b5179e.')
+  expect(color()).toBe('#b5179e')
+  expect(asks).toEqual([])
+
+  saysYes = false
+  expect((await $.command.run(typed('ffff00'))).text).toBe('Nothing changed: notes-web is still #b5179e.')
+  expect(asks).toEqual(['#ffff00 is very hard to see in light mode. Use #d3d317, the closest color that shows in both?'])
+  expect(color()).toBe('#b5179e')
+
+  saysYes = true
+  expect((await $.command.run(typed('color #FFFF00'))).text).toContain('notes-web is now #d3d317.')
+  expect(color()).toBe('#d3d317')
+
+  choice = 1
+  expect((await $.command.run(typed('#ffff00'))).text).toContain('notes-web is now #ffff00.')
+  expect(color()).toBe('#ffff00')
+  // They settled that one, so typing it again doesn't ask again.
+  await $.command.run(typed('#ffff00'))
+  expect(asks.length).toBe(3)
+
+  // Another color typed in place of a choice is used, and asked about too when it needs it.
+  typedInstead = ['B5179E']
+  expect((await $.command.run(typed('ffffff'))).text).toContain('notes-web is now #b5179e.')
+  typedInstead = ['000080', 'teal']
+  expect((await $.command.run(typed('ffffff'))).text).toContain('notes-web is now #0a7c74.')
+  typedInstead = ['nicer']
+  expect((await $.command.run(typed('ffffff'))).text).toBe('Nothing changed: notes-web is still #0a7c74. Peacock doesn\'t know the color "nicer".')
+  asks.length = 0
+
+  // The window joins a moment after the session starts: the question waits for it.
+  surfaces = []
+  choice = 0
+  expect((await $.command.run(typed('ffff00'))).text).toContain('notes-web is now #d3d317.')
+  expect([sleeps, asks.length]).toEqual([3, 1])
+  asks.length = 0
+
+  // Nobody to ask: their color is used, and the reply says what is wrong with it.
+  surfaces = []
+  expect((await $.command.run(typed('000080'))).text).toContain('notes-web is now #000080. It is very hard to see in dark mode: #153ca1 is the closest that shows in both.')
+  expect(asks).toEqual([])
+})
+
+test('the color list has only colors that show in both modes, and says which each one is', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+  const color = () => (store.get('look:/work/notes-web') as { color?: string }).color
+  const before = closed.length
+  asks.length = 0
+
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    await $.command.run(typed('teal'))
+    await $.command.run(typed('pick'))
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    // No box for any other: the command takes those, and asks about one that nearly disappears.
+    expect(await pane.findAll({ type: 'Input' }), surface).toEqual([])
+    expect(await pane.find({ type: 'Text', text: /Hard to see/ })).toBeUndefined()
+    // Each color says which it is, also where only a dot is drawn.
+    expect((await pane.find({ key: `shade-${COLORS.slate}` }))?.props.label, surface).toBe('slate (#64748b)')
+    expect((await pane.find({ key: `shade-${SHADES[6]![0]}` }))?.props.label, surface).toBe(SHADES[6]![0])
+    await pane.press({ key: `shade-${SHADES[6]![0]}` })
+    expect(color()).toBe(SHADES[6]![0])
+    await pane.unmount()
+  }
+  // It never asks, and stays open through every pick.
+  expect(asks).toEqual([])
+  expect(closed.length).toBe(before)
+})
+
+test('the color list shows every color at once, and says the same before and after a click', async ($, on) => {
+  const store = engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const names = Object.keys(COLORS).map(name => `pick-name-${name}`)
+  const grid = SHADES.flat().map(color => `shade-${color}`)
+
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    // A color that is in none of the rows is said at the top, and nothing is ticked.
+    await $.command.run(typed('#b5179e'))
+    await $.command.run(typed('pick'))
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    const keys = async () => (await pane.findAll({ type: 'Button' })).map(node => node.key)
+    const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
+    // No favorites yet, so nothing stands for them.
+    expect(await keys(), surface).toEqual([...names, ...grid])
+    expect(await says('Your favorites')).toBeUndefined()
+    expect(JSON.stringify(await pane.drawn())).not.toContain('✓')
+    expect(await says(/^(■ )?#b5179e$/)).toBeDefined()
+    expect(await says('Your color saves when you click it.')).toBeDefined()
+
+    await pane.press({ key: 'pick-name-red' })
+    expect(await says('Your color saves when you click it.'), surface).toBeDefined()
+    expect((await pane.findAll({ type: 'Text', text: /^(■ )?red \(/ })).some(node => node.props.dimColor !== true), surface).toBe(true)
+    await pane.press({ key: `shade-${COLORS.slate}` })
+    expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
+
+    // Favorites go between the two, by name.
+    await $.command.run(typed('favorite save mine'))
+    expect(await keys(), surface).toEqual([...names, 'pick-Your favorites-mine', ...grid])
+    expect(await says(/^(■ )?mine( ✓)?$/), surface).toBeDefined()
+    await $.command.run(typed('favorite remove mine'))
+    // Only the app lacks the built-in names in sight: it has a pointer, and a phone may not.
+    expect((await says(/^■ teal$/)) === undefined, surface).toBe(surface === 'desktop')
+    await pane.unmount()
+  }
+})
+
+test('the color list says when a click was not saved', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('pick'))
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
+
+  await pane.press({ key: 'pick-name-red' })
+  expect(toasts).toEqual([])
+  trouble = (call, key) => (call === 'set' && key.startsWith('look:') ? BUSY : undefined)
+  await pane.press({ key: 'pick-name-blue' })
+  expect(toasts).toEqual(["Couldn't save blue. Try again."])
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.red)
+  trouble = () => undefined
+  await pane.press({ key: 'pick-name-blue' })
+  expect(toasts).toHaveLength(1)
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
+
+  await pane.unmount()
+})
+
+test('a first pick is used and not called unsaved when only the line on how to pick could not be put away', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  store.set('start', true)
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  trouble = (call, key) => (call === 'set' && key === 'start' ? BUSY : undefined)
+  await pane.press({ key: 'pick-name-blue' })
+  expect(toasts).toEqual([])
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.blue)
+  expect(JSON.stringify(painted.at(-1))).toContain(COLORS.blue)
+  expect(store.get('start')).toBe(true)
+  // The next pick puts the line away.
+  trouble = () => undefined
+  await pane.press({ key: 'pick-name-red' })
+  expect(store.get('start')).toBe(false)
+  await pane.unmount()
+})
+
+test('the tick in the color list stands out on every color, a pale favorite too', () => {
+  for (const color of [...SHADES.flat(), ...Object.values(COLORS), '#ffff00', '#ffffff', '#000080', '#000000', '#d3d317']) {
+    const tick = /stroke="(#[0-9a-f]{6})"/.exec(tileSvg(color, 32, true))?.[1]
+    expect(contrast(tick!, color), color).toBeGreaterThanOrEqual(3)
+  }
+  for (const color of SHADES.flat()) expect(tileSvg(color, 32, true)).toContain('#ffffff')
+  expect(tileSvg('#ffff00', 32, false)).not.toContain('stroke')
+})
+
+test('a favorite with a very long name is cut at the edge of the color list, and its label has all of it', async ($, on) => {
+  const store = engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const long = 'the very long name of a client who pays well'
+  store.set('favorites', { [long]: '#b5179e', sun: '#ffff00' })
+  const pane = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 30 }, requestId: 'peacock-colors', surface: 'desktop' })
+  const drawn = JSON.stringify(await pane.drawn())
+  expect(drawn).toContain('"wrap":"truncate-end"')
+  expect(drawn).toContain(`"label":"${long}"`)
+  await pane.press({ key: `pick-Your favorites-${long}` })
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe('#b5179e')
+  await pane.unmount()
+})
+
+test('a color settled while the app moves the session is saved for the project', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  movedFrom = '/home/me/.claude/spares/spare-Ab12Cd'
+  whileAsked = () => {
+    movedFrom = undefined
+  }
+  const reply = (await $.command.run(typed('ffff00'))).text
+  whileAsked = () => {}
+  expect(reply).toMatch(/notes-web is now #d3d317/)
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe('#d3d317')
+  expect([...store.keys()].some(key => key.startsWith('look:/home/me'))).toBe(false)
+})
+
+test('a favorite does not take the name of a named color', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  // One an older version saved still works, and can be removed.
+  store.set('favorites', { teal: '#123456' })
+  await $.command.run(typed('#b5179e'))
+  expect((await $.command.run(typed('favorite save Teal'))).text).toMatch(/teal is a named color already/)
+  expect(store.get('favorites')).toEqual({ teal: '#123456' })
+  await $.command.run(typed('favorite teal'))
+  expect((store.get('look:/work/notes-web') as { color: string }).color).toBe('#123456')
+  await $.command.run(typed('favorite remove teal'))
+  expect(store.get('favorites')).toEqual({})
+})
+
+test('in the app the grid is squares, twelve across, in any width of panel', async ($, on) => {
+  engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+
+  await $.command.run(typed('favorite save mine'))
+
+  for (const bodyColumns of [0, 20, 31, 42, 49, 120]) {
+    const pane = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, requestId: 'peacock-colors', surface: 'desktop' })
+    // The app shrinks a row to fit only when nothing in it has a width of its own, and it grows no wider than the drawing.
+    const rows = (await pane.findAll({ type: 'Box' })).filter(node => String(node.key ?? '').startsWith('row-'))
+    expect(rows.length).toBe(8)
+    for (const row of rows) expect(row.props.flexWrap).toBe('nowrap')
+    const over = (await pane.findAll({ type: 'Box' })).filter(node => String(node.key ?? '').startsWith('over-'))
+    expect(over.length).toBe(96)
+    for (const node of over) expect([node.props.flexShrink, node.props.minWidth]).toEqual([1, 0])
+    const pictures = (await pane.findAll({ type: 'Svg' })).map(node => node.props as { source: string; width?: number; height?: number })
+    const tiles = pictures.filter(({ width }) => width === undefined)
+    expect(tiles.length).toBe(96)
+    for (const { source, height } of tiles) {
+      expect(height).toBeUndefined()
+      expect(source).toContain('width="32" height="32"')
+    }
+    for (const { width, height } of pictures) expect(width).toBe(height)
+    await pane.unmount()
+  }
+})
+
 test('/peacock pick lists the built-in colors and the favorites to click', async ($, on) => {
   const store = engine(on)
   // Beneath the mod: it hears a command only when the mod's own hook didn't answer it.
@@ -1062,16 +1372,112 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
 
   expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  await pane.press({ key: 'pick-Colors-green' })
+  const said = async () => (await pane.findAll({ type: 'Text', text: /^(■ )?([a-z]+ \()?#[0-9a-f]{6}\)?$/ })).filter(node => node.props.dimColor !== true).map(node => node.text).join('')
+  const before = logs.length
+  await pane.press({ key: `shade-${COLORS.green}` })
   expect(color()).toBe(COLORS.green)
-  // What changed, then the status. The mod can't answer a command it runs itself, so it must not run one here.
-  expect(logs.at(-2)).toMatch(/notes-web is now green/)
-  expect(logs.at(-1)).not.toContain('\n')
-  expect(logs.at(-1)).toMatch(/^Status \(9\.8\.7\): Color: green \(#[0-9a-f]{6}\) · Icon: . · Places on: accent, band, icon · Places off: /)
+  // The list says so itself, stays open to try another, and adds nothing to the chat.
+  expect(await said()).toContain(`green (${COLORS.green})`)
+  expect(logs.length).toBe(before)
   expect(selfRun).toBe(0)
-  expect(closed.at(-1)).toBe('peacock-colors')
+  expect(closed).not.toContain('peacock-colors')
   await pane.press({ key: 'pick-Your favorites-work' })
   expect(color()).toBe('#7a4fd6')
+  expect(await said()).toContain('#7a4fd6')
+  await pane.unmount()
+})
+
+test('pointing at a color in the list shows its name or hex value, in a row kept free for it', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    const drawn = JSON.stringify(await pane.drawn())
+
+    for (const color of SHADES.flat()) {
+      // The color and its line share a hover, so the pointer on one shows the other.
+      expect(drawn.split(`"scope":"shade-${color}"`).length - 1, color).toBe(2)
+      const name = Object.keys(COLORS).find(one => COLORS[one] === color)
+      const over = await pane.find({ key: `over-shade-${color}` })
+      const line = await pane.find({ key: `name-shade-${color}` })
+      expect(over, color).toBeDefined()
+      expect(line?.props.display, color).toBe('none')
+      expect(line?.props.position, color).toBe('absolute')
+      expect(line?.text, color).toBe(name === undefined ? color : `${name} (${color})`)
+    }
+    await pane.unmount()
+  }
+})
+
+test('in the app, pointing at a named color shows its name beside the heading', async ($, on) => {
+  engine(on)
+  on('session.version', () => ({ value: { version: '2.1.358', base: '2.1.358' } }) as never)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const drawn = JSON.stringify(await pane.drawn())
+
+  for (const [name, color] of Object.entries(COLORS)) {
+    // The square, the line around it and the name light up together, and not the same color in the grid.
+    expect(drawn.split(`"scope":"pick-name-${name}"`).length - 1, name).toBe(3)
+    expect((await pane.find({ key: `name-pick-name-${name}` }))?.text).toBe(`${name} (${color})`)
+    expect((await pane.find({ key: `pick-name-${name}` }))?.props.label).toMatch(new RegExp(`^${name} \\(${color}\\)`))
+  }
+  await pane.unmount()
+})
+
+test('the color list has each built-in color by name, and a click uses it', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+    for (const [name, color] of Object.entries(COLORS)) {
+      await pane.press({ key: `pick-name-${name}` })
+      expect((store.get('look:/work/notes-web') as { color: string }).color, name).toBe(color)
+      // The tick is on this one alone, in the grid and in the names, and the top says which it is.
+      const shown = (await pane.findAll({ type: 'Text', text: `${surface === 'desktop' ? '' : '■ '}${name} (${color})` })).filter(node => node.props.dimColor !== true)
+      expect(shown.length, `${name} on ${surface}`).toBe(1)
+      const ticked = (await pane.findAll({ type: 'Button' })).filter(node => JSON.stringify(node).includes('✓')).map(node => node.key)
+      expect(ticked, name).toEqual([`pick-name-${name}`, `shade-${color}`])
+    }
+    await pane.unmount()
+  }
+})
+
+test('of several colors clicked quickly, the last one is used, painted and shown', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  for (const order of [['green', 'red', 'blue'], ['blue', 'green'], ['red', 'red', 'olive', 'teal']]) {
+    await Promise.all(order.map(name => pane.press({ key: `pick-name-${name}` })))
+    const color = COLORS[order.at(-1)!]
+    expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(color)
+    expect(JSON.stringify(painted.at(-1))).toContain(color)
+    expect((await pane.find({ key: `shade-${color}` }))?.props.label).toMatch(/✓$/)
+  }
+  expect(closed).not.toContain('peacock-colors')
+  await pane.unmount()
+})
+
+test('the color list says why a pick does not show, while paused or with every color place off', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  await $.command.run(typed('teal'))
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const why = async () => (await pane.findAll({ type: 'Text', text: /is paused|places? that shows? a color is off/ })).map(node => node.text).join('')
+  expect(await why()).toBe('')
+  await $.command.run(typed('pause'))
+  await pane.press({ key: 'pick-name-red' })
+  expect(await why()).toMatch(/is paused.*\/peacock resume/)
+  await $.command.run(typed('resume'))
+  await pane.press({ key: 'pick-name-blue' })
+  expect(await why()).toBe('')
+  for (const place of ['accent', 'band', 'messages', 'border', 'headings', 'tools', 'backdrop', 'pet']) {
+    await $.command.run(typed(`hide ${place}`))
+  }
+  await pane.press({ key: 'pick-name-red' })
+  expect(await why()).toMatch(/\/peacock show accent/)
   await pane.unmount()
 })
 
@@ -1080,11 +1486,10 @@ test('an open color list follows favorites and the color, changed here or in ano
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('#7a4fd6'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  const row = (key: string) => pane.find({ key: `pick-${key}` })
+  const row = (key: string) => pane.find({ key: key.startsWith('#') ? `shade-${key}` : `pick-${key}` })
   const isTicked = async (key: string): Promise<boolean> => JSON.stringify(await row(key)).includes('✓')
-  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeUndefined()
 
-  // Saved here: the first one brings its heading. It holds the color in use, so it has the tick.
+  // Saved here. It holds the color in use, so it has the tick.
   await $.command.run(typed('favorite save new'))
   expect(await row('Your favorites-new')).toBeDefined()
   expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeDefined()
@@ -1092,21 +1497,20 @@ test('an open color list follows favorites and the color, changed here or in ano
 
   // The project's color changes: the tick moves.
   await $.command.run(typed('green'))
-  expect(await isTicked('Colors-green')).toBe(true)
+  expect(await isTicked(COLORS.green!)).toBe(true)
   expect(await isTicked('Your favorites-new')).toBe(false)
 
   // Replaced here, under the same name: it takes the new color, and the tick with it.
   await $.command.run(typed('favorite save new'))
   expect(await isTicked('Your favorites-new')).toBe(true)
 
-  // A no to the question leaves it, and a yes takes it out with its heading.
+  // A no to the question leaves it, and a yes takes it out.
   saysYes = false
   await $.command.run(typed('favorite remove new'))
   expect(await row('Your favorites-new')).toBeDefined()
   saysYes = true
   await $.command.run(typed('favorite remove new'))
   expect(await row('Your favorites-new')).toBeUndefined()
-  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeUndefined()
 
   // Another session saves, replaces and removes one, then changes the color: each shows at the next check-in.
   store.set('favorites', { theirs: '#123456' })
@@ -1118,7 +1522,7 @@ test('an open color list follows favorites and the color, changed here or in ano
   expect(await isTicked('Your favorites-theirs')).toBe(true)
   store.set('look:/work/notes-web', { color: COLORS.blue })
   await tick()
-  expect(await isTicked('Colors-blue')).toBe(true)
+  expect(await isTicked(COLORS.blue!)).toBe(true)
   expect(await isTicked('Your favorites-theirs')).toBe(false)
   store.delete('favorites')
   await tick()
@@ -1134,7 +1538,7 @@ test('an open color list follows favorites and the color, changed here or in ano
 
   // Cleared, the project has no color, so nothing has the tick.
   await $.command.run(typed('clear'))
-  expect(await isTicked('Colors-blue')).toBe(false)
+  expect(await isTicked(COLORS.blue!)).toBe(false)
   await $.command.run(typed('clear all'))
   expect(await row('Your favorites-new')).toBeUndefined()
   await pane.unmount()
@@ -1200,6 +1604,8 @@ test('a change made in another session is picked up at the next 15-second check'
 
 test('a reply that names a color shows a dot in that color', async ($, on) => {
   engine(on)
+  // A pale or dark color is asked about, and kept here.
+  choice = 1
   on('ui.render', { component: 'CommandOutput' }, (_, e) => ({ type: 'Text', props: {}, children: [(e.props as { text: string }).text] }) as never)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   const row = async (args: string) => {
@@ -1294,8 +1700,10 @@ test('an old status keeps what it said, and its title follows the color and the 
   expect(pink).toBe(await newest())
   await kept()
 
-  // Too pale to read in light mode: shades of the new color.
+  // Too pale to read in light mode, and kept all the same: shades of the new color.
+  choice = 1
   await $.command.run(typed('color #ffff00'))
+  choice = 0
   expect(await title()).toBe('#ffff00')
 
   await $.command.run(typed('color #21b59d'))
@@ -2080,7 +2488,7 @@ test('each shortcut letter does exactly what its whole command does', async ($, 
   expect(await say('show s')).toBe((await say('show z')).replaceAll('"z"', '"s"'))
   // The help has each letter in the row of its own command, and no rows of their own.
   const help = await say('help')
-  expect(help.match(/^- `[^`]+` or `[a-z]`/gm)).toEqual(['color <name or #hex>` or `c', 'favorites` or `f', 'board` or `b', 'status` or `s', 'help` or `h'].map(row => `- \`/peacock ${row}\``))
+  expect(help.match(/^- `[^`]+` or `[a-z]`/gm)).toEqual(['color <name or hex>` or `c', 'favorites` or `f', 'board` or `b', 'status` or `s', 'help` or `h'].map(row => `- \`/peacock ${row}\``))
   expect(help).not.toContain('Shortcuts')
 })
 
@@ -3604,6 +4012,8 @@ test('a damaged favorite is passed over, and the others still work', async ($, o
 
 test('a gray, black or white project gets gray tints, not red ones', async ($, on) => {
   engine(on)
+  // A pale or dark color is asked about, and kept here.
+  choice = 1
   await $.session.start(start)
   await $.command.run(typed('show messages'))
   // How far a color is from gray: 0 is gray, 255 is as strong as it gets.
@@ -5120,6 +5530,8 @@ test('every color has a shade that reads at 4.5:1 in light mode and one in dark 
 for (const icons of ['show', 'hide']) {
   test(`in the desktop app a name takes a shade for each mode, after ${icons} icon`, async ($, on) => {
     const store = engine(on)
+  // A pale or dark color is asked about, and kept here.
+  choice = 1
     await $.session.start(start)
     await $.command.run(typed(`${icons} icon`))
 

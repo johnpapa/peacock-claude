@@ -10,13 +10,13 @@ A line above the message box says how to choose. It goes away for good when you 
 
 If you used Peacock for Claude before it did this, your projects stay as they are. `/peacock auto on` turns it on. Sessions in the cloud start with no color.
 
-To choose, type a name or a six-digit hex color, or click one in a list:
+To choose, click a color in a grid, or type a name or any six-digit hex color:
 
 | To | Type |
 | --- | --- |
-| Use a built-in color | `/peacock teal` |
-| Use your own | `/peacock #b5179e` |
 | Click one | `/peacock pick` |
+| Use a built-in color | `/peacock teal` |
+| Use any other, with or without the `#` | `/peacock b5179e` |
 | Get a random one | `/peacock surprise` |
 | Color every project without asking | `/peacock auto on` |
 | Change the icon | `/peacock icon ★` |
@@ -39,9 +39,19 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 | ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-![Drawing of the Peacock for Claude color list in dark and light mode: the twelve built-in colors, with purple ticked, then three saved favorites](screenshots/pick.png)
+![Drawing of the Peacock for Claude color list in dark and light mode: the color in use, a row of the twelve named colors with purple ticked and teal pointed at, three favorites, and the grid of 84 colors with the same purple ticked](screenshots/pick.png)
 
-*The list `/peacock pick` opens, with your favorites below the built-in colors.*
+*The list `/peacock pick` opens.*
+
+Click a color, and it's saved for your project right away. Try as many as you like, then close the panel. Point at a color to see its name or hex code. For any other color, type `/peacock color #b5179e`.
+
+To add a color to your favorites, type `/peacock favorite save client work`.
+
+## When a color is hard to see
+
+Some colors nearly disappear into the page, such as bright yellow in light mode or navy in dark mode. When you type one, such as `/peacock color #ffff00`, Peacock for Claude says which mode is the problem and offers the closest color that shows in both. Use that one, keep yours, or cancel. If you only ever use the other mode, keep yours.
+
+The 84 colors in the grid, the built-in ones among them, have at least 3:1 contrast against Claude's own light and dark pages. Other themes can differ slightly. Words get a lighter or darker shade [where they need one](#why-a-word-can-look-different-from-your-color).
 
 ## Choose where it shows
 

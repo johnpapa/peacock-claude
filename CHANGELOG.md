@@ -4,8 +4,14 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ## Unreleased
 
+### Added
+
+- **Use any color you like.** `/peacock pick` now has a grid of 84 colors, each with at least 3:1 contrast in Claude's own light and dark modes. A click saves the color, and the panel stays open so you can try others. Point at one to see its name or hex value. For any other color, type its hex value, such as `/peacock color #b5179e`. It works without the `#` too. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
+- **A color that nearly disappears comes with a better one,** such as a darker yellow for bright yellow in light mode. When you type one, Peacock for Claude says which mode is the problem and offers the closest color that shows in both: use it, keep yours, or cancel. Colors you already chose stay as they are. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
+
 ### Changed
 
+- **A favorite can't be named after a built-in color,** such as `teal`: it could hold a different color. One you already saved that way still works. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
 - **Installing gets the latest release:** a new install or an update now gives you the newest release, not changes on `main` that are still waiting for one. The commands stay the same. ([#245](https://github.com/johnpapa/peacock-claude/issues/245))
 - The code that opens a session and lists cloud sessions moved, so Claude's plugin directory can read every call the mod makes. The small drawings moved to a file of their own. Nothing works differently. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
 - The plugin is in its own folder, `plugin/`, so an install no longer brings the docs, pictures and tests with it. The install and update commands stay the same. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
