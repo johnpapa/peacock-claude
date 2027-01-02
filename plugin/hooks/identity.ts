@@ -162,12 +162,12 @@ export const elapsedWords = (short: string): string =>
   short.replace(/^(\d+)([mhd])$/, (_, count: string, unit: 'm' | 'h' | 'd') => `${count} ${{ m: 'minute', h: 'hour', d: 'day' }[unit]}${count === '1' ? '' : 's'}`)
 
 const toHsl = (hex: string): [number, number, number] => {
-  const n = parseInt(hex.slice(1), 16)
-  const r = ((n >> 16) & 255) / 255
-  const g = ((n >> 8) & 255) / 255
-  const b = (n & 255) / 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
+  const part = (at: number): number => parseInt(hex.slice(at, at + 2), 16) / 255
+  const red = part(1)
+  const green = part(3)
+  const blue = part(5)
+  const max = Math.max(red, green, blue)
+  const min = Math.min(red, green, blue)
   const l = (max + min) / 2
   const d = max - min
 
@@ -175,7 +175,7 @@ const toHsl = (hex: string): [number, number, number] => {
     return [0, 0, l]
   }
   const s = d / (1 - Math.abs(2 * l - 1))
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  const h = max === red ? ((green - blue) / d) % 6 : max === green ? (blue - red) / d + 2 : (red - green) / d + 4
 
   return [(h * 60 + 360) % 360, s, l]
 }
@@ -184,10 +184,10 @@ const toHex = (h: number, s: number, l: number): `#${string}` => {
   const c = (1 - Math.abs(2 * l - 1)) * s
   const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
   const m = l - c / 2
-  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
+  const [red, green, blue] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
   const part = (v: number): string => Math.round((v + m) * 255).toString(16).padStart(2, '0')
 
-  return `#${part(r)}${part(g)}${part(b)}`
+  return `#${part(red)}${part(green)}${part(blue)}`
 }
 
 /** A random color that reads well as an accent, at least 40 degrees of hue from `not`. */
@@ -210,13 +210,13 @@ export const surpriseColor = (not: string, random: () => number = Math.random): 
 /** How strongly two colors stand apart, from 1 (the same) to 21 (black on white). */
 export const contrast = (a: string, b: string): number => {
   const light = (hex: string): number => {
-    const [r, g, b] = [1, 3, 5].map(at => {
+    const [red, green, blue] = [1, 3, 5].map(at => {
       const part = parseInt(hex.slice(at, at + 2), 16) / 255
 
       return part > 0.04045 ? ((part + 0.055) / 1.055) ** 2.4 : part / 12.92
     }) as [number, number, number]
 
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
   }
   const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x) as [number, number]
 
@@ -402,11 +402,11 @@ export function placeOf(typed: string): Place | undefined {
 const editsBetween = (a: string, b: string): number => {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
-    const next = [i]
+    const below = [i]
     for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+      below[j] = Math.min(row[j]! + 1, below[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
     }
-    row = next
+    row = below
   }
 
   return row[b.length]!

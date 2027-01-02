@@ -29,7 +29,7 @@ To report a security problem, see [SECURITY.md](../SECURITY.md).
 
 ## What it runs
 
-Peacock for Claude is a mod: its code runs inside Claude Code, in `hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing, and sends nothing anywhere. It does these things, and nothing else:
+Peacock for Claude is a mod: its code runs inside Claude Code, in `plugin/hooks/register.tsx`. It reads no keys or tokens, runs no programs, downloads nothing, and sends nothing anywhere. It does these things, and nothing else:
 
 - **Its own command.** It adds `/peacock`, and answers it itself.
 - **A tool for Claude.** It lists a tool named `peacock` that runs the same code as the `/peacock` command, except `clear all` and `ask`. After `/peacock ask off`, the tool stays listed with a one-line description, and does nothing until you say yes to turning it back on.

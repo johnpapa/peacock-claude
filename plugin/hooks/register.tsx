@@ -1,13 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Ask, Away, Look, Row, Status, Tried } from '../types'
+import type { Ask, Away, AwayList, Look, Opened, Row, Status, Tried } from '../types'
 import { closest, COLORS, colorWord, DEFAULT_PLACES, contrast, elapsedText, elapsedWords, modelName, PAGES, PLACES, SHADES, UNSAVED_PLACES, autoLook, freeColor, goneIn, inReply, isVersionFrom, nameOf, nearest, own, parseColor, parseGlyph, placeOf, savedGlyph, linkShades, shadesOf, statusText, surpriseColor, tone, typedColor } from './identity'
 import type { Place } from './identity'
 import { Activity, hideLogins, oneLine, readDoing } from './doing'
 import { makeColors } from './make-colors.js'
-import { appIdOf, canOpen, dropLeftover, openBeside, readOpened } from './open'
-import { CLOUD, firstFew, lookAway, readAway, resetAway } from './cloud'
+import { appIdOf, plainWords } from './open'
+import { AWAY_MS, awayIn, CLOUD, firstFew } from './cloud'
+import { foldArrow, hook, HOOK_CORNER, HOOK_STEM, HOOK_WIDTH, markSvg, STEM_LINES } from './marks'
 import { ROOM_PAD, columnWidth, PETS, PET_EDGE, PET_WIDTH, PLAIN_PET, CALL_STAY_S, CALL_WAIT_S, PSST_WIDTH, NUDGE_PET, petNudgeSvg, psstSvg, petLabel, petSvg, DEFAULT_STRENGTH, glassOf, SCENES, STRENGTHS, isPet, isScene, isStrength, parseSceneName, sceneName, sceneSvg } from './backdrop'
 import type { Pet, Scene, Scenery, Spot, Strength } from './backdrop'
 
@@ -236,6 +237,120 @@ const hidden = new Map<string, Ask['wait']>()
 // Whether two looks at a session saw it wait for the same thing. What it asks counts where both looks could tell.
 const isSameWait = (a: Ask['wait'], b: Ask['wait']): boolean =>
   a.question !== undefined && b.question !== undefined && (a.question !== null || b.question !== null) ? a.question === b.question : a.since === b.since
+
+// Opening a session beside this one, and the list of sessions beyond this computer. They are here, not in open.ts and
+// cloud.ts, because the plugin directory reads a mod's calls only where `$` is given to functions of this same file.
+const OPEN_TOOL = 'mcp__ccd_window__open_session_in'
+const LIST_TOOL = 'ListAgents'
+/** How long "Opened" stands in for a line of its row. A failure stays until the next press. */
+const OPENED_MS = 8_000
+
+const opened = atom({ plugin: 'peacock', key: 'opened' } as const, null, { shape: 'opened-1' })
+
+const away = atom({ plugin: 'peacock', key: 'away' } as const, { rows: [], canList: false }, { shape: 'away-1' })
+
+/** Whether this session can open others: the desktop app lists the tool, and nothing else does. */
+async function canOpen($: EngineInterface): Promise<boolean> {
+  return (await $.tool.list().catch(() => [])).some(tool => tool.name === OPEN_TOOL)
+}
+
+/** What came of the last press, while it is worth showing. */
+async function readOpened($: EngineInterface): Promise<Opened | null> {
+  const last = await read($, opened)
+
+  return last === null || last.state === 'done' || (last.state === 'opened' && (await $.clock.now()) - last.at > OPENED_MS) ? null : last
+}
+
+/** Ends what an earlier load of the mod left showing: a reload keeps the row's words but loses the wait that would change them. A failure stays. */
+async function dropLeftover($: EngineInterface): Promise<void> {
+  await update($, opened, (current): Opened | null => (current?.state === 'opening' || current?.state === 'opened' ? { ...current, state: 'done', text: '' } : current))
+}
+
+async function openBeside($: EngineInterface, id: string, appId: string, name: string): Promise<void> {
+  const last = await read($, opened)
+
+  // A second press on a row that is still opening. Another row's press goes ahead: the first may wait on a question from the app.
+  if (last?.id === id && last.state === 'opening') {
+    return
+  }
+  const at = await $.clock.now()
+  const press = (last?.press ?? 0) + 1
+  await update($, opened, () => ({ id, press, at, state: 'opening', text: 'Opening. The app may ask first.' }))
+  let state: Opened['state'] = 'failed'
+  let text: string
+
+  try {
+    // `consent` tells Claude Code that a person pressed for this. The app can still ask, or say no.
+    const answer = await $.tool.call({ tool: OPEN_TOOL, session_id: appId, target: 'split', consent: `The user pressed a row on the board to open its session, in ${name}` })
+    const said = plainWords(answer.deny ?? answer.text ?? (typeof answer.result === 'string' ? answer.result : ''))
+
+    if (answer.deny === undefined && answer.isError !== true && /^opened\b/i.test(said)) {
+      state = 'opened'
+      text = 'Opened on the right.'
+    } else if (answer.deny === undefined && answer.isError !== true) {
+      // It can answer without opening anything, such as when the session is already in view. Its words say which.
+      text = said || 'The app gave no answer. Look for the session in the sidebar.'
+    } else {
+      text = `It didn't open. ${said}`.trim()
+    }
+  } catch (error) {
+    text = `It didn't open. ${plainWords(error instanceof Error ? error.message : error)}`.trim()
+  }
+  const now = await $.clock.now()
+  // A later press has its own answer to show.
+  await update($, opened, current => (current?.press === press ? { id, press, at: now, state, text } : current))
+
+  // The board draws again only when something it shows changes, so the line comes back by this and not by the clock alone.
+  if (state === 'opened') {
+    $.clock.after(OPENED_MS, () => void update($, opened, (current): Opened | null => (current?.press === press ? { ...current, state: 'done', text: '' } : current)).catch(() => undefined))
+  }
+}
+
+function readAway($: EngineInterface): Promise<AwayList> {
+  return read($, away)
+}
+
+let askedAt = -Infinity
+let isAsking = false
+
+/** Forget when the list was last asked for. For a new session, and for tests. */
+function resetAway(): void {
+  askedAt = -Infinity
+  isAsking = false
+}
+
+/** Ask Claude Code for its list, unless it was asked a moment ago. Never throws, and a session without the tool asks nothing. */
+async function lookAway($: EngineInterface): Promise<void> {
+  const now = await $.clock.now()
+
+  // A clock set back would otherwise stop it asking for good.
+  if (isAsking || (now >= askedAt && now - askedAt < AWAY_MS)) {
+    return
+  }
+  isAsking = true
+  askedAt = now
+  let found: AwayList = { rows: [], canList: false }
+
+  try {
+    if ((await $.tool.list()).some(tool => tool.name === LIST_TOOL)) {
+      const answer = await $.tool.call({ tool: LIST_TOOL })
+
+      // Refused, as by a permission rule: the same as a session that can't list.
+      if (answer.deny === undefined && answer.isError !== true) {
+        found = { rows: awayIn(answer), canList: true }
+      }
+    }
+  } catch {
+    // Listed as none. The next look asks again.
+  } finally {
+    isAsking = false
+  }
+  const told = JSON.stringify(found)
+
+  if (told !== JSON.stringify(await read($, away).catch(() => undefined))) {
+    await update($, away, () => found).catch(() => undefined)
+  }
+}
 
 // Reads the other sessions' lines from the store, and draws again when who waits has changed.
 async function watchAsks($: EngineInterface): Promise<void> {
@@ -695,50 +810,19 @@ const finished = (row: Row): number => (typeof row.since === 'number' && Number.
 const isAwaited = (row: Row): boolean => rank(row) < 2 && row.canTell === true && row.doing === undefined
 // The room each mark on the board has, in cells.
 const ICON_ROOM = 2
-// The arrow beside a group's title: down while it is open, right while it is folded.
-const foldArrow = (isOpen: boolean): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="${isOpen ? 'M2 4.25 6 8.25l4-4' : 'M4.25 2l4 4-4 4'}" fill="none" stroke="#8f8f8a" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 // The mark at the left of each row on the board and of each nudge, by rank: needs you, working, idle. They are the marks of Claude's own
 // list of threads, so nobody has to learn them: an amber ring, half filled, an open ring that turns, and a ring
 // of dots. The colors show on light and dark. Where no picture can be drawn, the nearest characters.
 const MARKS = ['◐', '◡', '◌']
-const markSvg = (at: number): string => {
-  const gray = '#8f8f8a'
-  const amber = '#cc8500'
-  const drawn = [
-    `<circle cx="9.5" cy="10" r="6.5" fill="none" stroke="${amber}" stroke-width="1.5"/><path d="M9.5 6.7a3.3 3.3 0 0 1 0 6.6z" fill="${amber}"/>`,
-    // Only this one moves, and it stands still for someone who asked for less motion.
-    `<style>.peacock-turn{transform-origin:9.5px 10px;animation:peacock-turn 1.2s linear infinite}@keyframes peacock-turn{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.peacock-turn{animation:none}}</style><g class="peacock-turn"><path d="M15.41 11.04A6 6 0 1 1 4.41 6.82" fill="none" stroke="${gray}" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.5" cy="4" r="1" fill="${gray}" fill-opacity=".35"/><circle cx="13.6" cy="5.6" r="1" fill="${gray}" fill-opacity=".7"/></g>`,
-    [[15.5, 10], [13.74, 14.24], [9.5, 16], [5.26, 14.24], [3.5, 10], [5.26, 5.76], [9.5, 4], [13.74, 5.76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1" fill="${gray}"/>`).join(''),
-  ][at]
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="20" viewBox="0 0 18 20">${drawn}</svg>`
-}
 function statusMark($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], at: number) {
   const table = $.ui.resolve(e)
   const { Text } = table
 
   return e.surface === 'desktop' && 'Svg' in table ? <table.Svg source={markSvg(at)} width={18} height={20} alt="" /> : <Text {...(at === 0 ? { color: 'warning' as const } : { dimColor: true })}>{MARKS[at]}</Text>
 }
-// The line from a nudge's mark down to what its session needs, in pixels of the app: a text line is 20 tall, and the line
-// ends halfway down the one it points at. The gray shows on light and dark.
-const HOOK_WIDTH = 18
 // Room for the arrow of a row that opens, wide enough for it in the app's font.
 const ARROW_ROOM = 2
-const hook = (rowsAbove: number): { source: string; height: number } => {
-  const end = rowsAbove * 20 + 10
-
-  return {
-    height: end + 1,
-    source: `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${end + 1}" viewBox="0 0 ${HOOK_WIDTH} ${end + 1}"><path d="M9.5 1V${end - 6}q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`,
-  }
-}
-
-// The same line on the board, where words wrap and only the app knows how tall a row is. So it is in two parts: a stem that is
-// longer than any row and cut to the room the row has, and a corner as tall as a text line, at the row's bottom.
-const STEM_LINES = 30
-const HOOK_STEM = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="${STEM_LINES * 20}" viewBox="0 0 ${HOOK_WIDTH} ${STEM_LINES * 20}" preserveAspectRatio="none"><path d="M9.5 0V${STEM_LINES * 20}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
-const HOOK_CORNER = `<svg xmlns="http://www.w3.org/2000/svg" width="${HOOK_WIDTH}" height="20" viewBox="0 0 ${HOOK_WIDTH} 20"><path d="M9.5 0V4q0 6 6 6H${HOOK_WIDTH}" fill="none" stroke="#8a8a86" stroke-opacity=".7"/></svg>`
 
 // How the band's name gives way in a narrow window: so much sooner than the status that the status isn't cut at all until
 // the name is down to this many columns. 10,000 is the most Claude Code takes.
@@ -842,10 +926,10 @@ let saving: Promise<unknown> = Promise.resolve()
 /** Save a value worked out from the one saved now, right away or in a promise. Undefined deletes it. */
 function edit($: EngineInterface, key: string, change: (now: unknown) => unknown): Promise<void> {
   const turn = saving.then(async () => {
-    const next = await change(await $.store.get(key))
+    const value = await change(await $.store.get(key))
 
-    if (next !== undefined) {
-      await $.store.set(key, next)
+    if (value !== undefined) {
+      await $.store.set(key, value)
 
       return
     }
@@ -1012,7 +1096,7 @@ async function giveColor($: EngineInterface, root: string): Promise<string> {
     return color
   }
   // Not for a project that was given a color by hand in the meantime.
-  const save = (next: Given): Promise<void> => edit($, key, async now => (chosenColor(await $.store.get(`look:${root}`)) === undefined ? next : now))
+  const save = (value: Given): Promise<void> => edit($, key, async now => (chosenColor(await $.store.get(`look:${root}`)) === undefined ? value : now))
   let at = given?.at
 
   try {
@@ -1025,15 +1109,15 @@ async function giveColor($: EngineInterface, root: string): Promise<string> {
       const mine = at
       const taken = await readTaken($)
       const isTaken = [...taken].some(([other, one]) => other !== root && one.color === color && one.at !== undefined && (one.at < mine || (one.at === mine && other < root)))
-      const next = isTaken ? await freeHere($, root, taken) : color
+      const free = isTaken ? await freeHere($, root, taken) : color
 
-      if (next === color) {
+      if (free === color) {
         if (given?.at === mine) {
           await save({ color, at: mine })
         }
         break
       }
-      color = next
+      color = free
       at = undefined
     }
   } catch {
@@ -1769,7 +1853,7 @@ async function sendLook($: EngineInterface, current: Look): Promise<string | und
       // to the app's own text color. Each mode gets the color as chosen where such words can be read in it, and
       // the design system's shade of the same hue where it can't.
       const stock = makeColors({ label: 'shade', roles: { pro: c } }).theme.inputs
-      const reads = (on: string): boolean => contrast(c, on) >= HEADING_BAR
+      const reads = (behind: string): boolean => contrast(c, behind) >= HEADING_BAR
       theme.inputs = {
         ...theme.inputs,
         light: { ...theme.inputs.light, 'text-user-message': (reads(HEADING_ON.light) ? c : (stock.light?.['role-pro-600'] ?? c)) as `#${string}` },
@@ -2686,7 +2770,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('tool.check', (_$, e, next) => {
+  on('tool.check', ($, e, next) => {
     // Claude's own calls: a mod's, such as this one's "are you sure?", are not what the session is doing.
     if (e.agentId === undefined && e.tool_use_id !== undefined && e.op === undefined && next.origin.plugin === 'engine') {
       activity.call(e.tool_use_id, e.tool, e.input)
@@ -2703,20 +2787,20 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('classic.PostToolUse', (_$, e, next) => {
+  on('classic.PostToolUse', ($, e, next) => {
     activity.done(e.tool_use_id, e.tool_name, e.tool_input, e.tool_response, e.agent_id)
 
     return next(e)
   })
 
-  on('classic.PostToolUseFailure', (_$, e, next) => {
+  on('classic.PostToolUseFailure', ($, e, next) => {
     activity.done(e.tool_use_id, e.tool_name, e.tool_input, { success: false }, e.agent_id)
 
     return next(e)
   })
 
   // Every call Claude made together has ended. One that was refused is heard only here.
-  on('classic.PostToolBatch', (_$, e, next) => {
+  on('classic.PostToolBatch', ($, e, next) => {
     if (e.agent_id === undefined) {
       activity.settled()
     }
@@ -2739,7 +2823,7 @@ export const register: Register = on => {
   })
 
   // The next word, offered in the prompt box as it is typed.
-  on('prompt.autocomplete', async (_$, e, next) => {
+  on('prompt.autocomplete', async ($, e, next) => {
     const theirs = await next(e)
     const typed = e.text.slice(0, e.cursor)
     const said = /^\/peacock(?:\s+(.*))?$/.exec(typed)
@@ -2826,8 +2910,9 @@ export const register: Register = on => {
     })
     last = turn.catch(() => undefined)
 
-    return turn
-  }).catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
+    // Caught here, not on the registration: the plugin directory reads only a plain `on(...)`.
+    return turn.catch(() => ({ deny: 'Peacock for Claude could not run that command.' }))
+  })
 
   // The backdrop's scene and the pet, drawn from the name the theme carries: Peacock's own only, in the apps that draw one.
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
@@ -2851,9 +2936,9 @@ export const register: Register = on => {
   // A reply that names one color shows that color beside it, so the person sees what they chose.
   on('ui.render', { component: 'CommandOutput', props: { command: 'peacock' } }, async ($, shown, next) => {
     // The app can put the mod's name and a colon in front of a reply. The person just typed the command, so it is dropped.
-    const e = { ...shown, props: { ...shown.props, text: shown.props.text.replace(/^peacock:\s*/, '') } }
-    const { Box, Text } = $.ui.resolve(e)
-    const [said = '', block] = e.props.text.split(STATUS_TITLE)
+    const reply = { ...shown, props: { ...shown.props, text: shown.props.text.replace(/^peacock:\s*/, '') } }
+    const { Box, Text } = $.ui.resolve(reply)
+    const [said = '', block] = reply.props.text.split(STATUS_TITLE)
     // Only what the command says it did counts: the status block below it names the color again.
     const text = said.split('\n\n')[0] ?? ''
     const colors = new Set((text.match(/#[0-9a-f]{6}\b/gi) ?? []).map(color => color.toLowerCase()))
@@ -2864,10 +2949,10 @@ export const register: Register = on => {
       return dotted ? (
         <Box flexDirection="row" gap={1}>
           <Text color={[...colors][0]!}>●</Text>
-          {await next(e)}
+          {await next(reply)}
         </Box>
       ) : (
-        next(e)
+        next(reply)
       )
     }
     // The status is drawn here as a small table, not as markdown, so its rows sit close and the color's can carry a dot in that color.
@@ -2888,11 +2973,11 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1}>
         {/* No dot on what the command says it did: the status below shows the color beside its hex. */}
-        {did !== '' && (await next({ ...e, props: { ...e.props, text: did } }))}
+        {did !== '' && (await next({ ...reply, props: { ...reply.props, text: did } }))}
         <Box flexDirection="column">
           {/* Drawn here, in the project's color of now, while the headings place is on: the app drops a heading handed to it from this row. */}
           <Box flexDirection="row" gap={1}>
-            {title === undefined ? <Text bold>Peacock status</Text> : inColor($, e, title, 'Peacock status', { bold: true })}
+            {title === undefined ? <Text bold>Peacock status</Text> : inColor($, reply, title, 'Peacock status', { bold: true })}
             {release !== '' && <Text dimColor>{release}</Text>}
           </Box>
           {rows.map((row, index) => {
@@ -2902,7 +2987,7 @@ export const register: Register = on => {
             return (
               <Box key={`status-${label}`} flexDirection="column">
                 {/* A line costs a whole row in the terminal, so only the apps draw it. */}
-                {index > 0 && e.surface !== 'terminal' && <Box height={0.05} backgroundColor="promptBorder" />}
+                {index > 0 && reply.surface !== 'terminal' && <Box height={0.05} backgroundColor="promptBorder" />}
                 <Box flexDirection="row" gap={1}>
                   <Box width={STATUS_LABEL_WIDTH} flexShrink={0}>
                     <Text dimColor size="footnote">{STATUS_LABELS[label] ?? label}</Text>
@@ -2912,7 +2997,7 @@ export const register: Register = on => {
                     {/* There is no icon row while icons are hidden. Then there is no dot either, and the color's own words show it. */}
                     {label === 'Color' && shade !== undefined && hasIcon && <Text color={shade} size="footnote">●</Text>}
                     {label === 'Color' && shade !== undefined && !hasIcon ? (
-                      inColor($, e, shade, value, { size: 'footnote' })
+                      inColor($, reply, shade, value, { size: 'footnote' })
                     ) : (
                       <Text color={label === 'Icon' ? shade : undefined} size="footnote">{value}</Text>
                     )}
@@ -3158,8 +3243,8 @@ export const register: Register = on => {
 
         return
       }
-      const next: Tried | null = text.trim() === '' ? null : { text, ...(color !== undefined && mode !== undefined && { hard: { color, mode, near: closest(color) } }) }
-      await update($, tried, () => next)
+      const unsettled: Tried | null = text.trim() === '' ? null : { text, ...(color !== undefined && mode !== undefined && { hard: { color, mode, near: closest(color) } }) }
+      await update($, tried, () => unsettled)
     }
     // A filled block where a button can hold one, else a dot. A built-in color goes by its name, any other by its hex value.
     const isBlock = (e.surface === 'desktop' || e.surface === 'terminal') && (await hasCards($))

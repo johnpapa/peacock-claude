@@ -9,19 +9,19 @@ Maintained with a little help from AI.
 From a clone of this repository, check the plugin:
 
 ```bash
-claude plugin validate . --strict
+claude plugin validate ./plugin --strict
 ```
 
 Run the tests:
 
 ```bash
-claude plugin test .
+cp -R tests plugin/ && claude plugin test ./plugin
 ```
 
 Try your copy in a session:
 
 ```bash
-claude --plugin-dir .
+claude --plugin-dir ./plugin
 ```
 
-The logic is in `hooks/register.tsx`, and the automatic colors and icons are in `hooks/identity.ts`. `hooks/make-colors.js` is copied from Claude Code's mod kit; leave it as it is and copy it again when Claude Code updates.
+The plugin is in `plugin/`. The logic is in `plugin/hooks/register.tsx`, and the automatic colors and icons are in `plugin/hooks/identity.ts`. `plugin/hooks/make-colors.js` is copied from Claude Code's mod kit; leave it as it is and copy it again when Claude Code updates.
