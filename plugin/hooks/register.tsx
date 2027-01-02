@@ -225,7 +225,7 @@ const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: '
 // It has its own on and off. It is drawn from what the sessions already save for the board: what each needs in full while the
 // board's details are on, and otherwise only that it needs an answer or a permission.
 const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-3' })
-// What the person last tried in the color list's box, while it needs something from them.
+// What the color list has to say about what was last typed in it.
 const tried = atom({ plugin: 'peacock', key: 'tried' } as const, null, { shape: 'tried-1' })
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
@@ -1217,6 +1217,49 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
   } catch {
     return false
   }
+}
+
+/** Saves this project's color as a favorite, or removes one, after asking about any it would lose. Returns what to say. */
+async function editFavorite($: EngineInterface, current: Look, act: 'save' | 'remove', name: string): Promise<string> {
+  if (act === 'save' && current.isPlain) {
+    return `${current.name} has no color to save yet. Set one first, such as /peacock blue.`
+  }
+  const favorites = await readFavorites($)
+  const removed = own(favorites, name) ? favorites[name] : undefined
+
+  if (act === 'remove' && removed === undefined) {
+    return `No favorite named "${name}".`
+  }
+  if (act === 'remove' && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
+    return 'Nothing was deleted.'
+  }
+  if (act === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
+    return `Nothing was saved. "${name}" is still ${removed}.`
+  }
+  // The yes was about the color in the question. If the name holds another one by now, nothing is replaced or deleted.
+  let changed: string | undefined
+  await edit($, 'favorites', saved => {
+    const now = (saved ?? {}) as Record<string, string>
+    const held = own(colorsIn(now), name) ? now[name] : undefined
+    // Saving the color it already holds changes nothing, so that needs no question.
+    changed = held !== removed && !(act === 'save' && held === current.color) ? held : undefined
+
+    if (changed !== undefined) {
+      return now
+    }
+
+    return act === 'save' ? { ...now, [name]: current.color } : Object.fromEntries(Object.entries(now).filter(([one]) => one !== name))
+  })
+
+  // The color list may be open, and it lists the favorites.
+  await apply($)
+  await $.ui.invalidate('ui.render')
+
+  if (changed !== undefined) {
+    return `Nothing was ${act === 'save' ? 'saved' : 'deleted'}: another session just set "${name}" to ${changed}. Run it again to change that one.`
+  }
+
+  return act === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : `Removed "${name}".`
 }
 
 /**
@@ -2582,47 +2625,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
     if (first === 'save' || first === 'remove') {
       const name = more.join(' ').toLowerCase()
 
-      if (name === '') {
-        return { text: `Give a name, such as /peacock favorite ${first} client work` }
-      }
-      if (first === 'save' && current.isPlain) {
-        return { text: `${project} has no color to save yet. Set one first, such as /peacock blue.` }
-      }
-      const removed = own(favorites, name) ? favorites[name] : undefined
-
-      if (first === 'remove' && removed === undefined) {
-        return { text: `No favorite named "${name}".` }
-      }
-      if (first === 'remove' && !(await sure($, `Delete the favorite "${name}" (${removed})? It cannot be undone.`, 'Delete favorite'))) {
-        return { text: 'Nothing was deleted.' }
-      }
-      if (first === 'save' && removed !== undefined && removed !== current.color && !(await sure($, `Replace the favorite "${name}" (${removed}) with this project's color (${current.color})? It cannot be undone.`, 'Replace favorite'))) {
-        return { text: `Nothing was saved. "${name}" is still ${removed}.` }
-      }
-      // The yes was about the color in the question. If the name holds another one by now, nothing is replaced or deleted.
-      let changed: string | undefined
-      await edit($, 'favorites', saved => {
-        const now = (saved ?? {}) as Record<string, string>
-        const held = own(colorsIn(now), name) ? now[name] : undefined
-        // Saving the color it already holds changes nothing, so that needs no question.
-        changed = held !== removed && !(first === 'save' && held === current.color) ? held : undefined
-
-        if (changed !== undefined) {
-          return now
-        }
-
-        return first === 'save' ? { ...now, [name]: current.color } : Object.fromEntries(Object.entries(now).filter(([one]) => one !== name))
-      })
-
-      // The color list may be open, and it lists the favorites.
-      await apply($)
-      await $.ui.invalidate('ui.render')
-
-      if (changed !== undefined) {
-        return { text: `Nothing was ${first === 'save' ? 'saved' : 'deleted'}: another session just set "${name}" to ${changed}. Run it again to change that one.` }
-      }
-
-      return { text: first === 'save' ? `Saved ${current.color} as "${name}". Use it in any project with /peacock favorite ${name}.` : `Removed "${name}".` }
+      return { text: name === '' ? `Give a name, such as /peacock favorite ${first} client work` : await editFavorite($, current, first, name) }
     }
     const name = rest.join(' ').toLowerCase()
     const color = own(favorites, name) ? parseColor(favorites[name] ?? '') : undefined
@@ -3231,15 +3234,13 @@ export const register: Register = on => {
     }
     const attemptColor = async (text: string): Promise<void> => {
       const color = typedColor(text)
-      const mode = color === undefined || isPicked(color) ? undefined : goneIn(color)
 
-      if (color !== undefined && mode === undefined) {
+      if (color !== undefined) {
         await choose(color)
 
         return
       }
-      const unsettled: Tried | null = text.trim() === '' ? null : { text, ...(color !== undefined && mode !== undefined && { hard: { color, mode, near: closest(color) } }) }
-      await update($, tried, () => unsettled)
+      await update($, tried, () => (text.trim() === '' ? null : { text }))
     }
     // A built-in color goes by its name too, any other by its hex value alone.
     const called = (color: string): string => {
@@ -3277,35 +3278,38 @@ export const register: Register = on => {
         </Box>
       )
     }
-    const hard = attempt?.hard
+    const inUse = current !== null && !current.isPlain ? current.color : undefined
+    // One that nearly disappears is used all the same, with the closest that shows a click away.
+    const goneMode = inUse === undefined ? undefined : goneIn(inUse)
+    const near = inUse === undefined || goneMode === undefined ? undefined : closest(inUse)
+    const saveFavorite = async (text: string): Promise<void> => {
+      const now = await resolveLook($)
+      // With no name given, it goes by the color's own.
+      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || (Object.keys(COLORS).find(one => COLORS[one] === now.color) ?? now.color)
+      const saved = await editFavorite($, now, 'save', name)
+      await update($, tried, () => ({ saved }))
+    }
 
     return (
       <Box flexDirection="column" gap="sm">
         <Box flexDirection="column">
           <Text bold>Any color</Text>
           <Input key="pick-any" placeholder="b5179e or slate" value={attempt?.text ?? ''} submitLabel="use" onSubmit={attemptColor} />
-          {attempt !== null && hard === undefined && <Text>Peacock doesn't know that color. Type six digits or letters from a to f, such as b5179e, or a name: {Object.keys(COLORS).join(', ')}.</Text>}
+          {attempt?.text !== undefined && <Text>Peacock doesn't know that color. Type six digits or letters from a to f, such as b5179e, or a name: {Object.keys(COLORS).join(', ')}.</Text>}
         </Box>
-        {hard !== undefined && (
-          <Box flexDirection="column">
-            <Text bold>{hard.color} is very hard to see in {hard.mode} mode.</Text>
-            <Text>The closest color that shows in both is {hard.near}.</Text>
-            <Box gap="sm" flexWrap="wrap">
-              <Button key="pick-closest" variant="primary" onPress={() => choose(hard.near)}>
-                <Text color={hard.near}>●</Text> Use {hard.near}
-              </Button>
-              <Button key="pick-keep" onPress={() => choose(hard.color)}>
-                <Text color={hard.color}>●</Text> Keep {hard.color}
-              </Button>
-              <Button key="pick-cancel" onPress={() => update($, tried, () => null)}>Cancel</Button>
-            </Box>
-          </Box>
-        )}
         <Box flexDirection="column">
           <Box flexDirection="column" gap={e.surface === 'desktop' ? 'xs' : 0}>
             {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap="wrap" gap={e.surface === 'desktop' ? 'xs' : 0}>{row.map(shade)}</Box>)}
           </Box>
-          {current !== null && !current.isPlain && <Text>In use: <Text color={current.color}>●</Text> {called(current.color)}</Text>}
+          {inUse !== undefined && <Text>In use: <Text color={inUse}>●</Text> {called(inUse)}</Text>}
+          {near !== undefined && (
+            <Box gap="sm" flexWrap="wrap" alignItems="center">
+              <Text>It is very hard to see in {goneMode} mode.</Text>
+              <Button key="pick-closest" onPress={() => choose(near)}>
+                <Text color={near}>●</Text> Use {near}, the closest that shows in both
+              </Button>
+            </Box>
+          )}
           {/* One row, kept free: each color's line sits here unseen until the pointer is on that color, so nothing moves. */}
           <Box height={1}>
             {SHADES.flat().map(color => (
@@ -3326,7 +3330,7 @@ export const register: Register = on => {
             ))}
           </Box>
         </Box>
-        {Object.keys(favorites).length > 0 && (
+        {(inUse !== undefined || Object.keys(favorites).length > 0) && (
           <Box flexDirection="column">
             <Text bold>Your favorites</Text>
             {Object.entries(favorites).map(([name, color]) => (
@@ -3335,6 +3339,8 @@ export const register: Register = on => {
                 {isPicked(color) ? ' ✓' : ''}
               </Button>
             ))}
+            {inUse !== undefined && <Input key="pick-save" placeholder={`name for ${inUse}`} value="" submitLabel="save" onSubmit={saveFavorite} />}
+            {attempt?.saved !== undefined && <Text>{attempt.saved}</Text>}
           </Box>
         )}
         <Text dimColor>Click a color to use it in this project right away. The list stays open, so you can try others.</Text>

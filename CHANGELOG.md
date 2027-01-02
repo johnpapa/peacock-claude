@@ -6,8 +6,8 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 ### Added
 
-- **Use any color you like.** `/peacock pick` opens a grid of 84 colors that show clearly in light and dark mode, with a box for any other. Point at a color to see its name or hex value, and click to try it: the list stays open. The built-in colors are in the grid and listed by name below it, and their names still work when you type them. A hex value works without its `#` too, such as `/peacock b5179e`. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
-- **A color that nearly disappears is asked about first,** such as bright yellow in light mode. You can use the closest color that shows in both modes, keep yours, or cancel. Colors you already chose stay as they are. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
+- **Use any color you like.** `/peacock pick` opens a grid of 84 colors that show clearly in light and dark mode, with a box for any other. Point at a color to see its name or hex value, and click to try it: the list stays open. You can save the color in use as a favorite there too. The built-in colors are in the grid and listed by name below it, and their names still work when you type them. A hex value works without its `#` too, such as `/peacock b5179e`. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
+- **A color that nearly disappears comes with a better one,** such as a darker yellow for bright yellow in light mode. The list offers the closest color that shows in both modes, one click away. A typed command asks first: use the closest, keep yours, or cancel. Colors you already chose stay as they are. ([#232](https://github.com/johnpapa/peacock-claude/issues/232))
 
 ### Changed
 

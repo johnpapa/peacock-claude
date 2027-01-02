@@ -94,10 +94,10 @@ export type Opened = {
   text: string
 }
 
-/** What was typed in the color list's box and not used yet: no color it knows, or one that nearly disappears in a mode. */
+/** What the color list says about what was last typed in it: a color it doesn't know, or what saving a favorite came to. */
 export type Tried = {
-  text: string
-  hard?: { color: string; mode: 'light' | 'dark'; near: string }
+  text?: string
+  saved?: string
 }
 
 declare module 'claude-code' {

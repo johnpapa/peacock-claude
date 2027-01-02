@@ -1170,7 +1170,7 @@ test('a typed color that nearly disappears is asked about: the closest, their ow
   expect(asks).toEqual([])
 })
 
-test('the color list takes any color in its box, and asks there about one that nearly disappears', async ($, on) => {
+test('the color list takes any color in its box at once, and offers the closest to one that nearly disappears', async ($, on) => {
   const store = engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('teal'))
@@ -1189,23 +1189,15 @@ test('the color list takes any color in its box, and asks there about one that n
     expect(await pane.find({ type: 'Text', text: /doesn't know that color/ }), surface).toBeUndefined()
     expect(color()).toBe(COLORS.teal)
 
+    // One that nearly disappears is used at once too, and the closest that shows is a click away.
     await pane.input({ key: 'pick-any', text: 'ffff00' })
-    expect(await pane.find({ type: 'Text', text: '#ffff00 is very hard to see in light mode.' }), surface).toBeDefined()
-    expect(color()).toBe(COLORS.teal)
-    await pane.press({ key: 'pick-cancel' })
-    expect(await pane.find({ key: 'pick-closest' })).toBeUndefined()
-    expect(color()).toBe(COLORS.teal)
-
-    await pane.input({ key: 'pick-any', text: '#ffff00' })
+    expect(color()).toBe('#ffff00')
+    expect(await pane.find({ type: 'Text', text: 'It is very hard to see in light mode.' }), surface).toBeDefined()
     await pane.press({ key: 'pick-closest' })
     expect(color()).toBe('#d3d317')
-    await pane.input({ key: 'pick-any', text: '#ffff00' })
-    await pane.press({ key: 'pick-keep' })
-    expect(color()).toBe('#ffff00')
-    // The one it has now needs no second question.
-    await pane.input({ key: 'pick-any', text: 'ffff00' })
     expect(await pane.find({ key: 'pick-closest' })).toBeUndefined()
-
+    await pane.input({ key: 'pick-any', text: '000000' })
+    expect(await pane.find({ type: 'Text', text: 'It is very hard to see in dark mode.' }), surface).toBeDefined()
     await pane.input({ key: 'pick-any', text: 'B5179E' })
     expect(color()).toBe('#b5179e')
     // Each color says which it is, also where only a dot is drawn.
@@ -1215,20 +1207,61 @@ test('the color list takes any color in its box, and asks there about one that n
     expect(color()).toBe(SHADES[6]![0])
     await pane.unmount()
   }
-  // The list asks in its own place, and stays open through every pick.
+  // It never asks, and stays open through every pick.
   expect(asks).toEqual([])
   expect(closed.length).toBe(before)
 })
 
-test('a color tried in the list and left there is gone when the list opens again', async ($, on) => {
+test('what the color list said about a wrong word is gone when the list opens again', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
   await $.command.run(typed('pick'))
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
-  await pane.input({ key: 'pick-any', text: 'ffffff' })
-  expect(await pane.find({ key: 'pick-closest' })).toBeDefined()
+  await pane.input({ key: 'pick-any', text: 'nonsense' })
+  expect(await pane.find({ type: 'Text', text: /doesn't know that color/ })).toBeDefined()
   await $.command.run(typed('pick'))
-  expect(await pane.find({ key: 'pick-closest' })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: /doesn't know that color/ })).toBeUndefined()
+  await pane.unmount()
+})
+
+test('the color list saves the color in use as a favorite, and asks before it replaces one', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const favorites = () => store.get('favorites')
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const says = (text: string | RegExp) => pane.find({ type: 'Text', text })
+
+  await pane.input({ key: 'pick-any', text: 'b5179e' })
+  await pane.input({ key: 'pick-save', text: '  Client   Work ' })
+  expect(favorites()).toEqual({ 'client work': '#b5179e' })
+  expect(await says(/^Saved #b5179e as "client work"/)).toBeDefined()
+  expect(await pane.find({ key: 'pick-Your favorites-client work' })).toBeDefined()
+
+  // With no name, it goes by the color's own name, or its hex value.
+  await pane.input({ key: 'pick-save', text: '' })
+  await pane.press({ key: `shade-${COLORS.slate}` })
+  expect(await says(/^Saved /)).toBeUndefined()
+  await pane.input({ key: 'pick-save', text: ' ' })
+  expect(favorites()).toEqual({ 'client work': '#b5179e', '#b5179e': '#b5179e', slate: COLORS.slate })
+
+  // A name in use asks first, and a no keeps what it holds.
+  saysYes = false
+  await pane.input({ key: 'pick-save', text: 'client work' })
+  expect(await says(/^Nothing was saved/)).toBeDefined()
+  expect(favorites()).toMatchObject({ 'client work': '#b5179e' })
+  saysYes = true
+  await pane.input({ key: 'pick-save', text: 'client work' })
+  expect(favorites()).toMatchObject({ 'client work': COLORS.slate })
+
+  // Odd names are only names.
+  await pane.input({ key: 'pick-save', text: '__proto__' })
+  await pane.input({ key: 'pick-save', text: '🦚'.repeat(60) })
+  expect(Object.keys(favorites() as object)).toHaveLength(5)
+
+  // No color, nothing to save.
+  await $.command.run(typed('clear'))
+  await $.command.run(typed('auto off'))
+  expect(await pane.find({ key: 'pick-save' })).toBeUndefined()
   await pane.unmount()
 })
 
@@ -1324,9 +1357,8 @@ test('an open color list follows favorites and the color, changed here or in ano
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
   const row = (key: string) => pane.find({ key: key.startsWith('#') ? `shade-${key}` : `pick-${key}` })
   const isTicked = async (key: string): Promise<boolean> => JSON.stringify(await row(key)).includes('✓')
-  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeUndefined()
 
-  // Saved here: the first one brings its heading. It holds the color in use, so it has the tick.
+  // Saved here. It holds the color in use, so it has the tick.
   await $.command.run(typed('favorite save new'))
   expect(await row('Your favorites-new')).toBeDefined()
   expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeDefined()
@@ -1341,14 +1373,13 @@ test('an open color list follows favorites and the color, changed here or in ano
   await $.command.run(typed('favorite save new'))
   expect(await isTicked('Your favorites-new')).toBe(true)
 
-  // A no to the question leaves it, and a yes takes it out with its heading.
+  // A no to the question leaves it, and a yes takes it out.
   saysYes = false
   await $.command.run(typed('favorite remove new'))
   expect(await row('Your favorites-new')).toBeDefined()
   saysYes = true
   await $.command.run(typed('favorite remove new'))
   expect(await row('Your favorites-new')).toBeUndefined()
-  expect(await pane.find({ type: 'Text', text: 'Your favorites' })).toBeUndefined()
 
   // Another session saves, replaces and removes one, then changes the color: each shows at the next check-in.
   store.set('favorites', { theirs: '#123456' })
