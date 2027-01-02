@@ -1268,6 +1268,7 @@ test('the color list opens short, says when a click is saved, and closes with Do
     closed.length = 0
     await pane.press({ key: 'pick-done' })
     expect(closed).toContain('peacock-colors')
+    closed.length = 0
     expect((store.get('look:/work/notes-web') as { color: string }).color).toBe(COLORS.slate)
     await pane.unmount()
   }
