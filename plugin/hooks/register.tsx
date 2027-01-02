@@ -3245,7 +3245,7 @@ export const register: Register = on => {
 
     // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
     // one tried would fill the chat.
-    const choose = (color: string, isTyped = false): Promise<void> => {
+    const choose = (color: string, text?: string): Promise<void> => {
       picks += 1
       const mine = picks
       picking = picking
@@ -3263,7 +3263,7 @@ export const register: Register = on => {
 
             return
           }
-          await update($, tried, was => ({ isMore: was?.isMore === true, ...(isTyped ? { typed: color } : {}) }))
+          await update($, tried, was => ({ isMore: was?.isMore === true, ...(text === undefined ? {} : { text }) }))
           await apply($)
         })
 
@@ -3273,7 +3273,7 @@ export const register: Register = on => {
       const color = typedColor(text)
 
       if (color !== undefined) {
-        await choose(color, true)
+        await choose(color, text.trim())
 
         return
       }
@@ -3368,6 +3368,9 @@ export const register: Register = on => {
       </Box>
     )
     const isMore = attempt?.isMore === true
+    // What was typed stays in the box while it is the color in use, or while it isn't a color.
+    const typedText = attempt?.text ?? ''
+    const isWrong = typedText !== '' && typedColor(typedText) === undefined
     const moreWords = isMore ? 'Fewer colors' : 'More colors'
 
     return (
@@ -3376,7 +3379,7 @@ export const register: Register = on => {
         <Box flexDirection="column">
           <Box gap="sm" alignItems="center" justifyContent="space-between">
             <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
-            <Button key="pick-done" variant="primary" onPress={close}>Done</Button>
+            <Button key="pick-done" onPress={close}>Done</Button>
           </Box>
           {inUse === undefined ? <Text>None yet.</Text> : withSwatch(inUse, called(inUse))}
           {/* The same words before and after a click: the tick and the line above say what is in use. */}
@@ -3418,18 +3421,16 @@ export const register: Register = on => {
             </Box>
             <Box flexDirection="column">
               <Text bold>Type a color</Text>
-              <Input key="pick-any" placeholder="such as b5179e or teal" value={attempt?.text ?? ''} submitLabel="Apply" onSubmit={attemptColor} />
-              {attempt?.text !== undefined && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
-              {/* A typed color may have no square to tick, and the top can be out of sight. */}
-              {inUse !== undefined && attempt?.typed === inUse && <Text>✓ Using {called(inUse)}.</Text>}
+              <Input key="pick-any" placeholder="such as b5179e or teal" value={isWrong || (inUse !== undefined && typedColor(typedText) === inUse) ? typedText : ''} submitLabel="Apply" onSubmit={attemptColor} />
+              {isWrong && <Text>That isn't a color name or a six-digit hex code. Try one like b5179e.</Text>}
             </Box>
           </Box>
         )}
         {/* Last, so that nothing moves when it comes and goes. A favorite can be hard to see too. */}
         {near !== undefined && (
-          <Box gap="sm" flexWrap="wrap" alignItems="center">
-            <Text>Hard to see in {goneMode} mode.</Text>
-            <Button key="pick-closest" label={`Use ${near}`} variant="primary" onPress={() => choose(near)}>
+          <Box flexDirection="column" alignItems="flex-start" gap="xs">
+            <Text>Hard to see in {goneMode} mode. Try this instead:</Text>
+            <Button key="pick-closest" label={`Use ${near}`} onPress={() => choose(near)}>
               {withSwatch(near, `Use ${near}`)}
             </Button>
           </Box>
