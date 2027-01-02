@@ -206,10 +206,10 @@ export const contrast = (a: string, b: string): number => {
 /** One color, made to read in both modes: how it looks in each, and the color to lay over the app's own text to get there. */
 export type Shades = { light: `#${string}`; dark: `#${string}`; over: `#${string}` }
 
-// The goal for words, and the pages they are measured on. The app's own are a little lighter and a little darker, and its
-// panels are these.
+// The goal for words, and what is behind them where they are hardest to read: the band, measured in the desktop app. It is
+// darker than the page in light mode (#fcfcfb) and lighter in dark mode (#151515), so words that read here read on both.
 const WORDS_BAR = 4.5
-const WORDS_ON = { light: '#f9f9f7', dark: '#20201f' } as const
+const WORDS_ON = { light: '#f0f0ef', dark: '#212121' } as const
 // The app's own text color on those pages: near black, and near white.
 const APP_TEXT = { light: [25, 25, 25], dark: [239, 239, 239] } as const
 const made = new Map<string, Shades>()
