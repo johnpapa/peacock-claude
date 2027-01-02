@@ -39,11 +39,11 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 | ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-![Drawing of the Peacock for Claude color list in dark and light mode: a box for any color, a grid of 84 colors with purple ticked, the color in use, the one under the pointer, the twelve built-in colors by name, then three saved favorites and a box to save this one](screenshots/pick.png)
+![Drawing of the Peacock for Claude color list in dark and light mode: the project's color at the top with a button to save it, a grid of 84 colors with purple ticked and slate under the pointer, the twelve named colors, three favorites, and a box for any other color](screenshots/pick.png)
 
-*The list `/peacock pick` opens, with the built-in colors by name and your favorites below the grid.*
+*The list `/peacock pick` opens.*
 
-Point at a color to see its name or hex value. Click it, and your project changes right away. The list stays open, so you can try others. To keep a color for other projects, type a name under **Your favorites** and save it.
+Point at a color to see its name or hex code. Click it, and your project changes right away. The list stays open, so you can try others. To use a color in other projects, click **Save as favorite** and name it.
 
 ## When a color is hard to see
 

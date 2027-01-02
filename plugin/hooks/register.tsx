@@ -225,7 +225,11 @@ const checkedAt = atom({ plugin: 'peacock', key: 'now' } as const, 0, { shape: '
 // It has its own on and off. It is drawn from what the sessions already save for the board: what each needs in full while the
 // board's details are on, and otherwise only that it needs an answer or a permission.
 const asks = atom({ plugin: 'peacock', key: 'asks' } as const, [], { shape: 'asks-3' })
-// What the color list has to say about what was last typed in it.
+// The last pick in the color list. Picks run one after another, and one that a newer click replaced is passed over.
+let picking: Promise<void> = Promise.resolve()
+let picks = 0
+
+// What the color list has to say about what was last typed in it, and whether it is asking for a favorite's name.
 const tried = atom({ plugin: 'peacock', key: 'tried' } as const, null, { shape: 'tried-1' })
 const spoken = atom({ plugin: 'peacock', key: 'spoken' } as const, false, { shape: 'spoken-1' })
 // How often a session looks for others that wait. The store can't tell it, so it asks.
@@ -1222,7 +1226,7 @@ async function sure($: EngineInterface, question: string, yes: string): Promise<
 /** Saves this project's color as a favorite, or removes one, after asking about any it would lose. Returns what to say. */
 async function editFavorite($: EngineInterface, current: Look, act: 'save' | 'remove', name: string): Promise<string> {
   if (act === 'save' && current.isPlain) {
-    return `${current.name} has no color to save yet. Set one first, such as /peacock blue.`
+    return `${inReply(current.name)} has no color to save yet. Set one first, such as /peacock blue.`
   }
   const favorites = await readFavorites($)
   const removed = own(favorites, name) ? favorites[name] : undefined
@@ -3215,22 +3219,33 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // A box for any color, then colors to click: the grid, the built-in ones by name (the grid holds them too), and the favorites.
+  // The color in use, then the ways to change it: the grid, colors by name, and a box for any other.
   on('ui.render', { component: 'Pane', requestId: PICKER }, async ($, e) => {
     const { Box, Button, Input, Text } = $.ui.resolve(e)
     const current = await read($, look)
     const favorites = await readFavorites($)
 
     const attempt = await read($, tried)
-    const isPicked = (color: string): boolean => current !== null && !current.isPlain && current.color === color
+    const inUse = current !== null && !current.isPlain ? current.color : undefined
 
     // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
     // one tried would fill the chat.
-    const choose = async (color: string): Promise<void> => {
-      await update($, tried, () => null)
-      const now = await resolveLook($)
-      await editLook($, `look:${now.root}`, { color })
-      await apply($)
+    const choose = (color: string): Promise<void> => {
+      picks += 1
+      const mine = picks
+      picking = picking
+        .catch(() => undefined)
+        .then(async () => {
+          if (mine !== picks) {
+            return
+          }
+          await update($, tried, () => null)
+          const now = await resolveLook($)
+          await editLook($, `look:${now.root}`, { color })
+          await apply($)
+        })
+
+      return picking
     }
     const attemptColor = async (text: string): Promise<void> => {
       const color = typedColor(text)
@@ -3255,95 +3270,107 @@ export const register: Register = on => {
         key: `shade-${color}`,
         plain: true,
         // Drawn nowhere a block or a dot is: it says which color this is to a screen reader.
-        label: `${called(color)}${isPicked(color) ? ' ✓' : ''}`,
+        label: `${called(color)}${color === inUse ? ' ✓' : ''}`,
         onPress: () => choose(color),
       } as const
-      // Rounded in the app. In a terminal a line around it would take rows of its own.
-      const edge = e.surface === 'desktop' ? ({ borderStyle: 'round', borderColor: color as `#${string}` } as const) : {}
+      // Rounded in the app, with a line around it under the pointer. In a terminal that line would take rows of its own.
+      const edge = e.surface === 'desktop' ? ({ borderStyle: 'round', borderColor: color as `#${string}`, hover: { scope: `shade-${color}`, borderColor: 'text' } } as const) : {}
 
       return (
-        // Under the pointer, it lights its line in the row below the grid.
+        // Under the pointer, it lights its name beside the grid's heading.
         <Box key={`over-${color}`} hover={{ scope: `shade-${color}` }}>
           {isBlock ? (
             <Button {...props}>
               <Box {...edge} width={SHADE_WIDTH} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
-                <Text bold color="#ffffff">{isPicked(color) ? '✓' : ' '}</Text>
+                <Text bold color="#ffffff">{color === inUse ? '✓' : ' '}</Text>
               </Box>
             </Button>
           ) : (
             <Button {...props}>
-              <Text color={color}>●</Text>{isPicked(color) ? '✓' : ''}
+              <Text color={color}>●</Text>{color === inUse ? '✓' : ''}
             </Button>
           )}
         </Box>
       )
     }
-    const inUse = current !== null && !current.isPlain ? current.color : undefined
     // One that nearly disappears is used all the same, with the closest that shows a click away.
     const goneMode = inUse === undefined ? undefined : goneIn(inUse)
     const near = inUse === undefined || goneMode === undefined ? undefined : closest(inUse)
+    const savedAs = Object.keys(favorites).find(name => favorites[name] === inUse)
     const saveFavorite = async (text: string): Promise<void> => {
-      const now = await resolveLook($)
-      // With no name given, it goes by the color's own.
-      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || (Object.keys(COLORS).find(one => COLORS[one] === now.color) ?? now.color)
-      const saved = await editFavorite($, now, 'save', name)
-      await update($, tried, () => ({ saved }))
+      if (current === null || inUse === undefined) {
+        return
+      }
+      // With no name given, it goes by the color's own. The color is the one on show, whatever another session did since.
+      const name = text.trim().toLowerCase().replace(/\s+/g, ' ') || (Object.keys(COLORS).find(one => COLORS[one] === inUse) ?? inUse)
+      const said = await editFavorite($, current, 'save', name)
+      const isSaved = own(await readFavorites($), name) && (await readFavorites($))[name] === inUse
+      await update($, tried, () => (isSaved ? null : { said }))
     }
+    const hides = (await isOff($)) ? UNTIL_RESUMED : (await readPlaces($)).some(needsColor) ? undefined : 'Every place that shows a color is off. To turn one on, type /peacock show accent.'
+    const rowGap = e.surface === 'terminal' ? 0 : 'xs'
+    // Every color with a name looks the same: the built-in ones and the person's own.
+    const named = (title: string, prefix: string, colors: Record<string, string>) => (
+      <Box flexDirection="column">
+        <Text bold>{title}</Text>
+        <Box flexWrap="wrap" gap="xs">
+          {Object.entries(colors).map(([name, color]) => (
+            <Button key={`${prefix}-${name}`} onPress={() => choose(color)}>
+              <Text color={color}>●</Text> {name}
+            </Button>
+          ))}
+        </Box>
+      </Box>
+    )
 
     return (
-      <Box flexDirection="column" gap="sm">
+      <Box flexDirection="column" gap="md">
+        {/* The color in use is said here alone. The grid's tick only shows where it is. */}
         <Box flexDirection="column">
-          <Text bold>Any color</Text>
-          <Input key="pick-any" placeholder="b5179e or slate" value={attempt?.text ?? ''} submitLabel="use" onSubmit={attemptColor} />
-          {attempt?.text !== undefined && <Text>Peacock doesn't know that color. Type six digits or letters from a to f, such as b5179e, or a name: {Object.keys(COLORS).join(', ')}.</Text>}
-        </Box>
-        <Box flexDirection="column">
-          <Box flexDirection="column" gap={e.surface === 'desktop' ? 'xs' : 0}>
-            {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap="wrap" gap={e.surface === 'desktop' ? 'xs' : 0}>{row.map(shade)}</Box>)}
-          </Box>
-          {inUse !== undefined && <Text>In use: <Text color={inUse}>●</Text> {called(inUse)}</Text>}
+          <Text bold>{current === null ? 'Color' : `Color for ${current.name}`}</Text>
+          {inUse === undefined && <Text>None yet. Click one below.</Text>}
+          {inUse !== undefined && (
+            <Box gap="sm" flexWrap="wrap" alignItems="center">
+              <Text><Text color={inUse}>●</Text> {called(inUse)}</Text>
+              {savedAs !== undefined && <Text dimColor>saved as {savedAs}</Text>}
+              {savedAs === undefined && attempt?.isNaming !== true && <Button key="pick-favorite" onPress={() => update($, tried, () => ({ isNaming: true }))}>Save as favorite</Button>}
+            </Box>
+          )}
+          {savedAs === undefined && inUse !== undefined && attempt?.isNaming === true && <Input key="pick-save" label="Name it: " placeholder="client work" value="" submitLabel="save" onSubmit={saveFavorite} />}
+          {attempt?.said !== undefined && <Text>{attempt.said}</Text>}
           {near !== undefined && (
             <Box gap="sm" flexWrap="wrap" alignItems="center">
-              <Text>It is very hard to see in {goneMode} mode.</Text>
+              <Text>Hard to see in {goneMode} mode.</Text>
               <Button key="pick-closest" onPress={() => choose(near)}>
-                <Text color={near}>●</Text> Use {near}, the closest that shows in both
+                <Text color={near}>●</Text> Use {near} instead
               </Button>
             </Box>
           )}
-          {/* One row, kept free: each color's line sits here unseen until the pointer is on that color, so nothing moves. */}
-          <Box height={1}>
-            {SHADES.flat().map(color => (
-              <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
-                <Text>Click for: <Text color={color}>●</Text> {called(color)}</Text>
-              </Box>
-            ))}
-          </Box>
+          {hides !== undefined && <Text>{hides}</Text>}
         </Box>
         <Box flexDirection="column">
-          <Text bold>By name</Text>
-          <Box flexWrap="wrap" gap="xs">
-            {Object.entries(COLORS).map(([name, color]) => (
-              <Button key={`pick-name-${name}`} onPress={() => choose(color)}>
-                <Text color={color}>●</Text> {name}
-                {isPicked(color) ? ' ✓' : ''}
-              </Button>
-            ))}
+          <Box gap="sm">
+            <Text bold>Pick a color</Text>
+            {/* Each color's name sits here unseen until the pointer is on that color, so nothing moves. */}
+            <Box flexGrow={1} height={1}>
+              {SHADES.flat().map(color => (
+                <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
+                  <Text>{called(color)}</Text>
+                </Box>
+              ))}
+            </Box>
+          </Box>
+          <Box flexDirection="column" gap={rowGap}>
+            {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap="wrap" gap={rowGap}>{row.map(shade)}</Box>)}
           </Box>
         </Box>
-        {(inUse !== undefined || Object.keys(favorites).length > 0) && (
-          <Box flexDirection="column">
-            <Text bold>Your favorites</Text>
-            {Object.entries(favorites).map(([name, color]) => (
-              <Button key={`pick-Your favorites-${name}`} onPress={() => choose(color)}>
-                <Text color={color}>●</Text> {name}
-                {isPicked(color) ? ' ✓' : ''}
-              </Button>
-            ))}
-            {inUse !== undefined && <Input key="pick-save" placeholder={`name for ${inUse}`} value="" submitLabel="save" onSubmit={saveFavorite} />}
-            {attempt?.saved !== undefined && <Text>{attempt.saved}</Text>}
-          </Box>
-        )}
-        <Text dimColor>Click a color to use it in this project right away. The list stays open, so you can try others.</Text>
+        {named('Named colors', 'pick-name', COLORS)}
+        {Object.keys(favorites).length > 0 && named('Your favorites', 'pick-Your favorites', favorites)}
+        <Box flexDirection="column">
+          <Text bold>Any other color</Text>
+          <Input key="pick-any" placeholder="hex code, such as b5179e" value={attempt?.text ?? ''} submitLabel="use" onSubmit={attemptColor} />
+          {attempt?.text !== undefined && <Text>That isn't a color this list knows. Type a six-digit hex code, such as b5179e, or a name from above.</Text>}
+        </Box>
       </Box>
     )
   })

@@ -94,10 +94,11 @@ export type Opened = {
   text: string
 }
 
-/** What the color list says about what was last typed in it: a color it doesn't know, or what saving a favorite came to. */
+/** What the color list needs to remember: a word it didn't know as a color, whether it asks for a favorite's name, and why one wasn't saved. */
 export type Tried = {
   text?: string
-  saved?: string
+  isNaming?: boolean
+  said?: string
 }
 
 declare module 'claude-code' {
