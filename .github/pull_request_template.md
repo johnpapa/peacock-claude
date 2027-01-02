@@ -14,7 +14,7 @@
 
 - [ ] Tried to break it, as `AGENTS.md` describes, with what I tried and what I found written here
 - [ ] Tests added or updated, and a bug fix has a test that fails without it
-- [ ] `claude plugin validate . --strict` and `claude plugin test .` pass
+- [ ] `claude plugin validate ./plugin --strict` passes, and so do the tests, run as `AGENTS.md` says
 - [ ] CI passes on the latest commit
 
 **Security, performance and accessibility**

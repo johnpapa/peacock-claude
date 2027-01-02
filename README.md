@@ -1,4 +1,4 @@
-<img src=".claude-plugin/icon.png" alt="Peacock for Claude icon: a fan of colored feathers" width="96" align="right">
+<img src="plugin/.claude-plugin/icon.png" alt="Peacock for Claude icon: a fan of colored feathers" width="96" align="right">
 
 # Peacock for Claude
 

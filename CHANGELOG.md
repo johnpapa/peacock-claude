@@ -8,7 +8,12 @@ What changes in Peacock for Claude, newest first. Each change adds a line under 
 
 - **Installing gets the latest release:** a new install or an update now gives you the newest release, not changes on `main` that are still waiting for one. The commands stay the same. ([#245](https://github.com/johnpapa/peacock-claude/issues/245))
 - The code that opens a session and lists cloud sessions moved, so Claude's plugin directory can read every call the mod makes. The small drawings moved to a file of their own. Nothing works differently. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
+- The plugin is in its own folder, `plugin/`, so an install no longer brings the docs, pictures and tests with it. The install and update commands stay the same. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
 - **Your color reads well in light and dark mode:** in the desktop app, project names and links take a darker shade of your color in light mode and a lighter one in dark mode, where they need it. They change with the app, and the color you chose stays saved. ([#248](https://github.com/johnpapa/peacock-claude/issues/248))
+
+### Docs
+
+- The plugin has a README of its own, for its page in Claude's plugin directory. It names the tools Peacock for Claude uses itself, and what it watches. ([#31](https://github.com/johnpapa/peacock-claude/issues/31))
 
 ## v0.8.0, 2027-01-01
 

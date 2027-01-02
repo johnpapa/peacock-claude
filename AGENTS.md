@@ -6,11 +6,13 @@ Rules for anyone changing Peacock for Claude, person or agent. The code shows ho
 
 Peacock for Claude is a Claude Code mod (plugin name `peacock`). It gives each project a color, an icon and a status.
 
-- `hooks/register.tsx`: the hooks, commands and drawing. Anything that takes `$` stays in this file, each `on(...)` stands alone with nothing chained to it, and no variable in any hooks file is named `on`, `next` or `e`: the plugin directory refuses a mod it can't read that way.
-- `hooks/identity.ts`: colors, icons and places.
-- `hooks/make-colors.js`: Anthropic's kit. Don't edit it.
-- `types/index.d.ts`: the `$.state` contract.
-- `tests/peacock.test.tsx`: the tests.
+- `plugin/`: the plugin itself, and all that an install gets. Nothing else belongs in it: the plugin directory reads every file there.
+- `plugin/README.md`: the text on the plugin's directory page. It must name every tool the mod calls and every event it watches.
+- `plugin/hooks/register.tsx`: the hooks, commands and drawing. Anything that takes `$` stays in this file, each `on(...)` stands alone with nothing chained to it, and no variable in any hooks file is named `on`, `next` or `e`: the plugin directory refuses a mod it can't read that way.
+- `plugin/hooks/identity.ts`: colors, icons and places.
+- `plugin/hooks/make-colors.js`: Anthropic's kit. Don't edit it.
+- `plugin/types/index.d.ts`: the `$.state` contract.
+- `tests/peacock.test.tsx`: the tests. They run from a copy in `plugin/tests`, which git ignores.
 - `docs/`: the guides, one page for each feature.
 - `media/`: what it takes to remake the videos. The videos themselves go on the release, never in the repository.
 
@@ -27,11 +29,11 @@ Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peaco
    Never link to a Claude project, thread or session anywhere on GitHub, even if your tool adds the link by default: not in commits, pull requests, issues, comments, reviews or release notes.
 
    Keep updates short, on GitHub and when you report back.
-2. Before pushing, run both:
+2. Before pushing, run both lines:
 
    ```bash
-   claude plugin validate . --strict
-   claude plugin test .
+   claude plugin validate ./plugin --strict
+   cp -R tests plugin/ && claude plugin test ./plugin
    ```
 
 3. Add a line to `CHANGELOG.md` under **Unreleased** in the same pull request: Added, Changed, Fixed or Docs, with a link to its issue.
@@ -61,17 +63,17 @@ Places to start:
 
 Raise the version only when the maintainer says to, each time. Then do all of it:
 
-1. Raise `version` in `.claude-plugin/plugin.json`, on a branch.
+1. Raise `version` in `plugin/.claude-plugin/plugin.json`, on a branch.
 2. Move the **Unreleased** lines in `CHANGELOG.md` under the new version.
 3. Validate, test and scan for secrets; merge through a pull request once CI passes.
 4. `gh release create vX.Y.Z --target main`, with notes taken from the changelog.
-5. Raise `ref` in `.claude-plugin/marketplace.json` to the new tag, in its own pull request. People get the release only once this merges. Do it after step 4, because installs fail while `ref` names a tag that doesn't exist.
+5. Raise `ref` in `.claude-plugin/marketplace.json` to the new tag, in its own pull request. The first release after 0.8.0 also changes the source, because the plugin moved to `plugin/`: `{ "source": "git-subdir", "url": "johnpapa/peacock-claude", "path": "plugin", "ref": "vX.Y.Z" }`. Leave it as it is until then. People get the release only once this merges. Do it after step 4, because installs fail while `ref` names a tag that doesn't exist.
 6. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
 
 ## Product rules
 
-- **Exact colors, readable words.** Icons, lines and fills use the color the person chose. Words in that color take a shade for each mode that reads at 4.5:1: `linkShades` in `hooks/identity.ts` for words the theme colors, which keeps the exact color where it reads, and `shadesOf` for words the mod draws. Save only the color the person chose, never a shade.
-- **The app never tells a mod the mode.** A theme carries a color for each, and the app picks. Text a mod draws takes one color, so `inColor` in `hooks/register.tsx` draws it twice in one spot, over the app's own text color. Use it for any words in a project's color.
+- **Exact colors, readable words.** Icons, lines and fills use the color the person chose. Words in that color take a shade for each mode that reads at 4.5:1: `linkShades` in `plugin/hooks/identity.ts` for words the theme colors, which keeps the exact color where it reads, and `shadesOf` for words the mod draws. Save only the color the person chose, never a shade.
+- **The app never tells a mod the mode.** A theme carries a color for each, and the app picks. Text a mod draws takes one color, so `inColor` in `plugin/hooks/register.tsx` draws it twice in one spot, over the app's own text color. Use it for any words in a project's color.
 - **Off by default.** New places and options start off.
 - **Ask before anything destructive.** Never wipe favorites.
 - **Confirm and show.** A command says what it changed, and shows the status after a change.
@@ -79,7 +81,7 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 
 ## Where the pet goes
 
-This broke three times. Read it before changing `hooks/backdrop.ts` or `petSpot` in `hooks/register.tsx`.
+This broke three times. Read it before changing `plugin/hooks/backdrop.ts` or `petSpot` in `plugin/hooks/register.tsx`.
 
 - **One pet in its own place, always in view.** Large beside the message box when it fits, small in the band when it doesn't. Never both, never neither, and never behind a panel.
 - **A nudge adds a second, small pet.** It never moves or hides the first, so with a nudge there are two.
