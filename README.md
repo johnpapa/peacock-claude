@@ -18,7 +18,7 @@ You need Claude Code 2.1.333 or later: [check your version](#requirements). In t
 
 **See which session needs you.** [The board](docs/board.md) lists every open session, with the ones that need you first. Type `/peacock board` to open it:
 
-<img src="docs/screenshots/board.png" alt="The board in dark and light mode. Needs you holds one session that asks which snack you want. Working holds one, Idle holds five, and In other apps is open and holds one in a terminal" width="560">
+<img src="docs/screenshots/board.png" alt="Drawing of the board in dark and light mode, with each session's model beside its project. Needs you holds one session that asks which snack you want. Working holds one on step 2 of 4, Idle holds four, and In Terminal is open and holds one" width="560">
 
 **Add a [pet](docs/backdrops-and-pets.md).** Pick a cat, a dog, a penguin chick, or a red panda, and it keeps you company beside the message box in the desktop app, in your project's color:
 
@@ -59,15 +59,15 @@ The desktop app shows everything. Other places show less:
 | Where you run Claude Code | What you get |
 | --- | --- |
 | Desktop app | Everything |
-| Terminal | Every command, the band and its border, a bar beside your messages, the icon and name in the footer, the board, and nudges |
+| Terminal | Every command, the band and its border, a bar beside your messages, the board, and nudges |
 | VS Code extension | Every command, the band and its border, the board, and nudges |
 | A session you open through Remote Control | Nothing. Commands run, but nothing shows. Use a Local session or a terminal ([#222](https://github.com/johnpapa/peacock-claude/issues/222)) |
 | Mobile app | Nothing yet. Commands run, but no colors show ([#8](https://github.com/johnpapa/peacock-claude/issues/8)) |
 | Threads in a Claude project, in the desktop app | Your color, the backdrop, and the board. No band or nudges, and you can't type `/peacock`: [ask in plain words](docs/commands.md#ask-in-plain-words) ([#66](https://github.com/johnpapa/peacock-claude/issues/66)) |
 
-These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, message borders, and the page.
+These show in the desktop app only: pets, backdrops, clicking a session to open it, and your color on links, buttons, headings, tool rows, and message borders.
 
-![Claude Code in the terminal with a green Peacock for Claude color: the status title, a green bar beside your message, a nudge from another session, the band with its green border, and the project's icon and name in the footer](docs/screenshots/terminal.png)
+![Claude Code in the terminal with a green Peacock for Claude color: a green bar beside your message, a nudge from another session, and the band with its green border](docs/screenshots/terminal.png)
 
 See also [what it can't do](docs/troubleshooting.md#what-it-cant-do).
 
@@ -129,6 +129,16 @@ Each project gets a color automatically. To choose one yourself, open a session 
 Or type `/peacock pick` to click a color.
 
 Most of the rest is off until you turn it on: see [what's on by default](docs/defaults.md).
+
+Five commands have a one-letter shortcut:
+
+| Type | To |
+| --- | --- |
+| `/peacock b` | Open the board |
+| `/peacock s` | See your status |
+| `/peacock c blue` | Set a color, or type `/peacock c` to pick one from a list |
+| `/peacock h` | List every command |
+| `/peacock f` | List your favorite colors |
 
 For the rest, see [the list of every command](docs/commands.md), or type `/peacock help`.
 

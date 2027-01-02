@@ -22,7 +22,7 @@ The first command draws one picture of every scene, so you can check them before
 
 A scene file is a list of captions, each with the part of the picture to show (`view`), the part to light up (`spot`) and how long it lasts (`seconds`). Positions are in the picture's own pixels, and picture paths start from this folder.
 
-For a new video, copy a scene file and point it at any screenshot, such as `../docs/screenshots/board.png`. Use only pictures with nothing private in them.
+For a new video, copy a scene file and point it at any screenshot, such as `../docs/screenshots/pick.png`. Use only pictures with nothing private in them.
 
 ## Redraw the drawings
 
@@ -33,4 +33,4 @@ python3 media/board-in-app.py
 python3 media/nudge-arrives.py
 ```
 
-The drawings aren't plain screenshots. `board-in-app.svg` is a diagram of a window with the real board in it. `nudge-arrives.svg` is a real screenshot with a cat in place of the red panda, no fireflies, and the nudge's movement added.
+The drawings aren't plain screenshots. `board-in-app.svg` is a diagram of a window with the board picture in it. `nudge-arrives.svg` is a real screenshot with a cat in place of the red panda, no fireflies, and the nudge's movement added.

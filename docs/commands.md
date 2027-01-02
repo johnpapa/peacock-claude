@@ -1,10 +1,22 @@
 # Commands
 
-Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude, with what a new install starts with marked as the default. `/preen` is a shorter name for `/peacock`.
+Every command and every way to use it, on one page you can search. `/peacock help` shows the list in Claude, with what a new install starts with marked as the default.
 
 To see what starts on or off, read [what's on by default](defaults.md).
 
 After a change, the reply says what it did and shows the status. It shows right away in the session you type it in, and within 15 seconds in others.
+
+## Shortcuts
+
+Five commands have a one-letter shortcut. Each works exactly like the full command:
+
+| Shortcut | Same as |
+| --- | --- |
+| `/peacock b` | `/peacock board` |
+| `/peacock s` | `/peacock status` |
+| `/peacock c` | `/peacock color`, such as `/peacock c blue` |
+| `/peacock h` | `/peacock help` |
+| `/peacock f` | `/peacock favorites` |
 
 ## Color
 
@@ -15,7 +27,7 @@ Each project has one color. These set it:
 | `/peacock <name>` | Sets this project's color: `red`, `orange`, `brown`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `olive`, or `slate`. See [the colors](colors.md#choose-a-color) |
 | `/peacock <hex>` | Sets any six-digit color, with or without the `#`, such as `/peacock b5179e` |
 | `/peacock color <name or hex>` | The same as the two above |
-| `/peacock pick` | Opens a grid of 84 colors, your favorites, and a box for any other color |
+| `/peacock pick` or `/peacock color` | Opens a grid of 84 colors, your favorites, and a box for any other color |
 | `/peacock surprise` | Picks a random color. Type it again for another |
 | `/peacock auto on` | Gives every project a color and icon. No two projects get the same color while there are any left. The ones you set keep yours. On from the start on a new install |
 | `/peacock auto off` | Only the projects you set have a color |
@@ -23,7 +35,7 @@ Each project has one color. These set it:
 
 ## Icon
 
-Each project can have its own icon. It shows in the row above the message box and in the footer:
+Each project can have its own icon. It shows in the row above the message box:
 
 | Command | What it does |
 | --- | --- |
@@ -61,11 +73,9 @@ These cover every project. See [what each place looks like](colors.md#choose-whe
 | Command | What it does |
 | --- | --- |
 | `/peacock show` | Lists the places, and which are on |
-| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `page`, `headings`, `tools`, `footer`, `backdrop`, or `pet` |
+| `/peacock show <place>` | Turns one on: `accent`, `band`, `icon`, `nudges`, `messages`, `border`, `headings`, `tools`, `backdrop`, or `pet` |
 | `/peacock hide <place>` | Turns one off |
-| `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages page`. `hide` works the same way |
-| `/peacock show all` | Turns every place on |
-| `/peacock hide all` | Turns every place off. The reply gives the command that brings back what was on |
+| `/peacock show <place> <place>` | Changes several at once, such as `/peacock show messages headings`. `hide` works the same way |
 
 ## Pet
 
@@ -74,10 +84,8 @@ A pet sits beside the message box, in the desktop app. See [the four pets](backd
 | Command | What it does |
 | --- | --- |
 | `/peacock pet <pet>` | Picks one and shows it: `cat`, `dog`, `penguin`, or `redpanda` |
-| `/peacock pet <pet> <strength>` | Sets both, such as `/peacock pet dog soft` |
-| `/peacock pet strength <strength>` | `soft`, `medium`, or `bold`. Starts at bold |
 | `/peacock pet` | Says which pet this project has |
-| `/peacock hide pet` or `show pet` | Hides pets in every project, or brings them back. `/peacock pet off` hides them too |
+| `/peacock hide pet` or `show pet` | Hides pets in every project, or brings them back |
 
 ## Backdrop
 
@@ -86,10 +94,9 @@ A backdrop is a scene behind the conversation, in the desktop app. The project n
 | Command | What it does |
 | --- | --- |
 | `/peacock backdrop <scene>` | Picks one and shows it: `bubbles`, `firefly`, or `snowflakes` |
-| `/peacock backdrop <scene> <strength>` | Sets both, such as `/peacock backdrop bubbles bold` |
-| `/peacock backdrop strength <strength>` | `soft`, `medium`, or `bold`. Starts at soft |
+| `/peacock backdrop <scene> <strength>` | Sets both, such as `/peacock backdrop bubbles bold`. The strength is `soft` or `bold`, and starts at soft |
 | `/peacock backdrop` | Says which backdrop this project has |
-| `/peacock hide backdrop` or `show backdrop` | Hides backdrops in every project, or brings them back. `/peacock backdrop off` hides them too |
+| `/peacock hide backdrop` or `show backdrop` | Hides backdrops in every project, or brings them back |
 
 ## Status and help
 

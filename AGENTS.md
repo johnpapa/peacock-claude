@@ -37,9 +37,9 @@ Always say **Peacock for Claude** or **Peacock for VS Code**, never plain "Peaco
 3. Add a line to `CHANGELOG.md` under **Unreleased** in the same pull request: Added, Changed, Fixed or Docs, with a link to its issue.
 4. Open the pull request with the checklist from `.github/pull_request_template.md` in its description. GitHub adds it only on the website, so copy it in when you use `gh` or the API. Tick only what is done, and keep it current as you push. For an item that doesn't apply, keep it, tick it and add `N/A:` with a short reason.
 
-   For a UI change, put pictures of it in the description: before and after, in light and dark mode. Say so when one is a mockup and not the real app, and check that none shows a private project name, path or conversation. On the website, drag them in. With `gh` or the API, commit the picture to the branch, link it by that commit's id, and remove it in the next commit; that link works only if the pull request is merged with a merge commit.
-5. The maintainer tries visual changes on the desktop first. Wait for CI and for every item to be ticked, then merge with a merge commit and delete the branch.
-6. For a contributor's pull request, always thank them in a comment on it, even if the changelog does too, and add them to Contributors in the README. Before merging, check that a commit names them as author or co-author, because GitHub lists only those people. If none does, as when an AI tool made the commits, squash and merge that one. If their work goes in through another pull request, add a `Co-authored-by` line for them to a commit there.
+   For a UI change, put pictures of it in the description: before and after, in light and dark mode. Say so when one is a mockup and not the real app, and check that none shows a private project name, path or conversation. On the website, drag them in. With `gh` or the API, commit the picture to the branch, link it by that commit's id, and remove it in the next commit. The link still works after a squash.
+5. The maintainer tries visual changes on the desktop first. Wait for CI and for every item to be ticked, then squash and merge, and delete the branch.
+6. For a contributor's pull request, always thank them in a comment on it, even if the changelog does too, and add them to Contributors in the README. Before merging, check that a commit names them as author or co-author, because GitHub lists only those people. If none does, as when an AI tool made the commits, add a `Co-authored-by` line for them to the squash commit. If their work goes in through another pull request, add a `Co-authored-by` line for them to a commit there.
 
 ## Try to break it
 
@@ -65,11 +65,13 @@ Raise the version only when the maintainer says to, each time. Then do all of it
 2. Move the **Unreleased** lines in `CHANGELOG.md` under the new version.
 3. Validate, test and scan for secrets; merge through a pull request once CI passes.
 4. `gh release create vX.Y.Z --target main`, with notes taken from the changelog.
-5. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
+5. Raise `ref` in `.claude-plugin/marketplace.json` to the new tag, in its own pull request. People get the release only once this merges. Do it after step 4, because installs fail while `ref` names a tag that doesn't exist.
+6. Update the installed copy: `claude plugin marketplace update peacock-claude`, then `claude plugin update peacock@peacock-claude`.
 
 ## Product rules
 
-- **Exact colors.** Every place uses the color the person chose. Only `headings` and `tools` may take a lighter or darker shade, and only where the exact color wouldn't be readable.
+- **Exact colors, readable words.** Icons, lines and fills use the color the person chose. Words in that color take a shade for each mode that reads at 4.5:1: `linkShades` in `hooks/identity.ts` for words the theme colors, which keeps the exact color where it reads, and `shadesOf` for words the mod draws. Save only the color the person chose, never a shade.
+- **The app never tells a mod the mode.** A theme carries a color for each, and the app picks. Text a mod draws takes one color, so `inColor` in `hooks/register.tsx` draws it twice in one spot, over the app's own text color. Use it for any words in a project's color.
 - **Off by default.** New places and options start off.
 - **Ask before anything destructive.** Never wipe favorites.
 - **Confirm and show.** A command says what it changed, and shows the status after a change.

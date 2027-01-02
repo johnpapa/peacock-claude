@@ -39,7 +39,9 @@ These are built in, and each one shows clearly in light and dark mode:
 | ![olive](swatches/olive.svg) | Olive | `/peacock olive` | `#808000` |
 | ![slate](swatches/slate.svg) | Slate | `/peacock slate` | `#64748b` |
 
-`amber` still gives you brown. `scarlet` is gone, but a project that used it keeps its color.
+![Drawing of the Peacock for Claude color list in dark and light mode: a box for any color, a grid of 84 colors with purple ticked, then three saved favorites](screenshots/pick.png)
+
+*The list `/peacock pick` opens, with your favorites below the grid.*
 
 ## When a color is hard to see
 
@@ -55,26 +57,28 @@ A place is a part of the app that can take the color. Turn one on with `/peacock
 | --- | --- |
 | `accent` | Links, slash commands, switches, and buttons |
 | `band` | The row above the message box: icon, project, status, time, and the color's hex value. A narrow window drops the hex value first |
-| `icon` | The project's icon, in the band and the footer |
+| `icon` | The project's icon, in the band |
 | `nudges` | No color: a line above the message box [when another session needs you](nudges.md) |
 | `messages` | Your message bubbles. In the terminal, a bar beside them |
 | `border` | A line around the band and around your message bubbles |
-| `page` | A light, still tint behind the conversation. For shapes that move, use a backdrop |
 | `headings` | Headings in Claude's replies, and the title of each `/peacock` status |
 | `tools` | The rows for tool calls, such as reading a file |
-| `footer` | The icon and project name at the bottom right, next to the message box |
 | `backdrop`, `pet` | [A scene or a pet](backdrops-and-pets.md) |
 
-The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `messages`, `border` around the band only, and `footer`, which needs [fullscreen rendering](https://code.claude.com/docs/en/fullscreen). VS Code shows `band`, `icon`, `nudges`, and `border` around the band only.
+The desktop app shows them all. The terminal shows `band`, `icon`, `nudges`, `messages`, and `border` around the band only. VS Code shows `band`, `icon`, `nudges`, and `border` around the band only.
 
-To change several, name them together, such as `/peacock show messages page`. To change every one, use `all`.
+To change several, name them together, such as `/peacock show messages headings`.
 
-Here is a session with every place on except `page`, with a [nudge](nudges.md) from another session:
+Here is a session with every place on, and a [nudge](nudges.md) from another session:
 
 | Dark | Light |
 | --- | --- |
-| ![A Claude session in dark mode in purple: the message, the Read row, the Plan heading, the line around the band, and the name in the footer. Fireflies drift at the sides, a red panda sleeps beside the message box, and a nudge above the band says psst!](screenshots/dark-node-hello.png) | ![The same session in light mode, with the nudge after its psst! is gone](screenshots/light-node-hello.png) |
+| ![A Claude session in dark mode in purple: the message, the Read row, the Plan heading, and the line around the band. Fireflies drift at the sides, a red panda sleeps beside the message box, and a nudge above the band says psst!](screenshots/dark-node-hello.png) | ![The same session in light mode, with the nudge after its psst! is gone](screenshots/light-node-hello.png) |
 
 ## Why a word can look different from your color
 
-Some colors are too pale or too dark to read as words, such as yellow on a white page. Peacock for Claude makes those words darker or lighter. The icon, switches, and buttons always use your exact color. Light and dark mode are handled apart.
+Few colors read well as words in both light and dark mode. Orange is easy to read on a dark page and too pale on a light one.
+
+So in the desktop app, words in your color take a shade for each mode: darker in light mode, lighter in dark mode. Built-in colors change only a little. A very strong color, such as pure yellow, changes more. They change when the app does, and the color you chose stays saved. This goes for project names, links, headings, and tool rows.
+
+The icon, lines, switches, and buttons always use your exact color. So do names in the terminal and VS Code, unless the color would nearly disappear in one of the modes.

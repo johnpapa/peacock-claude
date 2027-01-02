@@ -29,9 +29,6 @@ export const SHADES: readonly (readonly string[])[] = [
   '#89696a #886c5e #807058 #757559 #687961 #5c7b6e #567a7b #597886 #64748b #716f8a #7d6c83 #856977',
 ].map(row => row.split(' '))
 
-// A name that was replaced and still works when typed. Amber looked brown, so it is called brown now.
-const RENAMED: Record<string, string> = { amber: 'brown' }
-
 // The colors automatic looks pick from, by position, each once. Slate has the place of scarlet, which is gone. Another
 // order or length would give almost every automatic project a different color.
 const AUTO = ['red', 'orange', 'brown', 'green', 'teal', 'cyan', 'blue', 'indigo', 'purple', 'pink', 'slate', 'olive']
@@ -78,11 +75,11 @@ export const autoLook = (root: string): { color: string; glyph: string } => {
   }
 }
 
-/** A typed color as the list spells it: lowercase, a replaced name turned into its new one, and a hex with its # in front. */
+/** A typed color as the list spells it: lowercase, and a hex with its # in front. */
 export const colorWord = (text: string): string => {
   const word = text.trim().toLowerCase()
 
-  return own(RENAMED, word) ? RENAMED[word]! : /^[0-9a-f]{6}$/.test(word) ? `#${word}` : word
+  return /^[0-9a-f]{6}$/.test(word) ? `#${word}` : word
 }
 
 /** A typed color: a name from the list or a six-digit hex, with or without its #; undefined for anything else. */
@@ -90,8 +87,7 @@ export const typedColor = (text: string): string | undefined => parseColor(color
 
 /** A saved color: a name from the list or a hex with its #, which is how one is always saved; undefined for anything else. */
 export const parseColor = (text: string): string | undefined => {
-  const typed = text.trim().toLowerCase()
-  const word = own(RENAMED, typed) ? RENAMED[typed]! : typed
+  const word = text.trim().toLowerCase()
 
   if (/^#[0-9a-f]{6}$/.test(word)) {
     return word
@@ -120,12 +116,6 @@ export const savedGlyph = (text: string): string | undefined => {
 
   return parseGlyph(word) ?? (VISIBLE.test(word) && [...word].length === 2 ? word : undefined)
 }
-
-/**
- * Whether an icon draws in the project's color. A shape such as ★ does; an emoji such as 🚀
- * keeps its own colors, so a dot in the color goes beside it.
- */
-export const takesColor = (glyph: string): boolean => !/\p{Emoji_Presentation}|\uFE0F/u.test(glyph)
 
 export const statusText = (s: { status: string; waitingFor?: string }): string => {
   if (s.status === 'waiting') {
@@ -166,6 +156,10 @@ export const elapsedText = (since: number | undefined, now: number): string | un
 
   return ms < HOUR_MS ? `${Math.floor(ms / MINUTE_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`
 }
+
+/** The same time said in full, for a screen reader: "5m" is "5 minutes". */
+export const elapsedWords = (short: string): string =>
+  short.replace(/^(\d+)([mhd])$/, (_, count: string, unit: 'm' | 'h' | 'd') => `${count} ${{ m: 'minute', h: 'hour', d: 'day' }[unit]}${count === '1' ? '' : 's'}`)
 
 const toHsl = (hex: string): [number, number, number] => {
   const n = parseInt(hex.slice(1), 16)
@@ -297,6 +291,69 @@ export const closest = (hex: string): string => {
   return best
 }
 
+/** One color, made to read in both modes: how it looks in each, and the color to lay over the app's own text to get there. */
+export type Shades = { light: `#${string}`; dark: `#${string}`; over: `#${string}` }
+
+// The goal for words, and what is behind them where they are hardest to read: the band, measured in the desktop app. It is
+// darker than the page in light mode (#fcfcfb) and lighter in dark mode (#151515), so words that read here read on both.
+const WORDS_BAR = 4.5
+const WORDS_ON = { light: '#f0f0ef', dark: '#212121' } as const
+// The app's own text color on those pages: near black, and near white.
+const APP_TEXT = { light: [25, 25, 25], dark: [239, 239, 239] } as const
+const made = new Map<string, Shades>()
+
+/**
+ * The shades a color takes as words the mod draws: darker in light mode, lighter in dark mode. Such words get one color for
+ * both modes, and the mod is never told the mode. So they are drawn twice in one spot: in the app's text color, which is dark
+ * in light mode and light in dark mode, and over it in `over`, which lets a little of that through. These shades are what
+ * comes out. Where the color reads in a mode it stays as near as the other mode allows: a strong yellow is paler in dark mode.
+ */
+export const shadesOf = (hex: string): Shades => {
+  const known = made.get(hex)
+
+  if (known !== undefined) {
+    return known
+  }
+  const color = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16))
+  const write = (parts: number[]): `#${string}` => `#${parts.map(part => Math.round(part).toString(16).padStart(2, '0')).join('')}`
+  // Black and white over each other, for want of anything closer.
+  let best: Shades = { light: '#191919', dark: '#efefef', over: `${write(color)}00` }
+
+  // From the least of the app's text that is enough, so the color stays as near as it can to the one chosen.
+  for (let alpha = 255, isFound = false; alpha >= 0 && !isFound; alpha -= 1) {
+    const through = 1 - alpha / 255
+    let least = Infinity
+
+    // Which mode keeps the color as it is: light at 0, dark at 1, and some of each between.
+    for (let step = 0; step <= 10; step += 1) {
+      const top = color.map((part, at) => {
+        const app = APP_TEXT.light[at]! + (step / 10) * (APP_TEXT.dark[at]! - APP_TEXT.light[at]!)
+
+        return alpha === 0 ? part : Math.round(Math.min(255, Math.max(0, (part - through * app) / (1 - through))))
+      })
+      const [light, dark] = [APP_TEXT.light, APP_TEXT.dark].map(app => top.map((part, at) => (1 - through) * part + through * app[at]!)) as [number[], number[]]
+      const off = Math.min(...[light, dark].map(shade => shade.reduce((sum, part, at) => sum + Math.abs(part - color[at]!), 0)))
+
+      if (off < least && contrast(write(light), WORDS_ON.light) >= WORDS_BAR && contrast(write(dark), WORDS_ON.dark) >= WORDS_BAR) {
+        best = { light: write(light), dark: write(dark), over: `${write(top)}${alpha.toString(16).padStart(2, '0')}` }
+        least = off
+        isFound = true
+      }
+    }
+  }
+  made.set(hex, best)
+
+  return best
+}
+
+/** The shades for words the theme colors, which can hold any color for each mode: the color itself where it reads. */
+export const linkShades = (hex: string): { light: string; dark: string } => {
+  const { light, dark } = shadesOf(hex)
+  const reads = (page: string): boolean => contrast(hex, page) >= WORDS_BAR
+
+  return { light: reads(WORDS_ON.light) ? hex : light, dark: reads(WORDS_ON.dark) ? hex : dark }
+}
+
 // How far apart a color's strongest and weakest parts are, from 0 to 1. Below this it looks gray, and its hue means little.
 const GRAY_BELOW = 0.06
 // A color less saturated than this, such as slate, gets tints as much quieter: at full strength slate's would be blue's.
@@ -314,27 +371,17 @@ export const tone = (hex: string, s: number, l: number): `#${string}` => {
 export const PLACES = {
   accent: 'the app accent: links, buttons, highlights and slash commands',
   band: 'the row above the prompt: icon, project name, status and the color\'s hex value',
-  icon: 'the project\'s icon, in the band and the footer',
+  icon: 'the project\'s icon, in the band',
   messages: 'your own message bubbles in the chat',
   border: 'a line in the project\'s color around the band and around your own message bubbles',
-  page: 'the page behind the chat, lightly tinted',
   headings: 'headings inside Claude\'s replies: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   tools: 'the rows for tool calls, such as reading a file or running a command: your color where it can be read, and a lighter or darker shade of it where it can\'t',
   backdrop: 'a scene behind the conversation in the project\'s color, in the desktop app; /peacock backdrop picks the scene and strength',
   pet: 'a pet beside the message box, on any backdrop or none, in the desktop app; /peacock pet picks which',
-  footer: 'the project\'s icon in its color, and its name where there is room, at the bottom right, next to the message box',
   nudges: 'a card above the message box when another session needs you, with its project\'s pet: see what it needs, open it or hide the card',
 } as const
 
 export type Place = keyof typeof PLACES
-
-/** Places that are gone, each with the place that took over. A list saved with the old one has the new one on. */
-export const FORMER = { outline: 'border', beside: 'footer' } as const satisfies Record<string, Place>
-
-/** The former place a typed word names, in the singular or the plural and in any capitals. */
-export function formerOf(typed: string): keyof typeof FORMER | undefined {
-  return (Object.keys(FORMER) as (keyof typeof FORMER)[]).find(word => word === typed.toLowerCase().replace(/s$/, ''))
-}
 
 /** The places a new install starts with. They are saved the first time it runs. */
 export const DEFAULT_PLACES: Place[] = ['accent', 'band', 'icon', 'border']
