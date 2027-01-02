@@ -2211,7 +2211,10 @@ async function joins($: EngineInterface): Promise<boolean> {
   return false
 }
 
-/** Open a panel the person asked for. In a session that just started, that waits for the window. */
+/**
+ * Open a panel the person asked for. In a session that just started, that waits for the window. The title is its tab's name while
+ * another panel is open too: short, because the app shows the plugin's name above.
+ */
 async function openPanel($: EngineInterface, id: string, title: string): ReturnType<EngineInterface['ui']['open']> {
   const pane = { id, title, focus: true as const }
   const first = await $.ui.open(pane)
@@ -2264,7 +2267,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   if (verb === 'board') {
     await beat($)
-    const opened = await openPanel($, BOARD, 'Peacock for Claude')
+    const opened = await openPanel($, BOARD, 'Board')
     // The sessions beyond this computer come a moment later, and the board draws again when they do.
     void lookAway($)
 
@@ -2274,7 +2277,7 @@ async function runPeacock($: EngineInterface, args: string): Promise<{ text: str
 
   // With no color after it, /peacock color opens the list too.
   if (verb === 'pick' || (verb === 'color' && value === '')) {
-    const opened = await openPanel($, PICKER, 'Peacock colors')
+    const opened = await openPanel($, PICKER, 'Colors')
 
     return { text: opened.isPlaced ? 'The color list is ready in the side panel. Open the panel if it is closed, then click a color to use it in this project. For any other, type /peacock color and its hex code.' : `${notShown('color list', 'pick', opened.reason)} Or type a color's name after /peacock: ${Object.keys(COLORS).join(', ')}.` }
   }

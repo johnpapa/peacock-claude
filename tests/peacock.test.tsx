@@ -52,6 +52,8 @@ const logs: string[] = []
 // Every toast the mod showed.
 const toasts: string[] = []
 // While set, a question's dialog stays open: nobody has answered it in its own session yet.
+// The name of each panel opened, as its tab shows it.
+let tabs: (string | undefined)[] = []
 let notPlaced: string | undefined
 let dialog: Promise<void> | undefined
 // Ends the timer's current period, which runs what the mod does every 15 seconds.
@@ -193,7 +195,12 @@ const engine = (on: TestOn) => {
     return { value: { isDrawn: false, reason: 'cleared' } }
   })
   on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.open', () => ({ value: notPlaced === undefined ? { isPlaced: true } : { isPlaced: false, reason: notPlaced } }))
+  tabs = []
+  on('ui.open', (_, e) => {
+    tabs.push((e as { title?: string }).title)
+
+    return { value: notPlaced === undefined ? { isPlaced: true } : { isPlaced: false, reason: notPlaced } }
+  })
   on('ui.close', (_, e) => {
     closed.push((e as { id: string }).id)
 
@@ -1354,6 +1361,13 @@ test('in the app the grid is squares, twelve across, in any width of panel', asy
     for (const { width, height } of pictures) expect(width).toBe(height)
     await pane.unmount()
   }
+})
+
+test('the tabs of the board and the color list say what each one is', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  for (const words of ['board', 'b', 'pick', 'color', 'c']) await $.command.run(typed(words))
+  expect(tabs).toEqual(['Board', 'Board', 'Colors', 'Colors', 'Colors'])
 })
 
 test('/peacock pick lists the built-in colors and the favorites to click', async ($, on) => {
