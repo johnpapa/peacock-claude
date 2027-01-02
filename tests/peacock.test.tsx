@@ -1209,15 +1209,15 @@ test('the color list takes any color in its box, and asks there about one that n
     await pane.input({ key: 'pick-any', text: 'B5179E' })
     expect(color()).toBe('#b5179e')
     // Each color says which it is, also where only a dot is drawn.
-    expect((await pane.find({ key: `shade-${COLORS.slate}` }))?.props.label, surface).toBe('slate, #64748b')
+    expect((await pane.find({ key: `shade-${COLORS.slate}` }))?.props.label, surface).toBe('slate (#64748b)')
     expect((await pane.find({ key: `shade-${SHADES[6]![0]}` }))?.props.label, surface).toBe(SHADES[6]![0])
     await pane.press({ key: `shade-${SHADES[6]![0]}` })
     expect(color()).toBe(SHADES[6]![0])
     await pane.unmount()
   }
-  // The list asks in its own place, and closes only once a color is picked: five times on each of four surfaces.
+  // The list asks in its own place, and stays open through every pick.
   expect(asks).toEqual([])
-  expect(closed.length - before).toBe(20)
+  expect(closed.length).toBe(before)
 })
 
 test('a color tried in the list and left there is gone when the list opens again', async ($, on) => {
@@ -1248,16 +1248,54 @@ test('/peacock pick lists the built-in colors and the favorites to click', async
 
   expect((await $.command.run(typed('pick'))).text).toMatch(/color list is ready/)
   const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  const said = async () => (await pane.findAll({ type: 'Text', text: /^In use: / })).map(node => node.text).join('')
+  const before = logs.length
   await pane.press({ key: `shade-${COLORS.green}` })
   expect(color()).toBe(COLORS.green)
-  // What changed, then the status. The mod can't answer a command it runs itself, so it must not run one here.
-  expect(logs.at(-2)).toMatch(/notes-web is now green/)
-  expect(logs.at(-1)).not.toContain('\n')
-  expect(logs.at(-1)).toMatch(/^Status \(9\.8\.7\): Color: green \(#[0-9a-f]{6}\) · Icon: . · Places on: accent, band, icon · Places off: /)
+  // The list says so itself, stays open to try another, and adds nothing to the chat.
+  expect(await said()).toContain(`green (${COLORS.green})`)
+  expect(logs.length).toBe(before)
   expect(selfRun).toBe(0)
-  expect(closed.at(-1)).toBe('peacock-colors')
+  expect(closed).not.toContain('peacock-colors')
   await pane.press({ key: 'pick-Your favorites-work' })
   expect(color()).toBe('#7a4fd6')
+  expect(await said()).toContain('#7a4fd6')
+  await pane.unmount()
+})
+
+test('pointing at a color in the list shows its name or hex value, in a row kept free for it', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const) {
+    const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface })
+
+    const drawn = JSON.stringify(await pane.drawn())
+
+    for (const color of SHADES.flat()) {
+      // The color and its line share a hover, so the pointer on one shows the other.
+      expect(drawn.split(`"scope":"shade-${color}"`).length - 1, color).toBe(2)
+      const name = Object.keys(COLORS).find(one => COLORS[one] === color)
+      const over = await pane.find({ key: `over-${color}` })
+      const line = await pane.find({ key: `name-${color}` })
+      expect(over, color).toBeDefined()
+      expect(line?.props.display, color).toBe('none')
+      expect(line?.props.position, color).toBe('absolute')
+      expect(line?.text, color).toBe(`Click for: ● ${name === undefined ? color : `${name} (${color})`}`)
+    }
+    await pane.unmount()
+  }
+})
+
+test('two colors clicked at the same moment leave one of them in use, and the list open', async ($, on) => {
+  const store = engine(on)
+  await $.session.start({ cwd: '/work/notes-web/src', surface: 'desktop', isInteractive: true })
+  const pane = await $.ui.mount({ ...PANE, requestId: 'peacock-colors', surface: 'desktop' })
+  await Promise.all([pane.press({ key: `shade-${COLORS.green}` }), pane.press({ key: `shade-${COLORS.red}` })])
+  const { color } = store.get('look:/work/notes-web') as { color: string }
+  expect([COLORS.green, COLORS.red]).toContain(color)
+  expect((await pane.find({ key: `shade-${color}` }))?.props.label).toMatch(/✓$/)
+  expect(closed).not.toContain('peacock-colors')
   await pane.unmount()
 })
 

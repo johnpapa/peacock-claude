@@ -3221,53 +3221,60 @@ export const register: Register = on => {
     const attempt = await read($, tried)
     const isPicked = (color: string): boolean => current !== null && !current.isPlain && current.color === color
 
-    const choose = async (name: string, color: string): Promise<void> => {
+    // The list stays open, so the next click can try another. It shows the color in use itself: a line in the chat for each
+    // one tried would fill the chat.
+    const choose = async (color: string): Promise<void> => {
       await update($, tried, () => null)
       const now = await resolveLook($)
       await editLook($, `look:${now.root}`, { color })
       await apply($)
-      // Say so in the chat, as the typed command does.
-      $.ui.log(`${now.name} is now ${name === color ? color : `${name} (${color})`}. Every session in this project picks it up within 15 seconds.`)
-      // Then the status, on one line. Not by running /peacock status: Claude Code passes over a mod's own hooks when the
-      // mod runs a command, so nothing would answer it.
-      $.ui.log(`Status${version === '' ? '' : ` (${version})`}: ${(await statusBlock($)).split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(2)).join(' · ')}`)
-      // The choice is made, so the list has done its job.
-      await $.ui.close({ id: PICKER }).catch(() => undefined)
     }
     const attemptColor = async (text: string): Promise<void> => {
       const color = typedColor(text)
       const mode = color === undefined || isPicked(color) ? undefined : goneIn(color)
 
       if (color !== undefined && mode === undefined) {
-        await choose(colorWord(text), color)
+        await choose(color)
 
         return
       }
       const unsettled: Tried | null = text.trim() === '' ? null : { text, ...(color !== undefined && mode !== undefined && { hard: { color, mode, near: closest(color) } }) }
       await update($, tried, () => unsettled)
     }
-    // A filled block where a button can hold one, else a dot. A built-in color goes by its name, any other by its hex value.
+    // A built-in color goes by its name too, any other by its hex value alone.
+    const called = (color: string): string => {
+      const name = Object.keys(COLORS).find(one => COLORS[one] === color)
+
+      return name === undefined ? color : `${name} (${color})`
+    }
+    // A filled block where a button can hold one, else a dot.
     const isBlock = (e.surface === 'desktop' || e.surface === 'terminal') && (await hasCards($))
     const shade = (color: string) => {
-      const name = Object.keys(COLORS).find(one => COLORS[one] === color)
       const props = {
         key: `shade-${color}`,
         plain: true,
         // Drawn nowhere a block or a dot is: it says which color this is to a screen reader.
-        label: `${name === undefined ? color : `${name}, ${color}`}${isPicked(color) ? ' ✓' : ''}`,
-        onPress: () => choose(name ?? color, color),
+        label: `${called(color)}${isPicked(color) ? ' ✓' : ''}`,
+        onPress: () => choose(color),
       } as const
+      // Rounded in the app. In a terminal a line around it would take rows of its own.
+      const edge = e.surface === 'desktop' ? ({ borderStyle: 'round', borderColor: color as `#${string}` } as const) : {}
 
-      return isBlock ? (
-        <Button {...props}>
-          <Box width={SHADE_WIDTH} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
-            <Text bold color="#ffffff">{isPicked(color) ? '✓' : ' '}</Text>
-          </Box>
-        </Button>
-      ) : (
-        <Button {...props}>
-          <Text color={color}>●</Text>{isPicked(color) ? '✓' : ''}
-        </Button>
+      return (
+        // Under the pointer, it lights its line in the row below the grid.
+        <Box key={`over-${color}`} hover={{ scope: `shade-${color}` }}>
+          {isBlock ? (
+            <Button {...props}>
+              <Box {...edge} width={SHADE_WIDTH} height={1} backgroundColor={color as `#${string}`} justifyContent="center">
+                <Text bold color="#ffffff">{isPicked(color) ? '✓' : ' '}</Text>
+              </Box>
+            </Button>
+          ) : (
+            <Button {...props}>
+              <Text color={color}>●</Text>{isPicked(color) ? '✓' : ''}
+            </Button>
+          )}
+        </Box>
       )
     }
     const hard = attempt?.hard
@@ -3284,10 +3291,10 @@ export const register: Register = on => {
             <Text bold>{hard.color} is very hard to see in {hard.mode} mode.</Text>
             <Text>The closest color that shows in both is {hard.near}.</Text>
             <Box gap="sm" flexWrap="wrap">
-              <Button key="pick-closest" variant="primary" onPress={() => choose(hard.near, hard.near)}>
+              <Button key="pick-closest" variant="primary" onPress={() => choose(hard.near)}>
                 <Text color={hard.near}>●</Text> Use {hard.near}
               </Button>
-              <Button key="pick-keep" onPress={() => choose(hard.color, hard.color)}>
+              <Button key="pick-keep" onPress={() => choose(hard.color)}>
                 <Text color={hard.color}>●</Text> Keep {hard.color}
               </Button>
               <Button key="pick-cancel" onPress={() => update($, tried, () => null)}>Cancel</Button>
@@ -3295,20 +3302,31 @@ export const register: Register = on => {
           </Box>
         )}
         <Box flexDirection="column">
-          {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap="wrap">{row.map(shade)}</Box>)}
+          <Box flexDirection="column" gap={e.surface === 'desktop' ? 'xs' : 0}>
+            {SHADES.map(row => <Box key={`shades-${row[0]}`} flexWrap="wrap" gap={e.surface === 'desktop' ? 'xs' : 0}>{row.map(shade)}</Box>)}
+          </Box>
+          {current !== null && !current.isPlain && <Text>In use: <Text color={current.color}>●</Text> {called(current.color)}</Text>}
+          {/* One row, kept free: each color's line sits here unseen until the pointer is on that color, so nothing moves. */}
+          <Box height={1}>
+            {SHADES.flat().map(color => (
+              <Box key={`name-${color}`} position="absolute" top={0} left={0} display="none" hover={{ scope: `shade-${color}`, display: 'flex' }}>
+                <Text>Click for: <Text color={color}>●</Text> {called(color)}</Text>
+              </Box>
+            ))}
+          </Box>
         </Box>
         {Object.keys(favorites).length > 0 && (
           <Box flexDirection="column">
             <Text bold>Your favorites</Text>
             {Object.entries(favorites).map(([name, color]) => (
-              <Button key={`pick-Your favorites-${name}`} onPress={() => choose(name, color)}>
+              <Button key={`pick-Your favorites-${name}`} onPress={() => choose(color)}>
                 <Text color={color}>●</Text> {name}
                 {isPicked(color) ? ' ✓' : ''}
               </Button>
             ))}
           </Box>
         )}
-        <Text dimColor>Click a color to use it in this project. The list closes when you do.</Text>
+        <Text dimColor>Click a color to use it in this project right away. The list stays open, so you can try others.</Text>
       </Box>
     )
   })
